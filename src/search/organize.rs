@@ -74,19 +74,19 @@ fn split_release_tokens(text: &str) -> Vec<String> {
 fn language_aliases(language: DiscoverAudioLanguage) -> &'static [&'static str] {
     match language {
         DiscoverAudioLanguage::Any => &[],
-        DiscoverAudioLanguage::English => &["english", "eng"],
-        DiscoverAudioLanguage::Hindi => &["hindi", "hin"],
-        DiscoverAudioLanguage::Spanish => &["spanish", "spa", "esp", "castellano", "latino"],
-        DiscoverAudioLanguage::French => &["french", "fre", "fra", "truefrench"],
-        DiscoverAudioLanguage::German => &["german", "ger", "deu", "deutsch"],
-        DiscoverAudioLanguage::Japanese => &["japanese", "jpn", "jap"],
-        DiscoverAudioLanguage::Korean => &["korean", "kor"],
-        DiscoverAudioLanguage::Chinese => &["chinese", "chi", "zho", "mandarin", "cantonese"],
-        DiscoverAudioLanguage::Russian => &["russian", "rus"],
-        DiscoverAudioLanguage::Portuguese => &["portuguese", "por", "ptbr"],
-        DiscoverAudioLanguage::Arabic => &["arabic", "ara"],
-        DiscoverAudioLanguage::Tamil => &["tamil", "tam"],
-        DiscoverAudioLanguage::Telugu => &["telugu", "tel"],
+        DiscoverAudioLanguage::English => &["english", "eng", "en"],
+        DiscoverAudioLanguage::Hindi => &["hindi", "hin", "hi"],
+        DiscoverAudioLanguage::Spanish => &["spanish", "spa", "esp", "es", "castellano", "latino"],
+        DiscoverAudioLanguage::French => &["french", "fre", "fra", "fr", "truefrench"],
+        DiscoverAudioLanguage::German => &["german", "ger", "deu", "de", "deutsch"],
+        DiscoverAudioLanguage::Japanese => &["japanese", "jpn", "jap", "ja"],
+        DiscoverAudioLanguage::Korean => &["korean", "kor", "ko"],
+        DiscoverAudioLanguage::Chinese => &["chinese", "chi", "zho", "zh", "mandarin", "cantonese"],
+        DiscoverAudioLanguage::Russian => &["russian", "rus", "ru"],
+        DiscoverAudioLanguage::Portuguese => &["portuguese", "por", "pt", "ptbr"],
+        DiscoverAudioLanguage::Arabic => &["arabic", "ara", "ar"],
+        DiscoverAudioLanguage::Tamil => &["tamil", "tam", "ta"],
+        DiscoverAudioLanguage::Telugu => &["telugu", "tel", "te"],
     }
 }
 
@@ -1079,6 +1079,9 @@ mod tests {
             detect_audio_languages("Movie.2024.FRENCH.GERMAN")
                 .contains(&DiscoverAudioLanguage::French)
         );
+        let short = detect_audio_languages("Movie.2024.HI.EN.1080p");
+        assert!(short.contains(&DiscoverAudioLanguage::Hindi));
+        assert!(short.contains(&DiscoverAudioLanguage::English));
     }
 
     #[test]
