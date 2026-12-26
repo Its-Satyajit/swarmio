@@ -391,7 +391,7 @@ impl Default for AppSettings {
             search_sort: "recommended".to_string(),
             theme: "system".to_string(),
             keep_downloaded_files: false,
-            download_folder_cap_gb: None,
+            download_folder_cap_gb: Some(30),
         }
     }
 }
