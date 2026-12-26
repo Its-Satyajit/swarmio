@@ -2249,7 +2249,7 @@ impl AppView {
         let mut data_rows: Vec<AnyElement> = Vec::new();
         {
             let label = "Clear Home and Library";
-            let desc = "Removes every media item and series from Home and Library, clears playback history, and removes torrents from the app. Downloaded files on disk are not deleted.";
+            let desc = "Removes every media item and series from Home and Library, clears playback history, and removes torrents from the app. You can choose to also delete downloaded files in the confirmation.";
             if data_section_match
                 || matches_query(
                     &query,
@@ -2284,6 +2284,7 @@ impl AppView {
                                     media_items: state.media_items.len(),
                                     history_entries: state.history.len(),
                                     torrents: state.torrents.len(),
+                                    delete_files: false,
                                 };
                                 view.request_confirmation(action, cx);
                             })),

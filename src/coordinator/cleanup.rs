@@ -13,6 +13,14 @@ use crate::torrent::ownership::{DeleteOutcome, FileFingerprint, delete_owned_fil
 use std::collections::HashMap;
 use std::path::Path;
 
+/// Outcome of an explicit Clear Home and Library delete-files pass.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ManagedDeleteSummary {
+    pub deleted: usize,
+    pub refused: usize,
+    pub failed: usize,
+}
+
 impl AppCoordinator {
     /// Rebuild the in-memory set of torrents whose managed files are cleaned.
     pub(crate) fn refresh_cleaned_torrents(&mut self) {
@@ -166,34 +174,17 @@ impl AppCoordinator {
         total
     }
 
-    /// Enforce the optional download-folder cap. Removes completed, owned
-    /// torrent files in least-recently-played order until the folder fits.
-    /// Unowned or local files are never touched, so the cap is best effort when
-    /// they account for most of the folder.
-    pub(crate) fn enforce_download_cap(&mut self, trigger: &str) {
-        let Some(cap_gb) = self.state.settings.download_folder_cap_gb else {
-            return;
-        };
-        if cap_gb == 0 || self.shutdown_done {
-            return;
-        }
-        let cap_bytes = cap_gb.saturating_mul(1024 * 1024 * 1024);
-        let download_dir = self.state.settings.download_dir.clone();
-        let mut total = Self::directory_size_bytes(&download_dir);
-        if total <= cap_bytes {
-            return;
-        }
+    /// Refresh stale fingerprints when the same device/inode still identifies
+    /// the file Swarmio claimed. Continued downloads and older records can
+    /// change size/mtime after the initial claim. A replacement with a new
+    /// inode is still left untouched.
+    fn refresh_stale_same_inode_fingerprints(&self) {
         let Some(db) = self.library.db().cloned() else {
             return;
         };
         let Ok(records) = db.list_managed_downloads() else {
             return;
         };
-        // A managed file can grow or have its mtime touched after the initial
-        // claim (resumed downloads, older records). When the same device/inode
-        // is still present it is the file Swarmio created, so refresh its
-        // fingerprint before enforcing the cap. A replacement with a new inode
-        // is still left untouched.
         for record in &records {
             if !record.ownership_verified || record.cleaned_at.is_some() {
                 continue;
@@ -220,7 +211,102 @@ impl AppCoordinator {
                 }
             }
         }
-        let records = db.list_managed_downloads().unwrap_or(records);
+    }
+
+    /// Delete every ownership-verified managed download for an explicit Clear
+    /// Home and Library request. Does not honor `keep_downloaded_files`; this
+    /// is a confirmed, one-off destructive action rather than automatic
+    /// retention cleanup.
+    pub(crate) fn delete_all_managed_downloads(&mut self) -> ManagedDeleteSummary {
+        let Some(db) = self.library.db().cloned() else {
+            return ManagedDeleteSummary::default();
+        };
+        self.refresh_stale_same_inode_fingerprints();
+        let Ok(records) = db.list_managed_downloads() else {
+            return ManagedDeleteSummary::default();
+        };
+        let hashes: std::collections::HashSet<String> = records
+            .iter()
+            .filter(|record| record.ownership_verified && record.cleaned_at.is_none())
+            .map(|record| record.info_hash.clone())
+            .collect();
+        for hash in hashes {
+            let _ = self.manager.remove_torrent(&hash, false);
+        }
+        let mut summary = ManagedDeleteSummary::default();
+        for record in records {
+            if !record.ownership_verified || record.cleaned_at.is_some() {
+                continue;
+            }
+            let now = now_unix();
+            let _ = db.mark_managed_cleanup_started(record.id, now);
+            match delete_owned_file(&record) {
+                DeleteOutcome::Deleted => {
+                    summary.deleted += 1;
+                    let _ = db.mark_managed_download_cleaned(record.id, now_unix());
+                    log(
+                        "library",
+                        format!(
+                            "clear_library deleted info_hash={} file_index={} path={}",
+                            record.info_hash, record.file_index, record.managed_file_path
+                        ),
+                    );
+                }
+                DeleteOutcome::AlreadyMissing => {
+                    let _ = db.mark_managed_download_cleaned(record.id, now_unix());
+                }
+                DeleteOutcome::Refused(reason) => {
+                    summary.refused += 1;
+                    let _ = db.clear_managed_cleanup_started(record.id, now_unix());
+                    log(
+                        "library",
+                        format!(
+                            "clear_library refused info_hash={} file_index={} reason={reason}",
+                            record.info_hash, record.file_index
+                        ),
+                    );
+                }
+                DeleteOutcome::Failed(error) => {
+                    summary.failed += 1;
+                    let _ = db.clear_managed_cleanup_started(record.id, now_unix());
+                    log(
+                        "library",
+                        format!(
+                            "clear_library failed info_hash={} file_index={} error={error}",
+                            record.info_hash, record.file_index
+                        ),
+                    );
+                }
+            }
+        }
+        self.refresh_cleaned_torrents();
+        summary
+    }
+
+    /// Enforce the optional download-folder cap. Removes completed, owned
+    /// torrent files in least-recently-played order until the folder fits.
+    /// Unowned or local files are never touched, so the cap is best effort when
+    /// they account for most of the folder.
+    pub(crate) fn enforce_download_cap(&mut self, trigger: &str) {
+        let Some(cap_gb) = self.state.settings.download_folder_cap_gb else {
+            return;
+        };
+        if cap_gb == 0 || self.shutdown_done {
+            return;
+        }
+        let cap_bytes = cap_gb.saturating_mul(1024 * 1024 * 1024);
+        let download_dir = self.state.settings.download_dir.clone();
+        let mut total = Self::directory_size_bytes(&download_dir);
+        if total <= cap_bytes {
+            return;
+        }
+        let Some(db) = self.library.db().cloned() else {
+            return;
+        };
+        self.refresh_stale_same_inode_fingerprints();
+        let Ok(records) = db.list_managed_downloads() else {
+            return;
+        };
         let history = self.library.history(10_000);
         struct Candidate {
             hash: String,

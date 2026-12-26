@@ -1520,7 +1520,9 @@ fn clear_library_command_removes_persisted_media_history_and_torrents_but_keeps_
     assert!(!coordinator.state().history.is_empty());
     assert!(!coordinator.state().torrents.is_empty());
 
-    coordinator.execute(Command::ClearLibrary);
+    coordinator.execute(Command::ClearLibrary {
+        delete_files: false,
+    });
     assert!(coordinator.state().media_items.is_empty());
     assert!(coordinator.state().history.is_empty());
     assert!(coordinator.state().torrents.is_empty());
@@ -1532,6 +1534,58 @@ fn clear_library_command_removes_persisted_media_history_and_torrents_but_keeps_
     assert!(reloaded.state().history.is_empty());
     assert!(reloaded.state().torrents.is_empty());
     assert!(keep.exists());
+}
+
+#[test]
+fn clear_library_command_with_delete_files_removes_managed_downloads_but_keeps_local_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data_dir = tmp.path().join("data");
+    let download_dir = tmp.path().join("downloads");
+    std::fs::create_dir_all(&data_dir).unwrap();
+    std::fs::create_dir_all(&download_dir).unwrap();
+    let keep = download_dir.join("keep-local.mp4");
+    std::fs::write(&keep, b"local video bytes").unwrap();
+    let managed = download_dir.join("Movie.2020.1080p.mkv");
+    std::fs::write(&managed, b"managed video bytes").unwrap();
+    let info_hash = "b".repeat(40);
+    {
+        let db = Database::open(&data_dir.join("library.sqlite3")).unwrap();
+        let meta = std::fs::symlink_metadata(&managed).unwrap();
+        let fp = swarmio::torrent::ownership::FileFingerprint::from_metadata(&meta);
+        db.record_managed_download_created(
+            &info_hash,
+            0,
+            &std::fs::canonicalize(&download_dir)
+                .unwrap()
+                .to_string_lossy(),
+            "Movie.2020.1080p.mkv",
+            &std::fs::canonicalize(&managed).unwrap().to_string_lossy(),
+            fp.size,
+            fp.mtime_ns,
+            fp.dev,
+            fp.ino,
+            1,
+        )
+        .unwrap();
+    }
+
+    let mut coordinator =
+        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    // Explicit deletion must still work when automatic retention cleanup is off.
+    coordinator.state_mut().settings.keep_downloaded_files = true;
+
+    coordinator.execute(Command::ClearLibrary { delete_files: true });
+
+    assert!(coordinator.state().media_items.is_empty());
+    assert!(coordinator.state().history.is_empty());
+    assert!(coordinator.state().torrents.is_empty());
+    assert!(!managed.exists(), "managed download must be deleted");
+    assert!(keep.exists(), "local unowned file must stay on disk");
+
+    let db = Database::open(&data_dir.join("library.sqlite3")).unwrap();
+    let records = db.list_managed_downloads().unwrap();
+    assert_eq!(records.len(), 1);
+    assert!(records[0].cleaned_at.is_some());
 }
 
 fn library_item(hash: &str, path: &str) -> swarmio::media::model::MediaItem {

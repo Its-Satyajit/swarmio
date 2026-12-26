@@ -1896,7 +1896,7 @@ impl AppCoordinator {
                         .state
                         .error(format!("Could not clear history: {error}")),
                 },
-                Command::ClearLibrary => self.clear_library(),
+                Command::ClearLibrary { delete_files } => self.clear_library(delete_files),
                 Command::SetSubtitleDelay { seconds } => {
                     if let Err(e) = self.player.set_subtitle_delay(seconds) {
                         self.state.error(e.to_string());
@@ -2291,15 +2291,16 @@ impl AppCoordinator {
     }
 
     /// Remove every media item, playback history entry and torrent entry from
-    /// Home and Library, keeping downloaded files on disk.
-    fn clear_library(&mut self) {
+    /// Home and Library. When `delete_files` is true, also deletes all
+    /// ownership-verified managed downloads; local and unowned files stay.
+    fn clear_library(&mut self, delete_files: bool) {
         let media_count = self.state.media_items.len();
         let history_count = self.state.history.len();
         let torrent_count = self.state.torrents.len();
         log(
             "library",
             format!(
-                "clear_library media_items={media_count} history={history_count} torrents={torrent_count}"
+                "clear_library media_items={media_count} history={history_count} torrents={torrent_count} delete_files={delete_files}"
             ),
         );
         // Stop playback and clear its identity first so nothing later saves a
@@ -2320,6 +2321,11 @@ impl AppCoordinator {
         for torrent_id in &torrent_ids {
             let _ = self.manager.remove_torrent(torrent_id, false);
         }
+        let deleted_cleanup = if delete_files {
+            self.delete_all_managed_downloads()
+        } else {
+            crate::coordinator::cleanup::ManagedDeleteSummary::default()
+        };
         self.state.torrents.clear();
         self.state.selected_torrent = None;
         self.state.restoring_torrents.clear();
@@ -2346,8 +2352,25 @@ impl AppCoordinator {
             self.state
                 .error(format!("Could not clear playback history: {e}"));
         }
-        self.state
-            .notify("Home and Library cleared; downloaded files were kept");
+        if !delete_files {
+            self.state
+                .notify("Home and Library cleared; downloaded files were kept");
+        } else {
+            let deleted = if deleted_cleanup.deleted == 1 {
+                "1 downloaded file deleted".to_string()
+            } else {
+                format!("{} downloaded files deleted", deleted_cleanup.deleted)
+            };
+            let kept = deleted_cleanup.refused + deleted_cleanup.failed;
+            if kept > 0 {
+                self.state.notify(format!(
+                    "Home and Library cleared; {deleted}, {kept} kept because they could not be verified or removed"
+                ));
+            } else {
+                self.state
+                    .notify(format!("Home and Library cleared; {deleted}"));
+            }
+        }
     }
 
     fn remove_torrent(&mut self, torrent_id: &str, delete_files: bool) {

@@ -138,6 +138,7 @@ pub(crate) enum DestructiveAction {
         media_items: usize,
         history_entries: usize,
         torrents: usize,
+        delete_files: bool,
     },
     DeleteMediaItem {
         item_id: String,
@@ -187,7 +188,13 @@ impl DestructiveAction {
             }
             Self::RemoveHistoryEntry { .. } => "Remove history entry?".to_string(),
             Self::ClearHistory { .. } => "Clear all playback history?".to_string(),
-            Self::ClearLibrary { .. } => "Clear Home and Library?".to_string(),
+            Self::ClearLibrary { delete_files, .. } => {
+                if *delete_files {
+                    "Clear Home and Library and delete downloaded files?".to_string()
+                } else {
+                    "Clear Home and Library?".to_string()
+                }
+            }
             Self::DeleteMediaItem { title, .. } => {
                 format!("Remove \"{title}\" from your library?")
             }
@@ -240,12 +247,24 @@ impl DestructiveAction {
                 media_items,
                 history_entries,
                 torrents,
-            } => format!(
-                "This removes {media_items} media {}, {history_entries} history {} and {torrents} {} from Home and Library. Downloaded files stay on disk. This cannot be undone in the app.",
-                if *media_items == 1 { "item" } else { "items" },
-                if *history_entries == 1 { "entry" } else { "entries" },
-                if *torrents == 1 { "torrent" } else { "torrents" }
-            ),
+                delete_files,
+            } => {
+                let counts = format!(
+                    "{media_items} media {}, {history_entries} history {} and {torrents} {}",
+                    if *media_items == 1 { "item" } else { "items" },
+                    if *history_entries == 1 { "entry" } else { "entries" },
+                    if *torrents == 1 { "torrent" } else { "torrents" }
+                );
+                if *delete_files {
+                    format!(
+                        "This removes {counts} from Home and Library and permanently deletes downloaded files managed by Swarmio. Local files and files not owned by Swarmio are kept. This cannot be undone in the app."
+                    )
+                } else {
+                    format!(
+                        "This removes {counts} from Home and Library. Downloaded files stay on disk. This cannot be undone in the app."
+                    )
+                }
+            }
             Self::DeleteMediaItem { title, .. } => format!(
                 "\"{title}\" is removed from your library along with its saved metadata and artwork choices. The torrent and downloaded files are not deleted."
             ),
@@ -320,7 +339,13 @@ impl DestructiveAction {
             } => "Remove torrent".to_string(),
             Self::RemoveHistoryEntry { .. } => "Remove entry".to_string(),
             Self::ClearHistory { .. } => "Clear history".to_string(),
-            Self::ClearLibrary { .. } => "Clear Home and Library".to_string(),
+            Self::ClearLibrary { delete_files, .. } => {
+                if *delete_files {
+                    "Clear and delete files".to_string()
+                } else {
+                    "Clear Home and Library".to_string()
+                }
+            }
             Self::DeleteMediaItem { .. } => "Remove from library".to_string(),
             Self::ResetPoster { .. } => "Reset poster".to_string(),
             Self::ClearProviderCache { .. } => "Clear cache".to_string(),
@@ -386,8 +411,8 @@ impl DestructiveAction {
             Self::ClearHistory { .. } => {
                 view.handle_command(Command::ClearHistory, cx);
             }
-            Self::ClearLibrary { .. } => {
-                view.handle_command(Command::ClearLibrary, cx);
+            Self::ClearLibrary { delete_files, .. } => {
+                view.handle_command(Command::ClearLibrary { delete_files }, cx);
             }
             Self::DeleteMediaItem { item_id, .. } => {
                 view.coordinator
@@ -1863,6 +1888,59 @@ impl AppView {
                     .font_family(theme::FONT_MONO)
                     .text_color(rgb(theme::text_muted()))
                     .child(detail),
+            );
+        }
+        if let DestructiveAction::ClearLibrary { delete_files, .. } = &action {
+            let delete_files = *delete_files;
+            dialog = dialog.child(
+                div()
+                    .id("confirm.clear_library.delete_files_row")
+                    .role(gpui::Role::Group)
+                    .aria_label("Delete downloaded files")
+                    .accessibility_id("confirm.clear_library.delete_files_row")
+                    .debug_selector(|| "confirm.clear_library.delete_files_row".to_string())
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_4()
+                    .p_3()
+                    .rounded(px(theme::RADIUS_MD))
+                    .bg(rgb(theme::bg()))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(rgb(theme::text()))
+                                    .child("Delete downloaded files"),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(theme::text_muted()))
+                                    .child("Permanently remove files Swarmio downloaded. Local and unowned files stay."),
+                            ),
+                    )
+                    .child(
+                        crate::ui::components::switch(
+                            "confirm.clear_library.delete_files",
+                            "Delete downloaded files",
+                            delete_files,
+                        )
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            if let Some(DestructiveAction::ClearLibrary { delete_files, .. }) =
+                                &mut view.pending_confirmation
+                            {
+                                *delete_files = !*delete_files;
+                            }
+                            cx.notify();
+                        })),
+                    ),
             );
         }
         if restore_running {

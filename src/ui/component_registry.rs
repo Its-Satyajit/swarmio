@@ -1543,6 +1543,13 @@ pub const STATIC_COMPONENTS: &[ComponentSpec] = &[
         shortcut: None,
     },
     ComponentSpec {
+        id: "confirm.clear_library.delete_files",
+        component_type: "toggle",
+        screen: "*",
+        description: "Choose whether Clear Home and Library also deletes managed download files",
+        shortcut: None,
+    },
+    ComponentSpec {
         id: "confirm.input",
         component_type: "text_input",
         screen: "*",

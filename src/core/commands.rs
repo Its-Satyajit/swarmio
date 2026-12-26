@@ -228,8 +228,10 @@ pub enum Command {
     },
     ClearHistory,
     /// Remove all media items, history and torrent entries from Home and
-    /// Library while keeping downloaded files on disk.
-    ClearLibrary,
+    /// Library, optionally deleting ownership-verified downloaded files.
+    ClearLibrary {
+        delete_files: bool,
+    },
     // --- Subtitles in the player --------------------------------------------
     /// Fetch (when needed) and select an external subtitle asset.
     PlaySubtitleAsset {

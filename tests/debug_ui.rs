@@ -5137,6 +5137,30 @@ fn settings_clear_library_clears_home_and_library_and_keeps_files() {
         component(&snap, "confirm.accept")["label"],
         "Clear Home and Library"
     );
+    assert!(component(&snap, "confirm.clear_library.delete_files").is_object());
+
+    // Optional file deletion is off by default and updates the consequences
+    // when toggled.
+    click(&mut vcx, "confirm.clear_library.delete_files");
+    let delete_snap = ui_snapshot(&root, &mut vcx);
+    assert_eq!(
+        component(&delete_snap, "confirm.title")["label"],
+        "Clear Home and Library and delete downloaded files?"
+    );
+    let delete_body = component(&delete_snap, "confirm.message")["label"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        delete_body.contains("permanently deletes downloaded files managed by Swarmio"),
+        "unexpected delete confirmation copy: {delete_body}"
+    );
+    assert_eq!(
+        component(&delete_snap, "confirm.accept")["label"],
+        "Clear and delete files"
+    );
+    click(&mut vcx, "confirm.clear_library.delete_files");
+    refresh(&mut vcx);
 
     // Clearing the whole Home and Library needs the typed word first.
     assert!(component(&snap, "confirm.input").is_object());
@@ -5181,6 +5205,73 @@ fn settings_clear_library_clears_home_and_library_and_keeps_files() {
     assert!(
         has_component(&snap, "library.empty_add_video"),
         "Library should be empty after clearing"
+    );
+}
+
+#[test]
+fn settings_clear_library_can_delete_downloaded_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data_dir = tmp.path().join("data");
+    let download_dir = tmp.path().join("downloads");
+    std::fs::create_dir_all(&download_dir).unwrap();
+    let keep = download_dir.join("keep-local.mp4");
+    std::fs::write(&keep, b"local video bytes").unwrap();
+    let managed = download_dir.join("Managed.Movie.2020.mkv");
+    std::fs::write(&managed, b"managed video bytes").unwrap();
+    let dir = std::fs::canonicalize(&download_dir).unwrap();
+    let path = std::fs::canonicalize(&managed).unwrap();
+    let fp = swarmio::torrent::ownership::FileFingerprint::from_metadata(
+        &std::fs::symlink_metadata(&managed).unwrap(),
+    );
+    {
+        let db = swarmio::persistence::Database::open(&data_dir.join("library.sqlite3")).unwrap();
+        db.record_managed_download_created(
+            &"c".repeat(40),
+            0,
+            &dir.to_string_lossy(),
+            "Managed.Movie.2020.mkv",
+            &path.to_string_lossy(),
+            fp.size,
+            fp.mtime_ns,
+            fp.dev,
+            fp.ino,
+            1,
+        )
+        .unwrap();
+    }
+
+    let (root, mut vcx) = open_app_with_dirs(data_dir, download_dir);
+    click(&mut vcx, "nav.settings");
+    replace_text(&mut vcx, "settings.search_input", "cleanup");
+    refresh(&mut vcx);
+    click(&mut vcx, "settings.clear_library");
+    click(&mut vcx, "confirm.clear_library.delete_files");
+    let snap = ui_snapshot(&root, &mut vcx);
+    assert_eq!(
+        component(&snap, "confirm.accept")["label"],
+        "Clear and delete files"
+    );
+    vcx.update(|window, cx| {
+        actions::type_text(window, cx, Some("confirm.input"), "CLEAR").unwrap();
+    });
+    refresh(&mut vcx);
+    click(&mut vcx, "confirm.accept");
+    refresh(&mut vcx);
+    assert!(!managed.exists(), "managed download must be deleted");
+    assert!(keep.exists(), "local unowned file must stay on disk");
+    root.read_with(&vcx, |view, _| {
+        let state = view.coordinator().state();
+        assert!(state.media_items.is_empty());
+        assert!(state.history.is_empty());
+        assert!(state.torrents.is_empty());
+    });
+    let snap = ui_snapshot(&root, &mut vcx);
+    assert!(
+        component(&snap, "notification.banner")["label"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("1 downloaded file deleted"),
+        "expected a delete-files confirmation notification"
     );
 }
 
