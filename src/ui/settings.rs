@@ -774,6 +774,13 @@ impl AppView {
             ),
         }
 
+        settings.custom_audio_languages = self
+            .settings_custom_audio_languages
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+
         let extensions = self
             .settings_video_extensions
             .read(cx)
@@ -849,6 +856,10 @@ impl AppView {
         self.settings_video_extensions.update(cx, |input, cx| {
             input.set_text(settings.video_extensions.clone().unwrap_or_default(), cx)
         });
+        self.settings_custom_audio_languages
+            .update(cx, |input, cx| {
+                input.set_text(settings.custom_audio_languages.clone(), cx)
+            });
         self.settings_availability_region.update(cx, |input, cx| {
             input.set_text(settings.streaming_availability_region.clone(), cx)
         });
@@ -1686,6 +1697,20 @@ impl AppView {
                     );
                 }
                 search_rows.push(setting_row(label, desc, category_chips.into_any_element()));
+            }
+            let label = "Custom audio languages";
+            let desc = "Extra choices for the Discover audio-language filter. Enter comma-separated words or two-letter codes, for example: Marathi, mr, Kannada, kn.";
+            if search_section_match
+                || matches_query(&query, &[label, desc, "audio language", "language filter"])
+            {
+                search_rows.push(setting_row(
+                    label,
+                    desc,
+                    div()
+                        .w_full()
+                        .child(self.settings_custom_audio_languages.clone())
+                        .into_any_element(),
+                ));
             }
             let label = "Auto-update plugins";
             let desc = "Check plugins installed from a URL when the app starts and every 24 hours, and install changed source files automatically. Plugins installed from a local file are never updated.";

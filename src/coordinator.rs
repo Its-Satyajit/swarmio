@@ -1585,7 +1585,7 @@ impl AppCoordinator {
                     log("ui", "screen -> Home (playback stopped)");
                     self.cleanup_managed_downloads("playback stopped");
                 }
-                Command::SaveSettings { settings } => self.save_settings(settings),
+                Command::SaveSettings { settings } => self.save_settings(*settings),
                 Command::SearchSetQuery { query } => {
                     self.state.search.query = query;
                 }
@@ -1812,8 +1812,15 @@ impl AppCoordinator {
                     }
                 }
                 Command::SearchSetAudioLanguage { language } => {
-                    if let Some(parsed) = DiscoverAudioLanguage::parse(&language) {
+                    if let Some(custom) = language.strip_prefix("custom:") {
+                        let custom = custom.trim();
+                        if !custom.is_empty() {
+                            self.state.search.audio_language = DiscoverAudioLanguage::Any;
+                            self.state.search.audio_language_custom = Some(custom.to_string());
+                        }
+                    } else if let Some(parsed) = DiscoverAudioLanguage::parse(&language) {
                         self.state.search.audio_language = parsed;
+                        self.state.search.audio_language_custom = None;
                     }
                 }
                 Command::SearchSetShowAll { show_all } => {

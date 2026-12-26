@@ -2767,7 +2767,9 @@ fn saved_default_category_selects_discover_and_settings_after_ui_restart() {
             AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
         let mut settings = coordinator.state().settings.clone();
         settings.search_default_category = "tv".to_string();
-        coordinator.execute(swarmio::core::commands::Command::SaveSettings { settings });
+        coordinator.execute(swarmio::core::commands::Command::SaveSettings {
+            settings: Box::new(settings),
+        });
         coordinator.execute(swarmio::core::commands::Command::Shutdown);
     }
 

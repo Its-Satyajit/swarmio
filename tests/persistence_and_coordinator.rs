@@ -274,7 +274,9 @@ fn the_app_starts_on_home_and_never_resumes_playback_by_itself() {
         let mut settings = coordinator.state().settings.clone();
         settings.restore_playback_position = restore_setting;
         settings.autoplay_on_open = true;
-        coordinator.execute(Command::SaveSettings { settings });
+        coordinator.execute(Command::SaveSettings {
+            settings: Box::new(settings),
+        });
         coordinator.ensure_headless_player_for_test().unwrap();
         coordinator.process_events();
         std::thread::sleep(Duration::from_millis(400));
@@ -572,7 +574,7 @@ fn playback_state_and_settings_commands() {
     // not reset the live volume set from the player controls.
     settings.volume = 70.0;
     coordinator.execute(Command::SaveSettings {
-        settings: settings.clone(),
+        settings: Box::new(settings.clone()),
     });
     assert_eq!(coordinator.state().settings.max_concurrent_downloads, 5);
     assert!((coordinator.state().player.volume - 25.0).abs() < 0.5);
@@ -1287,7 +1289,9 @@ fn saved_default_search_category_applies_after_restart() {
         AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
     let mut settings = coordinator.state().settings.clone();
     settings.search_default_category = "tv".to_string();
-    coordinator.execute(Command::SaveSettings { settings });
+    coordinator.execute(Command::SaveSettings {
+        settings: Box::new(settings),
+    });
     coordinator.process_events();
     assert_eq!(coordinator.state().settings.search_default_category, "tv");
     assert!(
@@ -1419,7 +1423,9 @@ fn unsupported_search_category_is_reported_repaired_and_rejected() {
     // selection and stored preference stay untouched.
     let mut invalid = coordinator.state().settings.clone();
     invalid.search_default_category = "games".to_string();
-    coordinator.execute(Command::SaveSettings { settings: invalid });
+    coordinator.execute(Command::SaveSettings {
+        settings: Box::new(invalid),
+    });
     coordinator.process_events();
     assert_eq!(coordinator.state().settings.search_default_category, "all");
     assert_eq!(coordinator.state().search.category, "all");

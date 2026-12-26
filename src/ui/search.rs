@@ -161,7 +161,8 @@ fn active_filter_count(search: &SearchChrome) -> usize {
     if search.size_filter != DiscoverSizeFilter::Any {
         count += 1;
     }
-    if search.audio_language != DiscoverAudioLanguage::Any {
+    if search.audio_language_custom.is_some() || search.audio_language != DiscoverAudioLanguage::Any
+    {
         count += 1;
     }
     if search.sort != SearchSort::Recommended {
@@ -971,7 +972,8 @@ impl AppView {
 
         let mut language_options: Vec<AnyElement> = Vec::new();
         for language in DiscoverAudioLanguage::ALL {
-            let active = search.audio_language == *language;
+            let active =
+                search.audio_language_custom.is_none() && search.audio_language == *language;
             language_options.push(
                 filter_option(
                     format!("search.audio_language.{}", language.as_str()),
@@ -981,6 +983,30 @@ impl AppView {
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.coordinator.execute(Command::SearchSetAudioLanguage {
                         language: language.as_str().to_string(),
+                    });
+                    cx.notify();
+                }))
+                .into_any_element(),
+            );
+        }
+        for (index, entry) in self
+            .coordinator
+            .state()
+            .settings
+            .custom_audio_language_entries()
+            .into_iter()
+            .enumerate()
+        {
+            let active = search.audio_language_custom.as_deref() == Some(entry.as_str());
+            language_options.push(
+                filter_option(
+                    format!("search.audio_language.custom.{index}"),
+                    entry.clone(),
+                    active,
+                )
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.coordinator.execute(Command::SearchSetAudioLanguage {
+                        language: format!("custom:{entry}"),
                     });
                     cx.notify();
                 }))

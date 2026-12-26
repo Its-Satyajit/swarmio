@@ -501,6 +501,7 @@ pub struct AppView {
     pub(crate) settings_low_limit: Entity<TextInput>,
     pub(crate) settings_ul_limit: Entity<TextInput>,
     pub(crate) settings_video_extensions: Entity<TextInput>,
+    pub(crate) settings_custom_audio_languages: Entity<TextInput>,
     /// Two-letter region code for streaming availability offers.
     pub(crate) settings_availability_region: Entity<TextInput>,
     /// Scroll state and per-field anchors for revealing invalid Settings fields.
@@ -806,6 +807,16 @@ impl AppView {
         settings_video_extensions.update(cx, |i, cx| {
             i.set_text(settings.video_extensions.clone().unwrap_or_default(), cx)
         });
+        let settings_custom_audio_languages = cx.new(|cx| {
+            TextInput::new(
+                cx,
+                "settings.custom_audio_languages_input",
+                "e.g. Marathi, mr, Kannada, kn",
+            )
+        });
+        settings_custom_audio_languages.update(cx, |i, cx| {
+            i.set_text(settings.custom_audio_languages.clone(), cx)
+        });
         let settings_availability_region =
             cx.new(|cx| TextInput::new(cx, "settings.availability_region_input", "US"));
         settings_availability_region.update(cx, |input, cx| {
@@ -821,6 +832,8 @@ impl AppView {
         let settings_ul_limit_sub = cx.observe(&settings_ul_limit, |_, _, cx| cx.notify());
         let settings_video_extensions_sub =
             cx.observe(&settings_video_extensions, |_, _, cx| cx.notify());
+        let settings_custom_audio_languages_sub =
+            cx.observe(&settings_custom_audio_languages, |_, _, cx| cx.notify());
         let settings_availability_region_sub =
             cx.observe(&settings_availability_region, |_, _, cx| cx.notify());
         // Row-level `anchor_scroll` handles are kept only so field rows keep
@@ -1037,6 +1050,7 @@ impl AppView {
             settings_low_limit,
             settings_ul_limit,
             settings_video_extensions,
+            settings_custom_audio_languages,
             settings_availability_region,
             settings_list_state: gpui::ListState::new(0, gpui::ListAlignment::Top, px(600.0)),
             settings_sections: Vec::new(),
@@ -1140,6 +1154,7 @@ impl AppView {
                 settings_low_limit_sub,
                 settings_ul_limit_sub,
                 settings_video_extensions_sub,
+                settings_custom_audio_languages_sub,
                 settings_availability_region_sub,
                 poster_url_sub,
             ],
@@ -2575,7 +2590,9 @@ impl AppView {
                     // toggles/inputs from the settings draft.
                     let mut settings = view.coordinator.state().settings.clone();
                     settings.download_dir = path;
-                    view.coordinator.execute(Command::SaveSettings { settings });
+                    view.coordinator.execute(Command::SaveSettings {
+                        settings: Box::new(settings),
+                    });
                     cx.notify();
                 });
             }
@@ -2673,7 +2690,9 @@ impl AppView {
         // Saving runs synchronously on the UI thread: it completes before the
         // next frame, reports success or failure through the notification, and
         // leaves the form dirty if persistence fails.
-        self.coordinator.execute(Command::SaveSettings { settings });
+        self.coordinator.execute(Command::SaveSettings {
+            settings: Box::new(settings),
+        });
         cx.notify();
     }
 

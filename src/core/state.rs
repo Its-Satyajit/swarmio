@@ -346,6 +346,8 @@ pub struct AppSettings {
     pub streaming_availability_region: String,
     /// Optional comma-separated video extension override (defaults when None).
     pub video_extensions: Option<String>,
+    /// Additional comma-separated audio-language tokens for Discover filters.
+    pub custom_audio_languages: String,
     /// Remembered Discover content filter (`all`, `movie`, `tv_show`, ...).
     pub search_content_category: String,
     /// Remembered Discover sort (`recommended`, `seeds`, `size`, `date`,
@@ -381,11 +383,32 @@ impl Default for AppSettings {
             streaming_availability_enabled: false,
             streaming_availability_region: DEFAULT_REGION.to_string(),
             video_extensions: None,
+            custom_audio_languages: String::new(),
             search_content_category: "all".to_string(),
             search_sort: "recommended".to_string(),
             theme: "system".to_string(),
             keep_downloaded_files: false,
         }
+    }
+}
+
+impl AppSettings {
+    /// Extra audio-language filter entries configured in Settings.
+    pub fn custom_audio_language_entries(&self) -> Vec<String> {
+        let mut entries = Vec::new();
+        for part in self.custom_audio_languages.split(',') {
+            let value = part.trim();
+            if value.is_empty() {
+                continue;
+            }
+            if !entries
+                .iter()
+                .any(|existing: &String| existing.eq_ignore_ascii_case(value))
+            {
+                entries.push(value.to_string());
+            }
+        }
+        entries
     }
 }
 
@@ -748,6 +771,8 @@ pub struct SearchState {
     pub size_filter: DiscoverSizeFilter,
     /// Audio language filter for Discover advanced filters.
     pub audio_language: DiscoverAudioLanguage,
+    /// Optional user-defined audio language token selected in Discover.
+    pub audio_language_custom: Option<String>,
     /// Per-result inspection state keyed by the result's dedupe key.
     pub inspections: std::collections::HashMap<String, ResultInspection>,
     /// Number of results queued for automatic inspection in this search.
@@ -779,6 +804,7 @@ pub struct SearchChrome {
     pub min_seeders: i64,
     pub size_filter: DiscoverSizeFilter,
     pub audio_language: DiscoverAudioLanguage,
+    pub audio_language_custom: Option<String>,
     pub show_all: bool,
     pub running: bool,
     pub cancelled: bool,
@@ -814,6 +840,7 @@ impl SearchState {
             min_seeders: self.min_seeders,
             size_filter: self.size_filter,
             audio_language: self.audio_language,
+            audio_language_custom: self.audio_language_custom.clone(),
             show_all: self.show_all,
             running: self.running,
             cancelled: self.cancelled,
@@ -877,6 +904,7 @@ impl Default for SearchState {
             min_seeders: DEFAULT_MIN_SEEDERS,
             size_filter: DiscoverSizeFilter::Any,
             audio_language: DiscoverAudioLanguage::Any,
+            audio_language_custom: None,
             inspections: std::collections::HashMap::new(),
             inspect_total: 0,
             inspect_done: 0,

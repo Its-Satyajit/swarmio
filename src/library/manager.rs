@@ -114,6 +114,9 @@ impl LibraryManager {
         {
             settings.video_extensions = Some(v.trim().to_string());
         }
+        if let Some(v) = get("custom_audio_languages") {
+            settings.custom_audio_languages = v;
+        }
         if let Some(v) = get("search_content_category")
             && (v == "all" || crate::media::VideoCategory::parse(&v).is_some())
         {
@@ -215,6 +218,7 @@ impl LibraryManager {
             "video_extensions",
             settings.video_extensions.as_deref().unwrap_or(""),
         )?;
+        db.set_setting("custom_audio_languages", &settings.custom_audio_languages)?;
         db.set_setting("search_content_category", &settings.search_content_category)?;
         db.set_setting("search_sort", &settings.search_sort)?;
         db.set_setting("theme", &settings.theme)?;

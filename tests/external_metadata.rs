@@ -193,7 +193,9 @@ fn external_metadata_enriches_movie_and_uses_validated_external_poster() {
     // Save settings with external metadata enabled (the Settings screen path).
     let mut settings = coord.state().settings.clone();
     settings.external_metadata_enabled = true;
-    coord.execute(Command::SaveSettings { settings });
+    coord.execute(Command::SaveSettings {
+        settings: Box::new(settings),
+    });
     coord.process_events();
     assert!(coord.state().settings.external_metadata_enabled);
 

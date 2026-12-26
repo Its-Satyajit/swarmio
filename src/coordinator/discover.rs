@@ -702,6 +702,7 @@ impl AppCoordinator {
             min_seeders: self.state.search.min_seeders,
             size_filter: self.state.search.size_filter,
             audio_language: self.state.search.audio_language,
+            custom_audio_language: self.state.search.audio_language_custom.clone(),
             show_all: self.state.search.show_all,
             query: self
                 .state
@@ -784,6 +785,7 @@ impl AppCoordinator {
         search.min_seeders.hash(&mut hasher);
         search.size_filter.as_str().hash(&mut hasher);
         search.audio_language.as_str().hash(&mut hasher);
+        search.audio_language_custom.hash(&mut hasher);
         search.show_all.hash(&mut hasher);
         search.engine.hash(&mut hasher);
         search.query.hash(&mut hasher);

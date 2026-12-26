@@ -453,6 +453,7 @@ fn settings_snapshot(settings: &crate::core::state::AppSettings) -> Value {
         "streaming_availability_enabled": settings.streaming_availability_enabled,
         "streaming_availability_region": settings.streaming_availability_region,
         "video_extensions": settings.video_extensions,
+        "custom_audio_languages": settings.custom_audio_languages,
         "search_content_category": settings.search_content_category,
         "search_sort": settings.search_sort,
     })
@@ -692,6 +693,7 @@ pub fn state_snapshot(view: &AppView, window: &Window, _cx: &gpui::App) -> Value
                 "sort": state.search.sort.as_str(),
                 "show_all": state.search.show_all,
                 "audio_language": state.search.audio_language.as_str(),
+                "audio_language_custom": state.search.audio_language_custom,
         "engines_total": state.search.engines_total,
         "engines_done": state.search.engines_done,
         "results_visible": state.search.results_visible,

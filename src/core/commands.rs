@@ -90,7 +90,7 @@ pub enum Command {
     /// download limits and return to the screen the player was opened from.
     LeavePlayer,
     SaveSettings {
-        settings: crate::core::state::AppSettings,
+        settings: Box<crate::core::state::AppSettings>,
     },
     // --- qBittorrent search plugins -----------------------------------------
     SearchSetQuery {

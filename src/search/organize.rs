@@ -39,6 +39,8 @@ pub struct DiscoverFilters {
     pub size_filter: DiscoverSizeFilter,
     /// Audio language filter.
     pub audio_language: DiscoverAudioLanguage,
+    /// Optional user-defined audio language token.
+    pub custom_audio_language: Option<String>,
     /// Include non-video, unavailable and not-yet-checked results.
     pub show_all: bool,
     /// Search term the results were fetched for. Used by the Recommended sort
@@ -56,6 +58,7 @@ impl Default for DiscoverFilters {
             min_seeders: 0,
             size_filter: DiscoverSizeFilter::Any,
             audio_language: DiscoverAudioLanguage::Any,
+            custom_audio_language: None,
             show_all: false,
             query: String::new(),
         }
@@ -107,6 +110,30 @@ pub fn detect_audio_languages(text: &str) -> Vec<DiscoverAudioLanguage> {
         }
     }
     languages
+}
+
+fn entry_matches_custom_audio_language(entry: &DiscoverEntry, language: &str) -> bool {
+    let needles: Vec<String> = language
+        .split_whitespace()
+        .map(|token| token.to_ascii_lowercase())
+        .filter(|token| !token.is_empty())
+        .collect();
+    if needles.is_empty() {
+        return true;
+    }
+    let matches = |text: &str| {
+        let tokens = split_release_tokens(text);
+        needles.iter().all(|needle| tokens.contains(needle))
+    };
+    if matches(&entry.result.name) {
+        return true;
+    }
+    entry
+        .inspection
+        .inspection()
+        .into_iter()
+        .flat_map(|inspection| inspection.videos.iter())
+        .any(|video| matches(&video.relative_path))
 }
 
 fn entry_matches_audio_language(entry: &DiscoverEntry, language: DiscoverAudioLanguage) -> bool {
@@ -485,7 +512,12 @@ pub fn organize_results(
                 continue;
             }
         }
-        if !entry_matches_audio_language(&entry, filters.audio_language) {
+        let audio_ok = if let Some(custom) = &filters.custom_audio_language {
+            entry_matches_custom_audio_language(&entry, custom)
+        } else {
+            entry_matches_audio_language(&entry, filters.audio_language)
+        };
+        if !audio_ok {
             continue;
         }
         if filters.min_seeders > 0 && entry.result.seeds < filters.min_seeders {
@@ -1112,6 +1144,32 @@ mod tests {
         );
         assert_eq!(summary.entries.len(), 1);
         assert!(summary.entries[0].result.name.contains("Hindi"));
+    }
+
+    #[test]
+    fn filters_by_user_defined_audio_language() {
+        let results = vec![
+            result(
+                "magnet:?xt=urn:btih:4444444444444444444444444444444444444444|Movie.Marathi.1080p|-1|50|1|u||-1",
+                "e1",
+            ),
+            result(
+                "magnet:?xt=urn:btih:5555555555555555555555555555555555555555|Movie.Kannada.1080p|-1|50|1|u||-1",
+                "e1",
+            ),
+        ];
+        let summary = organize_results(
+            &results,
+            &HashMap::new(),
+            &DiscoverFilters {
+                custom_audio_language: Some("Marathi".to_string()),
+                show_all: true,
+                ..Default::default()
+            },
+            |_| None,
+        );
+        assert_eq!(summary.entries.len(), 1);
+        assert!(summary.entries[0].result.name.contains("Marathi"));
     }
 
     #[test]
