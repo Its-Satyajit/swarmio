@@ -189,6 +189,38 @@ impl AppCoordinator {
         let Ok(records) = db.list_managed_downloads() else {
             return;
         };
+        // A managed file can grow or have its mtime touched after the initial
+        // claim (resumed downloads, older records). When the same device/inode
+        // is still present it is the file Swarmio created, so refresh its
+        // fingerprint before enforcing the cap. A replacement with a new inode
+        // is still left untouched.
+        for record in &records {
+            if !record.ownership_verified || record.cleaned_at.is_some() {
+                continue;
+            }
+            let path = std::path::Path::new(&record.managed_file_path);
+            if let Ok(meta) = std::fs::symlink_metadata(path)
+                && meta.is_file()
+            {
+                let fp = FileFingerprint::from_metadata(&meta);
+                let same_identity =
+                    record.file_dev == Some(fp.dev) && record.file_ino == Some(fp.ino);
+                let stale =
+                    record.file_size != Some(fp.size) || record.file_mtime_ns != Some(fp.mtime_ns);
+                if same_identity && stale {
+                    let _ = db.refresh_managed_download_fingerprint(
+                        &record.info_hash,
+                        record.file_index,
+                        fp.size,
+                        fp.mtime_ns,
+                        fp.dev,
+                        fp.ino,
+                        now_unix(),
+                    );
+                }
+            }
+        }
+        let records = db.list_managed_downloads().unwrap_or(records);
         let history = self.library.history(10_000);
         struct Candidate {
             hash: String,
@@ -855,6 +887,25 @@ mod tests {
         );
         assert!(coord.is_torrent_cleaned(old_hash));
         assert!(!coord.is_torrent_cleaned(new_hash));
+    }
+
+    #[test]
+    fn download_cap_reclaims_continued_download_with_same_inode() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut coord = coordinator(&tmp);
+        let hash = "hash-cap-continued";
+        let path = owned_file_with_size(&coord, "Continued.mkv", hash, 0, 100);
+        let file = OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_len(1100 * 1024 * 1024).unwrap();
+        drop(file);
+        coord.state.settings.download_folder_cap_gb = Some(1);
+
+        coord.enforce_download_cap("test");
+
+        assert!(
+            !path.exists(),
+            "same inode refresh lets the cap reclaim the completed file"
+        );
     }
 
     #[test]
