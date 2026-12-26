@@ -14,11 +14,25 @@ if ! (ldconfig -p 2>/dev/null || true) | grep -q 'libmpv\.so'; then
   echo "warning: libmpv.so not found via ldconfig; the packaged binary needs system libmpv at runtime" >&2
 fi
 
-cargo build --release --locked
+for tool in objcopy strip; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "error: required tool not found: $tool" >&2
+    exit 1
+  fi
+done
+
+# Build with symbols, keep a separate debug-symbol file, then strip only the
+# staged executable. Cargo's release profile strips normal builds; overriding
+# strip here gives us the symbols without changing optimization flags.
+cargo build --release --locked --config 'profile.release.strip=false'
 
 rm -rf "$STAGE"
 mkdir -p "$STAGE/bin" "$STAGE/share/applications" "$STAGE/share/licenses" "$STAGE/docs"
 install -m755 target/release/swarmio "$STAGE/bin/swarmio"
+DEBUG_SYMBOLS="dist/${NAME}.debug"
+objcopy --only-keep-debug target/release/swarmio "$DEBUG_SYMBOLS"
+strip --strip-all "$STAGE/bin/swarmio"
+objcopy --add-gnu-debuglink="$DEBUG_SYMBOLS" "$STAGE/bin/swarmio"
 cp README.md "$STAGE/README.md"
 cp LICENSE "$STAGE/LICENSE"
 cp docs/PACKAGING.md docs/LICENSE-AUDIT.md "$STAGE/docs/"
@@ -53,3 +67,4 @@ done
 
 tar -czf "dist/${NAME}.tar.gz" -C dist "$NAME"
 echo "Created dist/${NAME}.tar.gz"
+echo "Created $DEBUG_SYMBOLS"

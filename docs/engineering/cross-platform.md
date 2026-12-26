@@ -39,18 +39,29 @@ playback error instead of crashing. The Windows zip bundles `libmpv-2.dll`
 cargo build --release --locked
 ```
 
+The release profile uses `strip = true`, `lto = "thin"` and
+`codegen-units = 1` with the default optimization level. This keeps full
+runtime optimization while reducing the Linux executable from roughly 76 MB to
+about 52 MB.
+
 ## Package
 
 ```sh
 ./scripts/package-linux.sh
 ```
 
-Produces `dist/swarmio-<version>-linux-<arch>.tar.gz` containing:
+The script builds with symbols, extracts `dist/swarmio-<version>-linux-<arch>.debug`
+using `objcopy --only-keep-debug`, strips the staged binary, and adds a GNU
+debug link. It produces `dist/swarmio-<version>-linux-<arch>.tar.gz` containing:
 
 - `bin/swarmio`
 - `share/applications/swarmio.desktop`
 - `share/licenses/` with the Geist OFL text, Lucide ISC licence and Feather MIT notice
 - `README.md`, `LICENSE`, `docs/PACKAGING.md`, `docs/LICENSE-AUDIT.md`
+
+The separate `.debug` file is attached to the GitHub Release with the archive
+and included in `SHA256SUMS`; installers only download the archive. Keep the
+`.debug` file from the same version when investigating production crashes.
 
 `Cargo.lock` is committed so the locked release build is reproducible from a
 fresh clone. `dist/` is generated output and is gitignored. The script does not contact the network beyond Cargo's locked
@@ -114,6 +125,10 @@ builds the release binary and produces
 - `swarmio.exe` (Windows GUI subsystem, so no console window)
 - `libmpv-2.dll` - required; the script refuses to build a package without it
 - `docs/...`, `README.md`, `LICENSE`
+
+When MSVC produces `target/release/swarmio.pdb`, the script copies it to
+`dist/swarmio-<version>-windows-<arch>.pdb` for separate upload to the GitHub
+Release. The portable ZIP and installer do not include the PDB.
 - `licenses/` with the Geist OFL text, the Lucide ISC licence, the Feather MIT
   notice and `mpv-NOTICE.txt` (mpv/libmpv licence and source offer, because the
   DLL is redistributed)

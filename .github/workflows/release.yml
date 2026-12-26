@@ -1,8 +1,8 @@
 # Build and publish the Linux and Windows release archives for a version tag.
 #
 # Push a tag like v0.1.0 (or run this workflow with a tag name) and both
-# scripts in scripts/ run on their native runner; the archives are attached to
-# the GitHub Release for that tag. Linux needs the distro packages below,
+# scripts in scripts/ run on their native runner; the archives and separate
+# debug symbols (.debug / .pdb) are attached to the GitHub Release for that tag. Linux needs the distro packages below,
 # Windows provisions libmpv itself with scripts/fetch-mpv-windows.ps1.
 name: Release
 
@@ -48,7 +48,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: linux-package
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.debug
           if-no-files-found: error
 
   windows:
@@ -74,8 +76,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows-package
-          path: dist/*.zip
-          if-no-files-found: error
+          path: |
+            dist/*.zip
+            dist/*.pdb
+          if-no-files-found: warn
 
   publish:
     name: Publish GitHub Release

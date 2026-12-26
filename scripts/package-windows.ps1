@@ -51,6 +51,19 @@ if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
 if (-not (Test-Path $bin)) { throw "missing $bin" }
 
+# Preserve Windows debug symbols when rustc/link.exe produces a PDB alongside
+# the release executable. The PDB stays outside the portable ZIP and is
+# attached to the GitHub Release for production crash triage.
+$pdb = Join-Path "target" "release\swarmio.pdb"
+$pdbOut = Join-Path "dist" "$name.pdb"
+if (Test-Path $pdb) {
+    New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+    Copy-Item $pdb $pdbOut -Force
+    Write-Host "preserved debug symbols $pdbOut"
+} else {
+    Write-Warning "target\release\swarmio.pdb was not produced; release will not include Windows debug symbols"
+}
+
 # libmpv is loaded from the executable's directory on Windows, so the DLL has
 # to sit next to swarmio.exe. The shinchiro mpv build names it
 # libmpv-2.dll; older packaging used mpv-2.dll.

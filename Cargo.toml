@@ -1,6 +1,6 @@
 [package]
 name = "swarmio"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 license = "GPL-2.0-or-later"
 
@@ -48,6 +48,11 @@ gpui_ce_platform = { version = "0.3.0", features = ["test-support"] }
 
 [build-dependencies]
 embed-resource = "3"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
 
 [profile.dev]
 debug = 0
