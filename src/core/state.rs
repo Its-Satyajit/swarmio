@@ -358,6 +358,9 @@ pub struct AppSettings {
     /// Keep completed torrent files on disk instead of automatically cleaning
     /// up application-managed downloads. Off by default.
     pub keep_downloaded_files: bool,
+    /// Optional hard cap in GiB for the download folder. When exceeded, the
+    /// least recently played completed managed downloads are removed.
+    pub download_folder_cap_gb: Option<u64>,
 }
 
 impl Default for AppSettings {
@@ -388,6 +391,7 @@ impl Default for AppSettings {
             search_sort: "recommended".to_string(),
             theme: "system".to_string(),
             keep_downloaded_files: false,
+            download_folder_cap_gb: None,
         }
     }
 }

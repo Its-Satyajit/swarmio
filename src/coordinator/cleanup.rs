@@ -10,6 +10,8 @@ use crate::core::state::{TorrentStatus, now_unix};
 use crate::logging::log;
 use crate::persistence::managed_downloads::ManagedDownloadRecord;
 use crate::torrent::ownership::{DeleteOutcome, FileFingerprint, delete_owned_file};
+use std::collections::HashMap;
+use std::path::Path;
 
 impl AppCoordinator {
     /// Rebuild the in-memory set of torrents whose managed files are cleaned.
@@ -89,6 +91,12 @@ impl AppCoordinator {
         if self.state.settings.keep_downloaded_files {
             return Some("keep downloaded files is enabled");
         }
+        self.cleanup_runtime_block_reason(info_hash)
+    }
+
+    /// Lifecycle guards that protect active work, independent of retention
+    /// preferences. Used by the hard download-folder cap.
+    fn cleanup_runtime_block_reason(&self, info_hash: &str) -> Option<&'static str> {
         if self.shutdown_done {
             return Some("application is shutting down");
         }
@@ -136,9 +144,224 @@ impl AppCoordinator {
         None
     }
 
+    fn directory_size_bytes(path: &Path) -> u64 {
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return 0;
+        };
+        let mut total = 0u64;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_dir() {
+                total = total.saturating_add(Self::directory_size_bytes(&path));
+            } else if meta.is_file() {
+                total = total.saturating_add(meta.len());
+            }
+        }
+        total
+    }
+
+    /// Enforce the optional download-folder cap. Removes completed, owned
+    /// torrent files in least-recently-played order until the folder fits.
+    /// Unowned or local files are never touched, so the cap is best effort when
+    /// they account for most of the folder.
+    pub(crate) fn enforce_download_cap(&mut self, trigger: &str) {
+        let Some(cap_gb) = self.state.settings.download_folder_cap_gb else {
+            return;
+        };
+        if cap_gb == 0 || self.shutdown_done {
+            return;
+        }
+        let cap_bytes = cap_gb.saturating_mul(1024 * 1024 * 1024);
+        let download_dir = self.state.settings.download_dir.clone();
+        let mut total = Self::directory_size_bytes(&download_dir);
+        if total <= cap_bytes {
+            return;
+        }
+        let Some(db) = self.library.db().cloned() else {
+            return;
+        };
+        let Ok(records) = db.list_managed_downloads() else {
+            return;
+        };
+        let history = self.library.history(10_000);
+        struct Candidate {
+            hash: String,
+            torrent_id: String,
+            last_played: i64,
+            added_at: i64,
+            total_size: u64,
+            records: Vec<ManagedDownloadRecord>,
+        }
+        let mut grouped: HashMap<String, Vec<ManagedDownloadRecord>> = HashMap::new();
+        for record in records
+            .into_iter()
+            .filter(|record| record.cleaned_at.is_none() && record.ownership_verified)
+        {
+            grouped
+                .entry(record.info_hash.clone())
+                .or_default()
+                .push(record);
+        }
+        let mut candidates: Vec<Candidate> = Vec::new();
+        for (hash, group) in grouped {
+            let view = self
+                .state
+                .torrents
+                .iter()
+                .find(|torrent| torrent.info_hash == hash)
+                .cloned();
+            if let Some(view) = &view
+                && !matches!(view.status, TorrentStatus::Completed)
+            {
+                continue;
+            }
+            if self.cleanup_runtime_block_reason(&hash).is_some() {
+                continue;
+            }
+            let torrent_id = view
+                .as_ref()
+                .map(|view| view.id.clone())
+                .unwrap_or_else(|| hash.clone());
+            let engine_present = self.manager.handle(&torrent_id).is_some();
+            if let Some(view) = &view
+                && engine_present
+                && group
+                    .iter()
+                    .any(|record| !self.manager.is_file_complete(&view.id, record.file_index))
+            {
+                continue;
+            }
+            let last_played = history
+                .iter()
+                .filter(|entry| {
+                    entry.torrent_id.as_deref() == Some(hash.as_str())
+                        || entry.torrent_id.as_deref() == Some(torrent_id.as_str())
+                })
+                .map(|entry| entry.last_played_at)
+                .max()
+                .unwrap_or(0);
+            let added_at = view.as_ref().map(|view| view.added_at).unwrap_or_else(|| {
+                group
+                    .iter()
+                    .map(|record| record.created_at)
+                    .min()
+                    .unwrap_or(0)
+            });
+            let total_size = group
+                .iter()
+                .filter_map(|record| record.file_size)
+                .sum::<u64>();
+            candidates.push(Candidate {
+                hash,
+                torrent_id,
+                last_played,
+                added_at,
+                total_size,
+                records: group,
+            });
+        }
+        candidates.sort_by_key(|candidate| {
+            (
+                candidate.last_played,
+                candidate.added_at,
+                std::cmp::Reverse(candidate.total_size),
+            )
+        });
+        let now = now_unix();
+        for candidate in candidates {
+            if total <= cap_bytes {
+                break;
+            }
+            let engine_present = self.manager.handle(&candidate.torrent_id).is_some();
+            for record in &candidate.records {
+                let _ = db.mark_managed_cleanup_started(record.id, now);
+            }
+            if engine_present
+                && let Err(error) = self.manager.remove_torrent(&candidate.torrent_id, false)
+            {
+                log(
+                    "cleanup",
+                    format!(
+                        "cap detach failed info_hash={} trigger={trigger} error={error}",
+                        candidate.hash
+                    ),
+                );
+                for record in &candidate.records {
+                    let _ = db.clear_managed_cleanup_started(record.id, now);
+                }
+                continue;
+            }
+            let fresh_records = db
+                .list_managed_downloads_for(&candidate.hash)
+                .unwrap_or_default();
+            let record_count = candidate.records.len();
+            let mut removed_bytes = 0u64;
+            for record in &candidate.records {
+                let fresh = fresh_records
+                    .iter()
+                    .find(|candidate| candidate.id == record.id)
+                    .cloned()
+                    .unwrap_or_else(|| record.clone());
+                match delete_owned_file(&fresh) {
+                    DeleteOutcome::Deleted => {
+                        removed_bytes =
+                            removed_bytes.saturating_add(fresh.file_size.unwrap_or_else(|| {
+                                std::fs::metadata(&fresh.managed_file_path)
+                                    .map(|meta| meta.len())
+                                    .unwrap_or(0)
+                            }));
+                        let _ = db.mark_managed_download_cleaned(fresh.id, now_unix());
+                    }
+                    DeleteOutcome::AlreadyMissing => {
+                        let _ = db.mark_managed_download_cleaned(fresh.id, now_unix());
+                    }
+                    DeleteOutcome::Refused(reason) => {
+                        let _ = db.clear_managed_cleanup_started(fresh.id, now_unix());
+                        log(
+                            "cleanup",
+                            format!(
+                                "cap refused info_hash={} file_index={} reason={reason}",
+                                fresh.info_hash, fresh.file_index
+                            ),
+                        );
+                    }
+                    DeleteOutcome::Failed(error) => {
+                        let _ = db.clear_managed_cleanup_started(fresh.id, now_unix());
+                        log(
+                            "cleanup",
+                            format!(
+                                "cap failed info_hash={} file_index={} error={error}",
+                                fresh.info_hash, fresh.file_index
+                            ),
+                        );
+                        self.state.error(format!(
+                            "Could not enforce download folder cap: {error}. The library entry was kept."
+                        ));
+                    }
+                }
+            }
+            total = total.saturating_sub(removed_bytes);
+            log(
+                "cleanup",
+                format!(
+                    "cap cleaned info_hash={} files={record_count} removed_bytes={removed_bytes} remaining_bytes={total} cap_bytes={cap_bytes} trigger={trigger}",
+                    candidate.hash
+                ),
+            );
+        }
+        self.refresh_cleaned_torrents();
+    }
+
     /// Run the automatic cleanup pass. Idempotent: cleaned and missing files
     /// settle to the same cleaned state, and failures keep their records.
     pub(crate) fn cleanup_managed_downloads(&mut self, trigger: &str) {
+        self.enforce_download_cap(trigger);
         if self.state.settings.keep_downloaded_files || self.shutdown_done {
             return;
         }
@@ -404,6 +627,42 @@ mod tests {
         path
     }
 
+    fn owned_file_with_size(
+        coord: &AppCoordinator,
+        name: &str,
+        hash: &str,
+        file_index: usize,
+        size: u64,
+    ) -> std::path::PathBuf {
+        let root = coord.state.settings.download_dir.clone();
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join(name);
+        let file = OpenOptions::new()
+            .create_new(true)
+            .read(true)
+            .write(true)
+            .open(&path)
+            .unwrap();
+        file.set_len(size).unwrap();
+        let fp = FileFingerprint::of_file(&file).unwrap();
+        drop(file);
+        let db = coord.library.db().unwrap().clone();
+        db.record_managed_download_created(
+            hash,
+            file_index,
+            &std::fs::canonicalize(&root).unwrap().to_string_lossy(),
+            name,
+            &std::fs::canonicalize(&path).unwrap().to_string_lossy(),
+            fp.size,
+            fp.mtime_ns,
+            fp.dev,
+            fp.ino,
+            now_unix(),
+        )
+        .unwrap();
+        path
+    }
+
     fn torrent_view(
         coord: &AppCoordinator,
         hash: &str,
@@ -557,6 +816,67 @@ mod tests {
         coord.shutdown_done = true;
         coord.cleanup_managed_downloads("test");
         assert!(path.exists());
+    }
+
+    #[test]
+    fn download_cap_removes_least_recently_played_managed_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut coord = coordinator(&tmp);
+        let old_hash = "hash-cap-old";
+        let new_hash = "hash-cap-new";
+        let big = 600 * 1024 * 1024;
+        let old_path = owned_file_with_size(&coord, "Old.mkv", old_hash, 0, big);
+        let new_path = owned_file_with_size(&coord, "New.mkv", new_hash, 0, big);
+        coord.state.upsert_torrent(torrent_view(
+            &coord,
+            old_hash,
+            "Old",
+            TorrentStatus::Completed,
+        ));
+        coord.state.upsert_torrent(torrent_view(
+            &coord,
+            new_hash,
+            "New",
+            TorrentStatus::Completed,
+        ));
+        coord
+            .library
+            .record_playback(Some(new_hash), Some(0), "New", None, 10.0, 100.0)
+            .unwrap();
+        coord.state.settings.keep_downloaded_files = true;
+        coord.state.settings.download_folder_cap_gb = Some(1);
+
+        coord.enforce_download_cap("test");
+
+        assert!(!old_path.exists(), "least recently played file is removed");
+        assert!(
+            new_path.exists(),
+            "recently played file stays under the cap"
+        );
+        assert!(coord.is_torrent_cleaned(old_hash));
+        assert!(!coord.is_torrent_cleaned(new_hash));
+    }
+
+    #[test]
+    fn download_cap_removes_orphaned_managed_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut coord = coordinator(&tmp);
+        let hash = "hash-cap-orphan";
+        let path = owned_file_with_size(
+            &coord,
+            "Removed.From.Library.mkv",
+            hash,
+            0,
+            1100 * 1024 * 1024,
+        );
+        coord.state.settings.download_folder_cap_gb = Some(1);
+
+        coord.enforce_download_cap("test");
+
+        assert!(
+            !path.exists(),
+            "owned file from a removed library item is reclaimed by the cap"
+        );
     }
 
     #[test]

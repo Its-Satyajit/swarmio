@@ -421,6 +421,7 @@ impl AppCoordinator {
         coordinator.restore_saved_torrents();
         coordinator.recover_managed_cleanup();
         coordinator.load_media_library();
+        coordinator.enforce_download_cap("startup");
         log("coordinator", "AppCoordinator ready");
         Ok(coordinator)
     }
@@ -518,6 +519,7 @@ impl AppCoordinator {
         coordinator.restore_saved_torrents();
         coordinator.recover_managed_cleanup();
         coordinator.load_media_library();
+        coordinator.enforce_download_cap("startup");
         Ok(coordinator)
     }
 

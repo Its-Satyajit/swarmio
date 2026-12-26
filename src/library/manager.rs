@@ -138,6 +138,9 @@ impl LibraryManager {
         if let Some(v) = get("keep_downloaded_files").and_then(|v| v.parse().ok()) {
             settings.keep_downloaded_files = v;
         }
+        if let Some(v) = get("download_folder_cap_gb").and_then(|v| v.parse().ok()) {
+            settings.download_folder_cap_gb = Some(v);
+        }
         (settings, issues)
     }
 
@@ -225,6 +228,13 @@ impl LibraryManager {
         db.set_setting(
             "keep_downloaded_files",
             &settings.keep_downloaded_files.to_string(),
+        )?;
+        db.set_setting(
+            "download_folder_cap_gb",
+            &settings
+                .download_folder_cap_gb
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
         )?;
         Ok(())
     }

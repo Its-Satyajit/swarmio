@@ -496,6 +496,7 @@ pub struct AppView {
     confirm_focus_pending: bool,
     pub(crate) settings_download_dir: Entity<TextInput>,
     pub(crate) settings_max_concurrent: Entity<TextInput>,
+    pub(crate) settings_download_cap: Entity<TextInput>,
     pub(crate) settings_dl_limit: Entity<TextInput>,
     /// Speed cap applied while nothing is playing (automatic management).
     pub(crate) settings_low_limit: Entity<TextInput>,
@@ -764,6 +765,17 @@ impl AppView {
         settings_max_concurrent.update(cx, |i, cx| {
             i.set_text(settings.max_concurrent_downloads.to_string(), cx)
         });
+        let settings_download_cap =
+            cx.new(|cx| TextInput::new(cx, "settings.download_cap_input", "Unlimited"));
+        settings_download_cap.update(cx, |i, cx| {
+            i.set_text(
+                settings
+                    .download_folder_cap_gb
+                    .map(|value| value.to_string())
+                    .unwrap_or_default(),
+                cx,
+            )
+        });
         let settings_dl_limit =
             cx.new(|cx| TextInput::new(cx, "settings.dl_limit_input", "Unlimited"));
         settings_dl_limit.update(cx, |i, cx| {
@@ -827,6 +839,7 @@ impl AppView {
         let settings_download_dir_sub = cx.observe(&settings_download_dir, |_, _, cx| cx.notify());
         let settings_max_concurrent_sub =
             cx.observe(&settings_max_concurrent, |_, _, cx| cx.notify());
+        let settings_download_cap_sub = cx.observe(&settings_download_cap, |_, _, cx| cx.notify());
         let settings_dl_limit_sub = cx.observe(&settings_dl_limit, |_, _, cx| cx.notify());
         let settings_low_limit_sub = cx.observe(&settings_low_limit, |_, _, cx| cx.notify());
         let settings_ul_limit_sub = cx.observe(&settings_ul_limit, |_, _, cx| cx.notify());
@@ -1046,6 +1059,7 @@ impl AppView {
             confirm_focus_pending: false,
             settings_download_dir,
             settings_max_concurrent,
+            settings_download_cap,
             settings_dl_limit,
             settings_low_limit,
             settings_ul_limit,
@@ -1150,6 +1164,7 @@ impl AppView {
                 settings_search_sub,
                 settings_download_dir_sub,
                 settings_max_concurrent_sub,
+                settings_download_cap_sub,
                 settings_dl_limit_sub,
                 settings_low_limit_sub,
                 settings_ul_limit_sub,

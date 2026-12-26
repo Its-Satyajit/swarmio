@@ -64,6 +64,7 @@ impl SettingsCategory {
 pub(crate) enum SettingsField {
     DownloadDir,
     MaxConcurrent,
+    DownloadFolderCap,
     DownloadLimit,
     LowPriorityLimit,
     UploadLimit,
@@ -71,9 +72,10 @@ pub(crate) enum SettingsField {
 }
 
 impl SettingsField {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::DownloadDir,
         Self::MaxConcurrent,
+        Self::DownloadFolderCap,
         Self::DownloadLimit,
         Self::LowPriorityLimit,
         Self::UploadLimit,
@@ -84,6 +86,7 @@ impl SettingsField {
         match self {
             Self::DownloadDir => "settings.error.download_dir",
             Self::MaxConcurrent => "settings.error.max_concurrent",
+            Self::DownloadFolderCap => "settings.error.download_folder_cap",
             Self::DownloadLimit => "settings.error.download_limit",
             Self::LowPriorityLimit => "settings.error.low_priority_limit",
             Self::UploadLimit => "settings.error.upload_limit",
@@ -95,6 +98,7 @@ impl SettingsField {
         match self {
             Self::DownloadDir => "settings.field.download_dir",
             Self::MaxConcurrent => "settings.field.max_concurrent",
+            Self::DownloadFolderCap => "settings.field.download_folder_cap",
             Self::DownloadLimit => "settings.field.download_limit",
             Self::LowPriorityLimit => "settings.field.low_priority_limit",
             Self::UploadLimit => "settings.field.upload_limit",
@@ -104,7 +108,9 @@ impl SettingsField {
 
     pub(crate) fn category(self) -> SettingsCategory {
         match self {
-            Self::DownloadDir | Self::MaxConcurrent => SettingsCategory::Downloads,
+            Self::DownloadDir | Self::MaxConcurrent | Self::DownloadFolderCap => {
+                SettingsCategory::Downloads
+            }
             Self::DownloadLimit | Self::LowPriorityLimit | Self::UploadLimit => {
                 SettingsCategory::Network
             }
@@ -752,6 +758,27 @@ impl AppView {
             ),
         }
 
+        let cap_text = self
+            .settings_download_cap
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+        if cap_text.is_empty() {
+            settings.download_folder_cap_gb = None;
+        } else {
+            match cap_text.parse::<u64>() {
+                Ok(value) if value >= 1 => settings.download_folder_cap_gb = Some(value),
+                _ => {
+                    settings.download_folder_cap_gb = None;
+                    validation.push(
+                        SettingsField::DownloadFolderCap,
+                        "Enter a whole number of GB, or leave empty for unlimited.",
+                    );
+                }
+            }
+        }
+
         match parse_optional_limit(self.settings_dl_limit.read(cx).text()) {
             Ok(value) => settings.download_speed_limit_kbps = value,
             Err(()) => validation.push(
@@ -826,6 +853,15 @@ impl AppView {
         self.settings_max_concurrent.update(cx, |input, cx| {
             input.set_text(settings.max_concurrent_downloads.to_string(), cx)
         });
+        self.settings_download_cap.update(cx, |input, cx| {
+            input.set_text(
+                settings
+                    .download_folder_cap_gb
+                    .map(|value| value.to_string())
+                    .unwrap_or_default(),
+                cx,
+            )
+        });
         self.settings_dl_limit.update(cx, |input, cx| {
             input.set_text(
                 settings
@@ -883,6 +919,7 @@ impl AppView {
         let input = match field {
             SettingsField::DownloadDir => self.settings_download_dir.clone(),
             SettingsField::MaxConcurrent => self.settings_max_concurrent.clone(),
+            SettingsField::DownloadFolderCap => self.settings_download_cap.clone(),
             SettingsField::DownloadLimit => self.settings_dl_limit.clone(),
             SettingsField::LowPriorityLimit => self.settings_low_limit.clone(),
             SettingsField::UploadLimit => self.settings_ul_limit.clone(),
@@ -1481,6 +1518,28 @@ impl AppView {
                         .into_any_element(),
                     validation.error(SettingsField::MaxConcurrent),
                     settings_anchors.get(&SettingsField::MaxConcurrent).cloned(),
+                ));
+            }
+            let label = "Download folder cap (GB)";
+            let desc = "Hard size cap for the download folder. When exceeded, the least recently played completed app-managed downloads are removed first. Leave empty for unlimited. Local or unowned files are never deleted.";
+            if downloads_section_match
+                || matches_query(
+                    &query,
+                    &[label, desc, "storage cap", "disk cap", "cache limit"],
+                )
+            {
+                downloads_rows.push(settings_field_row(
+                    SettingsField::DownloadFolderCap,
+                    label,
+                    desc,
+                    div()
+                        .w(px(96.0))
+                        .child(self.settings_download_cap.clone())
+                        .into_any_element(),
+                    validation.error(SettingsField::DownloadFolderCap),
+                    settings_anchors
+                        .get(&SettingsField::DownloadFolderCap)
+                        .cloned(),
                 ));
             }
             let label = "Resume unfinished downloads";
