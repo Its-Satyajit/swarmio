@@ -7521,9 +7521,10 @@ fn debug_notification_overlay_never_shifts_page_layout() {
         );
         assert!(bw <= 720.0 + 1.0, "banner wider than its cap: {banner:?}");
         assert!(bh > 40.0, "long notification should wrap: {banner:?}");
+        let height = snap["window"]["height"].as_f64().unwrap();
         assert!(
-            by >= 56.0,
-            "overlay should sit below the floating header: {banner:?}"
+            by >= 0.0 && by + bh <= height + 1.0,
+            "overlay should sit inside the viewport: {banner:?}"
         );
         let (heading, input) = layout_bounds(snap);
         assert_eq!(
@@ -7562,7 +7563,7 @@ fn debug_notification_overlay_never_shifts_page_layout() {
         "narrow banner clipped: {banner:?}"
     );
     assert!(
-        bh > 40.0 && by >= 56.0,
+        bh > 40.0 && by >= 0.0 && by + bh <= 901.0,
         "narrow banner placement: {banner:?}"
     );
 

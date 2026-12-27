@@ -2829,22 +2829,58 @@ impl AppView {
         }
     }
 
-    /// Shared visual for the current notification (message + Dismiss).
+    /// Shared visual for the current notification: a compact glass toast
+    /// matching the floating header and sidebar treatment.
     fn notification_card(
         notification: &crate::core::state::Notification,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use crate::ui::theme;
-        let bg = if notification.is_error {
-            rgb(theme::danger_bg())
+        let (icon_kind, icon_fg, icon_bg, border) = if notification.is_error {
+            (
+                LucideIcon::CircleAlert,
+                theme::danger_text(),
+                theme::danger_bg(),
+                gpui::rgba(theme::danger_alpha(0x66)),
+            )
         } else {
-            rgb(theme::selected_bg())
+            (
+                LucideIcon::Info,
+                theme::accent_soft(),
+                theme::selected_bg(),
+                gpui::rgba(theme::subtle_border()),
+            )
         };
-        let border = if notification.is_error {
-            rgb(theme::danger_text())
-        } else {
-            rgb(theme::accent())
-        };
+        let close = crate::ui::components::focusable(
+            div()
+                .id("notification.dismiss")
+                .role(gpui::Role::Button)
+                .aria_label("Dismiss notification")
+                .accessibility_id("notification.dismiss")
+                .debug_selector(|| "notification.dismiss".to_string())
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(30.0))
+                .flex_none()
+                .rounded_full()
+                .text_color(rgb(theme::text_muted()))
+                .cursor_pointer()
+                .hover(|style| {
+                    style
+                        .bg(rgb(theme::surface_elevated()))
+                        .text_color(rgb(theme::text()))
+                })
+                .child(
+                    widgets::icon(LucideIcon::X)
+                        .size(px(14.0))
+                        .text_color(rgb(theme::text_muted())),
+                )
+                .tooltip(crate::ui::widgets::tooltip_text("Dismiss notification"))
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.dismiss_notification(cx);
+                })),
+        );
         div()
             .id("notification.banner")
             .role(gpui::Role::Status)
@@ -2853,28 +2889,41 @@ impl AppView {
             .debug_selector(|| "notification.banner".to_string())
             .w_full()
             .flex()
-            .items_center()
-            .justify_between()
+            .items_start()
             .gap_3()
-            .p_3()
-            .rounded(px(theme::RADIUS_LG))
-            .bg(bg)
+            .p(px(12.0))
+            .pr(px(10.0))
+            .rounded(px(18.0))
+            .bg(rgba(theme::glass_strong()))
+            .backdrop_blur(px(18.0))
             .border_1()
             .border_color(border)
+            .shadow_lg()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(32.0))
+                    .flex_none()
+                    .rounded_full()
+                    .bg(rgb(icon_bg))
+                    .child(
+                        widgets::icon(icon_kind)
+                            .size(px(16.0))
+                            .text_color(rgb(icon_fg)),
+                    ),
+            )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
+                    .pt(px(4.0))
                     .text_color(rgb(theme::text()))
                     .text_sm()
                     .child(notification.message.clone()),
             )
-            .child(
-                widgets::ghost_button_with_icon("notification.dismiss", "Dismiss", LucideIcon::X)
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.dismiss_notification(cx);
-                    })),
-            )
+            .child(close)
             .into_any_element()
     }
 
@@ -3085,13 +3134,13 @@ impl AppView {
                 .accessibility_id("notification.overlay")
                 .debug_selector(|| "notification.overlay".to_string())
                 .absolute()
-                .top(px(crate::ui::layout::HEADER_TOTAL_HEIGHT + 8.0))
+                .bottom(px(if compact { 14.0 } else { 20.0 }))
                 .left_0()
                 .right_0()
                 .flex()
-                .justify_center()
+                .justify_end()
                 .px(px(if compact { 14.0 } else { 20.0 }))
-                .child(div().w_full().max_w(px(720.0)).occlude().child(
+                .child(div().w_full().max_w(px(440.0)).occlude().child(
                     crate::ui::animation::transitions::notice_transition(
                         "notification.card",
                         Self::notification_card(&notification, cx),
