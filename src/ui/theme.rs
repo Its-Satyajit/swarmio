@@ -378,6 +378,12 @@ pub fn glass_strong() -> u32 {
     palette().glass_strong
 }
 
+/// Slightly more transparent glass used by floating notifications, dialogs
+/// and the paused-player bar so they sit lightly over page content.
+pub fn glass_floating() -> u32 {
+    if is_dark() { 0x0D111699 } else { 0xFFFFFFA6 }
+}
+
 /// Translucent fill for interactive controls (buttons, segmented controls,
 /// chips) so they share the glass material of the shell instead of sitting as
 /// opaque blocks on top of it.
