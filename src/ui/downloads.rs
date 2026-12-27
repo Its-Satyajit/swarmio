@@ -522,12 +522,14 @@ impl AppView {
         let mut content = div()
             .when(compact, |el| {
                 el.px(px(layout::CONTENT_PADDING_COMPACT))
-                    .pt(px(layout::CONTENT_PADDING_COMPACT))
+                    .pt(px(
+                        layout::CONTENT_PADDING_COMPACT + layout::HEADER_TOTAL_HEIGHT
+                    ))
                     .gap(px(20.0))
             })
             .when(!compact, |el| {
                 el.px(px(layout::CONTENT_PADDING_X))
-                    .pt(px(layout::CONTENT_PADDING_Y))
+                    .pt(px(layout::CONTENT_PADDING_Y + layout::HEADER_TOTAL_HEIGHT))
                     .gap(px(layout::SECTION_GAP))
             })
             .flex()

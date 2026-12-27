@@ -1305,12 +1305,14 @@ impl AppView {
             .gap(px(12.0))
             .w_full()
             .when(compact, |el| {
-                el.px(px(layout::CONTENT_PADDING_COMPACT))
-                    .pt(px(layout::CONTENT_PADDING_COMPACT))
+                el.px(px(layout::CONTENT_PADDING_COMPACT)).pt(px(
+                    layout::CONTENT_PADDING_COMPACT + layout::HEADER_TOTAL_HEIGHT
+                ))
             })
             .when(!compact, |el| {
                 el.px(px(layout::CONTENT_PADDING_X))
-                    .py(px(layout::CONTENT_PADDING_Y))
+                    .pt(px(layout::CONTENT_PADDING_Y + layout::HEADER_TOTAL_HEIGHT))
+                    .pb(px(layout::CONTENT_PADDING_Y))
             })
             .pb(px(12.0))
             .child(components::page_header(

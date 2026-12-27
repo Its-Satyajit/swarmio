@@ -17,6 +17,14 @@ pub const SIDEBAR_COLLAPSED_WIDTH: f32 = 64.0;
 /// Height of the workspace context bar that carries the global actions.
 pub const CONTEXT_BAR_HEIGHT: f32 = 52.0;
 
+/// Gap above the floating header card.
+pub const HEADER_TOP_GAP: f32 = 4.0;
+
+/// Total vertical space occupied by the floating header at the top of the
+/// workspace. Page content pads by this amount so it starts below the header
+/// but can scroll underneath its translucent surface.
+pub const HEADER_TOTAL_HEIGHT: f32 = CONTEXT_BAR_HEIGHT + HEADER_TOP_GAP;
+
 /// Horizontal padding on either side of full-width page content. Every page
 /// shares it so the left edge of the content column does not shift when the
 /// user switches screens.

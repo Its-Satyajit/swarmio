@@ -63,6 +63,33 @@ pub fn notice_enter(id: impl Into<ElementId>, content: AnyElement) -> AnyElement
     fade_slide(id, content, NORMAL, MENU_OFFSET)
 }
 
+/// Notification entrance or exit, keeping layout fixed while fading/sliding.
+pub fn notice_transition(
+    id: impl Into<ElementId>,
+    content: AnyElement,
+    closing: bool,
+) -> AnyElement {
+    let base = id.into().to_string();
+    let animation_id = if closing {
+        format!("{base}.exit")
+    } else {
+        base
+    };
+    div()
+        .child(content)
+        .with_animation(
+            animation_id,
+            Animation::new(if closing { FAST } else { NORMAL }).with_easing(ease_out()),
+            move |el, delta| {
+                let value = if closing { 1.0 - delta } else { delta };
+                el.opacity(value.clamp(0.0, 1.0))
+                    .relative()
+                    .top(px(MENU_OFFSET * (1.0 - value)))
+            },
+        )
+        .into_any_element()
+}
+
 /// Fade an overlay root without moving its layout.
 pub fn overlay_fade(
     id: impl Into<ElementId>,

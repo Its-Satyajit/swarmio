@@ -29,7 +29,9 @@ impl AppView {
                 .accessibility_id("details.screen")
                 .debug_selector(|| "details.screen".to_string())
                 .size_full()
-                .p_6()
+                .px(px(24.0))
+                .pt(px(24.0 + crate::ui::layout::HEADER_TOTAL_HEIGHT))
+                .pb(px(24.0))
                 .flex()
                 .flex_col()
                 .gap_3()
@@ -77,7 +79,9 @@ impl AppView {
             .sum();
 
         let mut content = div()
-            .p_6()
+            .px(px(24.0))
+            .pt(px(24.0 + crate::ui::layout::HEADER_TOTAL_HEIGHT))
+            .pb(px(24.0))
             .flex()
             .flex_col()
             .gap_5()

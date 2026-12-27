@@ -582,6 +582,8 @@ pub struct AppView {
     /// Last title pushed to the platform window, to avoid redundant updates.
     last_window_title: String,
     pub(crate) notification_seen: Option<(String, Instant)>,
+    pub(crate) notification_presence: crate::ui::animation::transitions::DialogPresence,
+    pub(crate) notification_display: Option<crate::core::state::Notification>,
     pub(crate) downloads_advanced: std::collections::HashSet<String>,
     /// Torrents whose raw Technical details disclosure is open on Downloads.
     pub(crate) downloads_technical: std::collections::HashSet<String>,
@@ -989,8 +991,10 @@ impl AppView {
                             .as_ref()
                             .is_some_and(|(_, at)| at.elapsed() >= Duration::from_secs(4))
                     {
-                        view.coordinator.clear_notification();
-                        view.notification_seen = None;
+                        view.dismiss_notification(cx);
+                        changed = true;
+                    }
+                    if view.sync_notification_presence(cx) {
                         changed = true;
                     }
                     let is_player = view.coordinator.state().screen == Screen::Player;
@@ -1135,6 +1139,8 @@ impl AppView {
             last_rendered_screen: None,
             last_window_title: String::new(),
             notification_seen: None,
+            notification_presence: crate::ui::animation::transitions::DialogPresence::default(),
+            notification_display: None,
             downloads_advanced: std::collections::HashSet::new(),
             downloads_technical: std::collections::HashSet::new(),
             downloads_compact: false,
@@ -2866,12 +2872,78 @@ impl AppView {
             .child(
                 widgets::ghost_button_with_icon("notification.dismiss", "Dismiss", LucideIcon::X)
                     .on_click(cx.listener(|view, _, _, cx| {
-                        view.coordinator.clear_notification();
-                        view.notification_seen = None;
-                        cx.notify();
+                        view.dismiss_notification(cx);
                     })),
             )
             .into_any_element()
+    }
+
+    /// Clear the notice and animate its card out without moving page layout.
+    pub(crate) fn dismiss_notification(&mut self, cx: &mut Context<Self>) {
+        if self.coordinator.state().notification.is_some() {
+            self.coordinator.clear_notification();
+        }
+        self.notification_seen = None;
+        self.begin_notification_exit(cx);
+        cx.notify();
+    }
+
+    fn begin_notification_exit(&mut self, cx: &mut Context<Self>) {
+        if !self.notification_presence.is_open() || self.notification_presence.is_closing() {
+            return;
+        }
+        let Some(epoch) = self.notification_presence.begin_close() else {
+            return;
+        };
+        if cx.reduce_motion() {
+            if self.notification_presence.finish_close(epoch) {
+                self.notification_display = None;
+            }
+            return;
+        }
+        cx.spawn(async move |view, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(180))
+                .await;
+            let _ = view.update(cx, |view, cx| {
+                if view.notification_presence.finish_close(epoch) {
+                    view.notification_display = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn sync_notification_presence(&mut self, cx: &mut Context<Self>) -> bool {
+        let current = self.coordinator.state().notification.clone();
+        match current {
+            Some(notification) => {
+                let changed = self
+                    .notification_display
+                    .as_ref()
+                    .map(|old| {
+                        old.message != notification.message || old.is_error != notification.is_error
+                    })
+                    .unwrap_or(true);
+                let opening = !self.notification_presence.is_open()
+                    || self.notification_presence.is_closing();
+                if opening {
+                    self.notification_presence.open();
+                }
+                self.notification_display = Some(notification);
+                opening || changed
+            }
+            None => {
+                if self.notification_presence.is_open() && !self.notification_presence.is_closing()
+                {
+                    self.begin_notification_exit(cx);
+                    true
+                } else {
+                    false
+                }
+            }
+        }
     }
 
     /// Compact "return to player" chip shown on non-player screens while a
@@ -2972,28 +3044,37 @@ impl AppView {
         )
     }
 
-    /// Non-player screens reserve a band under the top nav for the current
-    /// notification so it never covers the page heading, search field or
-    /// primary actions. Width is capped and content shifts down while shown.
+    /// Notifications overlay the page below the header without taking layout
+    /// space, so showing or dismissing one never shifts the page.
     fn render_notification_banner(
         &self,
         compact: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let notification = self.coordinator.state().notification.clone()?;
+        let notification = self.notification_display.clone()?;
+        if !self.notification_presence.is_open() {
+            return None;
+        }
+        let closing = self.notification_presence.is_closing();
         Some(
             div()
-                .id("notification.band")
-                .w_full()
-                .flex_shrink_0()
+                .id("notification.overlay")
+                .role(gpui::Role::Group)
+                .aria_label("Notification overlay")
+                .accessibility_id("notification.overlay")
+                .debug_selector(|| "notification.overlay".to_string())
+                .absolute()
+                .top(px(crate::ui::layout::HEADER_TOTAL_HEIGHT + 8.0))
+                .left_0()
+                .right_0()
                 .flex()
                 .justify_center()
                 .px(px(if compact { 14.0 } else { 20.0 }))
-                .pt(px(12.0))
-                .child(div().w_full().max_w(px(720.0)).child(
-                    crate::ui::animation::transitions::notice_enter(
-                        "notification.card.enter",
+                .child(div().w_full().max_w(px(720.0)).occlude().child(
+                    crate::ui::animation::transitions::notice_transition(
+                        "notification.card",
                         Self::notification_card(&notification, cx),
+                        closing,
                     ),
                 ))
                 .into_any_element(),
@@ -3007,17 +3088,32 @@ impl AppView {
         viewport_width: f32,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let notification = self.coordinator.state().notification.clone()?;
+        let notification = self.notification_display.clone()?;
+        if !self.notification_presence.is_open() {
+            return None;
+        }
+        let closing = self.notification_presence.is_closing();
         let width = (viewport_width - 32.0).clamp(240.0, 420.0);
         Some(
             div()
+                .id("notification.overlay")
+                .role(gpui::Role::Group)
+                .aria_label("Notification overlay")
+                .accessibility_id("notification.overlay")
+                .debug_selector(|| "notification.overlay".to_string())
                 .absolute()
                 .top(px(20.0))
-                .right(px(16.0))
-                .w(px(width))
-                .child(crate::ui::animation::transitions::notice_enter(
-                    "notification.overlay.enter",
-                    Self::notification_card(&notification, cx),
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .px(px(16.0))
+                .child(div().w_full().max_w(px(width)).occlude().child(
+                    crate::ui::animation::transitions::notice_transition(
+                        "notification.overlay.card",
+                        Self::notification_card(&notification, cx),
+                        closing,
+                    ),
                 ))
                 .into_any_element(),
         )
@@ -3097,6 +3193,7 @@ impl Render for AppView {
         if self.theme_override.is_none() {
             crate::ui::theme::follow_appearance(window.appearance());
         }
+        self.sync_notification_presence(cx);
         let title = window_title_for_state(self.coordinator.state());
         if self.last_window_title != title {
             window.set_window_title(&title);
@@ -3159,16 +3256,16 @@ impl Render for AppView {
             None
         };
         let compact = viewport_width < 720.0;
-        let notification_banner = if current == Screen::Player {
-            None
-        } else {
-            self.render_notification_banner(compact, cx)
-        };
-        let notification_overlay = if current == Screen::Player {
-            self.render_notification_overlay(viewport_width, cx)
-        } else {
-            None
-        };
+        let notification_overlay =
+            if self.notification_display.is_some() && self.notification_presence.is_open() {
+                if current == Screen::Player {
+                    self.render_notification_overlay(viewport_width, cx)
+                } else {
+                    self.render_notification_banner(compact, cx)
+                }
+            } else {
+                None
+            };
         let player_return_bar = if current == Screen::Player {
             None
         } else {
@@ -3414,14 +3511,13 @@ impl Render for AppView {
                     .when_some(sidebar, |row, rail| row.child(rail))
                     .child(
                         div()
+                            .relative()
                             .flex()
                             .flex_col()
                             .flex_1()
                             .min_w_0()
                             .min_h_0()
                             .h_full()
-                            .when_some(context_bar, |col, bar| col.child(bar))
-                            .when_some(notification_banner, |col, banner| col.child(banner))
                             .child(
                                 div()
                                     .flex()
@@ -3449,7 +3545,8 @@ impl Render for AppView {
                                                 ),
                                         ),
                                     ),
-                            ),
+                            )
+                            .when_some(context_bar, |col, bar| col.child(bar)),
                     ),
             )
             .when_some(notification_overlay, |root, notif| root.child(notif))

@@ -294,8 +294,13 @@ fn debug_snapshot_lists_stable_ids_bounds_focus_and_navigation_works() {
     assert!(component(&snap, "library.screen").is_object());
     // Content sits below the context bar and to the right of the rail.
     let library_bounds = &component(&snap, "library.screen")["bounds"];
-    assert!(library_bounds["y"].as_f64().unwrap() >= 52.0);
+    assert_eq!(library_bounds["y"].as_f64().unwrap(), 0.0);
     assert!(library_bounds["x"].as_f64().unwrap() >= 232.0);
+    let heading = &component(&snap, "library.heading")["bounds"];
+    assert!(
+        heading["y"].as_f64().unwrap() >= 56.0,
+        "library content starts below the floating header"
+    );
     vcx.read_entity(&root, |view, _| {
         assert_eq!(view.coordinator().state().screen, Screen::Library)
     });
@@ -7507,11 +7512,21 @@ fn destructive_actions_require_confirmation_and_typed_acknowledgement() {
 }
 
 #[test]
-fn debug_notification_banner_reserves_space_and_never_covers_the_page() {
+fn debug_notification_overlay_never_shifts_page_layout() {
     use gpui::{px, size};
     let tmp = tempfile::tempdir().unwrap();
     let (root, mut vcx) = open_app(&tmp);
     click(&mut vcx, "nav.search");
+
+    let layout_bounds = |snap: &Value| {
+        (
+            component(snap, "search.heading")["bounds"].clone(),
+            component(snap, "search.query_input")["bounds"].clone(),
+        )
+    };
+    let before = ui_snapshot(&root, &mut vcx);
+    let before_layout = layout_bounds(&before);
+
     root.update(&mut vcx, |view, cx| {
         view.coordinator_mut().state_mut().notify(
             "Auto-disabled 2 unreliable plugins: One (all: 0/5 succeeded); Two (movies: 1/6 succeeded). Re-enable them on the Plugins page.",
@@ -7520,9 +7535,8 @@ fn debug_notification_banner_reserves_space_and_never_covers_the_page() {
     });
 
     let check = |snap: &Value, width: f64| {
+        assert!(component(snap, "notification.overlay").is_object());
         let banner = component(snap, "notification.banner")["bounds"].clone();
-        let heading = component(snap, "search.heading")["bounds"].clone();
-        let input = component(snap, "search.query_input")["bounds"].clone();
         let (bx, by, bw, bh) = (
             banner["x"].as_f64().unwrap(),
             banner["y"].as_f64().unwrap(),
@@ -7534,17 +7548,19 @@ fn debug_notification_banner_reserves_space_and_never_covers_the_page() {
             "banner clipped: {banner:?}"
         );
         assert!(bw <= 720.0 + 1.0, "banner wider than its cap: {banner:?}");
+        assert!(bh > 40.0, "long notification should wrap: {banner:?}");
         assert!(
-            by + bh <= heading["y"].as_f64().unwrap() + 1.0,
-            "banner must sit above the page heading: {banner:?} vs {heading:?}"
+            by >= 56.0,
+            "overlay should sit below the floating header: {banner:?}"
         );
-        assert!(
-            by + bh <= input["y"].as_f64().unwrap() + 1.0,
-            "banner must not cover the search field: {banner:?} vs {input:?}"
+        let (heading, input) = layout_bounds(snap);
+        assert_eq!(
+            heading, before_layout.0,
+            "notification must not move the heading"
         );
-        assert!(
-            bh > 40.0,
-            "long notification should wrap instead of clipping: {banner:?}"
+        assert_eq!(
+            input, before_layout.1,
+            "notification must not move the search field"
         );
     };
 
@@ -7559,12 +7575,34 @@ fn debug_notification_banner_reserves_space_and_never_covers_the_page() {
     refresh(&mut vcx);
     let snap = ui_snapshot(&root, &mut vcx);
     assert_eq!(snap["window"]["width"].as_f64().unwrap(), 600.0);
-    check(&snap, 600.0);
+    // The layout baseline is from the wider window, so only assert clipped
+    // bounds here; showing/dismissing is checked below at this width.
+    let resized_layout = layout_bounds(&snap);
+    let banner = component(&snap, "notification.banner")["bounds"].clone();
+    let (bx, by, bw, bh) = (
+        banner["x"].as_f64().unwrap(),
+        banner["y"].as_f64().unwrap(),
+        banner["width"].as_f64().unwrap(),
+        banner["height"].as_f64().unwrap(),
+    );
+    assert!(
+        bx >= 0.0 && bx + bw <= 601.0,
+        "narrow banner clipped: {banner:?}"
+    );
+    assert!(
+        bh > 40.0 && by >= 56.0,
+        "narrow banner placement: {banner:?}"
+    );
 
     click(&mut vcx, "notification.dismiss");
     let snap = ui_snapshot(&root, &mut vcx);
     assert!(!has_component(&snap, "notification.banner"));
-    assert!(!has_component(&snap, "notification.band"));
+    assert!(!has_component(&snap, "notification.overlay"));
+    assert_eq!(
+        layout_bounds(&snap),
+        resized_layout,
+        "dismiss must not move layout"
+    );
 }
 
 #[test]

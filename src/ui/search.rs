@@ -1447,11 +1447,17 @@ impl AppView {
             .w_full()
             .flex_shrink_0()
             .when(compact, |el| {
-                el.p(px(layout::CONTENT_PADDING_COMPACT)).gap(px(12.0))
+                el.px(px(layout::CONTENT_PADDING_COMPACT))
+                    .pt(px(
+                        layout::CONTENT_PADDING_COMPACT + layout::HEADER_TOTAL_HEIGHT
+                    ))
+                    .pb(px(layout::CONTENT_PADDING_COMPACT))
+                    .gap(px(12.0))
             })
             .when(!compact, |el| {
                 el.px(px(layout::CONTENT_PADDING_X))
-                    .py(px(layout::CONTENT_PADDING_Y))
+                    .pt(px(layout::CONTENT_PADDING_Y + layout::HEADER_TOTAL_HEIGHT))
+                    .pb(px(layout::CONTENT_PADDING_Y))
                     .gap(px(14.0))
             });
 

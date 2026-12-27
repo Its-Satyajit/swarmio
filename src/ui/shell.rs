@@ -27,7 +27,6 @@ pub(crate) const COMPACT_NAV_BREAKPOINT: f32 = 1280.0;
 
 /// Floating header card spacing. The desktop outer margin + inner padding
 /// equals the page content gutter so the header content lines up with pages.
-const HEADER_TOP_GAP: f32 = 4.0;
 const HEADER_MARGIN_X: f32 = 16.0;
 const HEADER_MARGIN_X_COMPACT: f32 = 8.0;
 const HEADER_PADDING_X: f32 = 16.0;
@@ -137,11 +136,7 @@ impl AppView {
             .backdrop_blur(px(18.0))
             .border_r_1()
             .border_color(rgba(theme::subtle_border()))
-            .child(if collapsed {
-                self.render_sidebar_collapsed_identity(cx)
-            } else {
-                self.render_sidebar_identity(false, cx)
-            })
+            .child(self.render_sidebar_identity(false, cx))
             .child(
                 div()
                     .flex()
@@ -149,7 +144,7 @@ impl AppView {
                     .flex_1()
                     .min_h_0()
                     .gap(px(2.0))
-                    .px(px(if collapsed { 8.0 } else { 12.0 }))
+                    .px(px(12.0))
                     .py(px(12.0))
                     .children(
                         PRIMARY_NAV
@@ -162,7 +157,7 @@ impl AppView {
                     .flex()
                     .flex_col()
                     .gap(px(2.0))
-                    .px(px(if collapsed { 8.0 } else { 12.0 }))
+                    .px(px(12.0))
                     .py(px(12.0))
                     .border_t_1()
                     .border_color(rgba(theme::subtle_border()))
@@ -190,26 +185,6 @@ impl AppView {
         }
     }
 
-    /// Header of the collapsed rail: the expand button, centred so it stays
-    /// reachable at the same place the brand mark and collapse button sit.
-    fn render_sidebar_collapsed_identity(&self, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .id("shell.identity")
-            .role(Role::Group)
-            .aria_label("Primary navigation")
-            .accessibility_id("shell.identity")
-            .debug_selector(|| "shell.identity".to_string())
-            .flex()
-            .items_center()
-            .justify_center()
-            .h(px(layout::CONTEXT_BAR_HEIGHT))
-            .flex_shrink_0()
-            .border_b_1()
-            .border_color(rgba(theme::subtle_border()))
-            .child(self.sidebar_toggle_button(true, cx))
-            .into_any_element()
-    }
-
     /// The rail's collapse/expand toggle. The icon and label mirror the current
     /// state: an open rail offers collapse, a collapsed rail offers expand.
     fn sidebar_toggle_button(&self, collapsed: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -232,14 +207,36 @@ impl AppView {
             .into_any_element()
     }
 
-    /// Application identity: brand mark plus product name. Shares the context
-    /// bar's height so the two top edges line up across the shell.
+    /// Animate sidebar text content in sync with the 300 ms width transition.
+    fn sidebar_content_reveal(&self, id: &str, content: gpui::AnyElement) -> gpui::AnyElement {
+        let collapsed = self.sidebar_collapsed;
+        if !self.sidebar_animate {
+            return div()
+                .when(collapsed, |el| el.opacity(0.0))
+                .child(content)
+                .into_any_element();
+        }
+        let (start, end) = if collapsed { (1.0, 0.0) } else { (0.0, 1.0) };
+        div()
+            .child(content)
+            .with_animation(
+                format!("shell.sidebar.content.{id}.{collapsed}"),
+                Animation::new(std::time::Duration::from_millis(300))
+                    .with_easing(crate::ui::animation::tokens::ease_in_out()),
+                move |el, delta| {
+                    el.opacity((start + (end - start) * delta.clamp(0.0, 1.0)).clamp(0.0, 1.0))
+                },
+            )
+            .into_any_element()
+    }
+
+    /// Application identity: brand mark plus product name. The brand fades
+    /// with the sidebar while the toggle slides with the animated rail width.
     fn render_sidebar_identity(&self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
         let brand = div()
             .flex()
             .items_center()
             .gap(px(10.0))
-            .flex_1()
             .min_w_0()
             .child(
                 div()
@@ -266,31 +263,51 @@ impl AppView {
                     .truncate()
                     .child("Swarmio"),
             );
-        let header = div()
+        if compact {
+            return div()
+                .id("shell.identity")
+                .role(Role::Group)
+                .aria_label("Swarmio")
+                .accessibility_id("shell.identity")
+                .debug_selector(|| "shell.identity".to_string())
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .h(px(layout::CONTEXT_BAR_HEIGHT))
+                .flex_shrink_0()
+                .px(px(14.0))
+                .child(brand)
+                .into_any_element();
+        }
+        let collapsed = self.sidebar_collapsed;
+        let brand = self.sidebar_content_reveal("brand", brand.into_any_element());
+        div()
             .id("shell.identity")
             .role(Role::Group)
             .aria_label("Swarmio")
             .accessibility_id("shell.identity")
             .debug_selector(|| "shell.identity".to_string())
+            .relative()
             .flex()
             .items_center()
-            .gap(px(10.0))
+            .justify_end()
             .h(px(layout::CONTEXT_BAR_HEIGHT))
             .flex_shrink_0()
-            .when(compact, |el| el.px(px(14.0)))
-            .when(!compact, |el| el.px(px(16.0)))
-            .when(!compact, |el| {
-                el.border_b_1().border_color(rgba(theme::subtle_border()))
-            });
-        if compact {
-            header.child(brand).into_any_element()
-        } else {
-            header
-                .justify_between()
-                .child(brand)
-                .child(self.sidebar_toggle_button(false, cx))
-                .into_any_element()
-        }
+            .px(px(14.0))
+            .border_b_1()
+            .border_color(rgba(theme::subtle_border()))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(14.0))
+                    .top_0()
+                    .bottom_0()
+                    .flex()
+                    .items_center()
+                    .child(brand),
+            )
+            .child(self.sidebar_toggle_button(collapsed, cx))
+            .into_any_element()
     }
 
     /// One navigation row. The selected state is carried by shape and weight as
@@ -316,11 +333,11 @@ impl AppView {
             .relative()
             .flex()
             .items_center()
-            .gap(px(if collapsed { 0.0 } else { 10.0 }))
-            .when(collapsed, |el| el.justify_center())
+            .gap(px(10.0))
             .w_full()
             .h(px(38.0))
-            .when(!collapsed, |el| el.pl(px(13.0)).pr(px(10.0)))
+            .pl(px(13.0))
+            .pr(px(10.0))
             .rounded(px(theme::RADIUS_MD))
             .text_sm()
             .font_weight(if selected {
@@ -357,7 +374,10 @@ impl AppView {
             } else {
                 theme::text_muted()
             })))
-            .when(!collapsed, |el| el.child(label))
+            .child(self.sidebar_content_reveal(
+                id,
+                div().min_w_0().truncate().child(label).into_any_element(),
+            ))
             .when(collapsed, |el| el.tooltip(tooltip_text(label)))
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.profile_menu_open = false;
@@ -591,10 +611,14 @@ impl AppView {
             HEADER_PADDING_X
         };
         div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
             .w_full()
             .flex_shrink_0()
             .px(px(margin_x))
-            .pt(px(HEADER_TOP_GAP))
+            .pt(px(layout::HEADER_TOP_GAP))
             .child(
                 div()
                     .id("shell.context_bar")
@@ -611,8 +635,10 @@ impl AppView {
                     .h(px(layout::CONTEXT_BAR_HEIGHT))
                     .flex_shrink_0()
                     .px(px(padding_x))
+                    .occlude()
                     .rounded(px(theme::RADIUS_LG))
-                    .bg(rgb(theme::surface()))
+                    .bg(rgba(theme::glass_strong()))
+                    .backdrop_blur(px(18.0))
                     .border_1()
                     .border_color(rgba(theme::subtle_border()))
                     .child(left)
@@ -640,7 +666,7 @@ impl AppView {
             .accessibility_id("topnav.profile_menu")
             .debug_selector(|| "topnav.profile_menu".to_string())
             .absolute()
-            .top(px(HEADER_TOP_GAP + layout::CONTEXT_BAR_HEIGHT + 8.0))
+            .top(px(layout::HEADER_TOTAL_HEIGHT + 8.0))
             .right(px(24.0))
             .w(px(236.0))
             .flex()
@@ -778,7 +804,7 @@ impl AppView {
             .id("topnav.menu_scrim")
             .debug_selector(|| "topnav.menu_scrim".to_string())
             .absolute()
-            .top(px(HEADER_TOP_GAP + layout::CONTEXT_BAR_HEIGHT))
+            .top(px(layout::HEADER_TOTAL_HEIGHT))
             .left_0()
             .right_0()
             .bottom_0()
