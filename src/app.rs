@@ -552,6 +552,9 @@ pub struct AppView {
     pub(crate) focus_handle: FocusHandle,
     pub(crate) backend_error: Option<String>,
     pub(crate) player_controls: PlayerControlsState,
+    /// Invalidates a deferred single canvas click when a double click or
+    /// another player action supersedes it.
+    pub(crate) player_canvas_click_generation: u64,
     pub(crate) library_filter: crate::ui::library::LibraryFilter,
     pub(crate) library_source: crate::ui::library::LibrarySource,
     pub(crate) library_raw_torrents_open: bool,
@@ -1113,6 +1116,7 @@ impl AppView {
             focus_handle,
             backend_error: None,
             player_controls: PlayerControlsState::default(),
+            player_canvas_click_generation: 0,
             library_filter: crate::ui::library::LibraryFilter::All,
             library_source: crate::ui::library::LibrarySource::All,
             library_raw_torrents_open: false,

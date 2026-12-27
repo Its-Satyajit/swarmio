@@ -240,8 +240,14 @@ impl AppView {
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .on_click(cx.listener(|view, _, window, cx| {
-                view.perform_player_action(PlayerAction::CanvasClick, window, cx);
+            .on_click(cx.listener(|view, event: &gpui::ClickEvent, window, cx| {
+                view.perform_player_action(
+                    PlayerAction::CanvasClick {
+                        click_count: event.click_count(),
+                    },
+                    window,
+                    cx,
+                );
             }));
         if let Some(frame) = software_frame {
             canvas = canvas.child(

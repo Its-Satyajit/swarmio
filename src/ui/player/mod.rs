@@ -23,6 +23,10 @@ pub(crate) const SPEED_STEPS: [f64; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 /// How long the "Up next" card waits before starting the next episode.
 pub(crate) const UP_NEXT_DELAY: Duration = Duration::from_secs(8);
 
+/// Matches GPUI's 400 ms multi-tap window so a double click can become
+/// fullscreen without the first click also toggling playback.
+pub(crate) const PLAYER_DOUBLE_CLICK_WINDOW: Duration = Duration::from_millis(400);
+
 /// Countdown to the next episode, shown when an episode finishes.
 #[derive(Clone, Debug)]
 pub(crate) struct UpNext {
@@ -124,7 +128,9 @@ pub(crate) enum PlayerAction {
     HideControls,
     StopPlayback,
     CloseMenu,
-    CanvasClick,
+    CanvasClick {
+        click_count: usize,
+    },
 }
 
 /// Formats the subtitle delay as a compact signed value.
@@ -626,6 +632,10 @@ impl AppView {
     ) {
         let now = Instant::now();
         self.player_controls.record_activity(now);
+        if !matches!(action, PlayerAction::CanvasClick { .. }) {
+            self.player_canvas_click_generation =
+                self.player_canvas_click_generation.wrapping_add(1);
+        }
         match action {
             PlayerAction::Back => {
                 self.handle_command(Command::LeavePlayer, cx);
@@ -728,15 +738,34 @@ impl AppView {
                 window.focus(&self.focus_handle, cx);
                 cx.notify();
             }
-            PlayerAction::CanvasClick => {
-                if !self.player_controls.is_visible() {
-                    self.player_controls.record_activity(now);
-                    window.focus(&self.focus_handle, cx);
-                    cx.notify();
-                } else {
-                    window.focus(&self.focus_handle, cx);
-                    self.handle_command(Command::PlaybackToggle, cx);
+            PlayerAction::CanvasClick { click_count } => {
+                window.focus(&self.focus_handle, cx);
+                if click_count == 2 {
+                    self.player_canvas_click_generation =
+                        self.player_canvas_click_generation.wrapping_add(1);
+                    window.toggle_fullscreen();
+                    self.is_fullscreen = window.is_fullscreen();
+                } else if click_count <= 1 {
+                    self.player_canvas_click_generation =
+                        self.player_canvas_click_generation.wrapping_add(1);
+                    let generation = self.player_canvas_click_generation;
+                    cx.spawn(async move |view, cx| {
+                        cx.background_executor()
+                            .timer(PLAYER_DOUBLE_CLICK_WINDOW)
+                            .await;
+                        let _ = view.update(cx, |view, cx| {
+                            if view.player_canvas_click_generation == generation
+                                && view.coordinator.state().screen
+                                    == crate::core::state::Screen::Player
+                            {
+                                view.handle_command(Command::PlaybackToggle, cx);
+                                cx.notify();
+                            }
+                        });
+                    })
+                    .detach();
                 }
+                cx.notify();
             }
         }
     }

@@ -391,6 +391,144 @@ fn debug_actions_click_by_id_and_coordinates_trigger_handlers() {
     });
 }
 
+fn double_click_point(vcx: &mut VisualTestContext, x: f64, y: f64) {
+    use gpui::{
+        Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point,
+        px,
+    };
+    let position = point(px(x as f32), px(y as f32));
+    let modifiers = Modifiers::default();
+    vcx.update(|window, cx| {
+        window.dispatch_event(
+            PlatformInput::MouseMove(MouseMoveEvent {
+                position,
+                pressed_button: None,
+                modifiers,
+            }),
+            cx,
+        );
+        for click_count in [1usize, 2] {
+            window.dispatch_event(
+                PlatformInput::MouseDown(MouseDownEvent {
+                    button: MouseButton::Left,
+                    position,
+                    modifiers,
+                    click_count,
+                    first_mouse: false,
+                }),
+                cx,
+            );
+            window.dispatch_event(
+                PlatformInput::MouseUp(MouseUpEvent {
+                    button: MouseButton::Left,
+                    position,
+                    modifiers,
+                    click_count,
+                }),
+                cx,
+            );
+        }
+    });
+    refresh(vcx);
+}
+
+#[test]
+fn player_canvas_single_click_toggles_playback_and_double_click_toggles_fullscreen() {
+    use common::generate_video;
+    use std::time::{Duration, Instant};
+    use swarmio::core::commands::Command;
+    use swarmio::core::state::PlaybackStatus;
+
+    if !common::ffmpeg_available() {
+        eprintln!("skipping: ffmpeg unavailable");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let video = generate_video(tmp.path(), "canvas-click.mp4", "mp4", 4.0, None);
+    let (root, mut vcx) = open_app(&tmp);
+    root.update(&mut vcx, |view, _| {
+        view.coordinator_mut()
+            .ensure_headless_player_for_test()
+            .unwrap();
+        view.coordinator_mut()
+            .execute(Command::OpenLocalFile { path: video });
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        root.update(&mut vcx, |view, cx| {
+            view.coordinator_mut().process_events();
+            cx.notify();
+        });
+        let status = root.read_with(&vcx, |view, _| view.coordinator().state().player.status);
+        if status == PlaybackStatus::Playing {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out starting local playback: {status:?}"
+        );
+        std::thread::sleep(Duration::from_millis(25));
+    }
+
+    let snap = ui_snapshot(&root, &mut vcx);
+    let bounds = component(&snap, "player.video_canvas")["bounds"].clone();
+    let x = bounds["x"].as_f64().unwrap() + bounds["width"].as_f64().unwrap() / 2.0;
+    let y = bounds["y"].as_f64().unwrap() + bounds["height"].as_f64().unwrap() / 2.0;
+    let pump = |root: &Entity<AppView>, vcx: &mut VisualTestContext| {
+        root.update(vcx, |view, cx| {
+            view.coordinator_mut().process_events();
+            cx.notify();
+        });
+        refresh(vcx);
+    };
+
+    // Single click pauses after the double-click window.
+    let result = vcx.update(|window, cx| actions::click_point(window, cx, x, y).unwrap());
+    assert_eq!(result["method"], "pointer_events");
+    vcx.executor().advance_clock(Duration::from_millis(450));
+    vcx.run_until_parked();
+    pump(&root, &mut vcx);
+    let snap = ui_snapshot(&root, &mut vcx);
+    assert_eq!(component(&snap, "player.play_pause")["label"], "Play");
+    let status = root.read_with(&vcx, |view, _| view.coordinator().state().player.status);
+    assert!(
+        matches!(status, PlaybackStatus::Paused | PlaybackStatus::Seeking),
+        "single click should pause playback, got {status:?}"
+    );
+
+    // Another single click resumes.
+    vcx.update(|window, cx| actions::click_point(window, cx, x, y).unwrap());
+    vcx.executor().advance_clock(Duration::from_millis(450));
+    vcx.run_until_parked();
+    pump(&root, &mut vcx);
+    let snap = ui_snapshot(&root, &mut vcx);
+    assert_eq!(component(&snap, "player.play_pause")["label"], "Pause");
+    let status_before = root.read_with(&vcx, |view, _| view.coordinator().state().player.status);
+    assert!(matches!(
+        status_before,
+        PlaybackStatus::Playing | PlaybackStatus::Buffering
+    ));
+
+    // Double click enters fullscreen without toggling playback.
+    double_click_point(&mut vcx, x, y);
+    assert!(vcx.update(|window, _| window.is_fullscreen()));
+    vcx.executor().advance_clock(Duration::from_millis(450));
+    vcx.run_until_parked();
+    pump(&root, &mut vcx);
+    let status_after = root.read_with(&vcx, |view, _| view.coordinator().state().player.status);
+    assert!(
+        matches!(
+            status_after,
+            PlaybackStatus::Playing | PlaybackStatus::Buffering
+        ),
+        "double click must not pause playback, got {status_after:?}"
+    );
+
+    // Double click again exits fullscreen.
+    double_click_point(&mut vcx, x, y);
+    assert!(!vcx.update(|window, _| window.is_fullscreen()));
+}
+
 #[test]
 fn debug_gpui_download_transitions_and_buttons() {
     use common::create_torrent_fixture;
