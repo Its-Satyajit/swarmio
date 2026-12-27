@@ -86,9 +86,6 @@ pub enum Command {
     },
     ToggleMute,
     StopPlayback,
-    /// Stop a paused stream from the floating return bar without navigating
-    /// away from the current screen.
-    ClosePausedPlayback,
     /// Leave the player the way Back does: pause and keep the stream, restore
     /// download limits and return to the screen the player was opened from.
     LeavePlayer,

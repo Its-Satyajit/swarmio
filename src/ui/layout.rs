@@ -9,16 +9,19 @@
 pub const TOP_NAV_HEIGHT: f32 = 56.0;
 
 /// Width of the persistent left navigation rail in logical pixels.
-pub const SIDEBAR_WIDTH: f32 = 232.0;
+pub const SIDEBAR_WIDTH: f32 = 76.0;
 
 /// Width of the collapsed, icon-only navigation rail in logical pixels.
-pub const SIDEBAR_COLLAPSED_WIDTH: f32 = 64.0;
+pub const SIDEBAR_COLLAPSED_WIDTH: f32 = 76.0;
+
+/// Width of the expanded sidebar used by the compact navigation drawer.
+pub const SIDEBAR_EXPANDED_WIDTH: f32 = 232.0;
 
 /// Height of the workspace context bar that carries the global actions.
 pub const CONTEXT_BAR_HEIGHT: f32 = 52.0;
 
 /// Gap above the floating header card.
-pub const HEADER_TOP_GAP: f32 = 4.0;
+pub const HEADER_TOP_GAP: f32 = 10.0;
 
 /// Total vertical space occupied by the floating header at the top of the
 /// workspace. Page content pads by this amount so it starts below the header

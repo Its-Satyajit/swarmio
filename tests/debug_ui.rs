@@ -245,12 +245,12 @@ fn debug_snapshot_lists_stable_ids_bounds_focus_and_navigation_works() {
     let root_width = root_bounds["width"].as_f64().unwrap();
     let root_height = root_bounds["height"].as_f64().unwrap();
     assert_eq!(sidebar["bounds"]["x"], 0.0);
-    assert_eq!(sidebar["bounds"]["width"].as_f64().unwrap(), 232.0);
+    assert_eq!(sidebar["bounds"]["width"].as_f64().unwrap(), 76.0);
     assert_eq!(sidebar["bounds"]["height"].as_f64().unwrap(), root_height);
-    assert_eq!(context_bar["bounds"]["x"].as_f64().unwrap(), 248.0);
+    assert_eq!(context_bar["bounds"]["x"].as_f64().unwrap(), 92.0);
     assert_eq!(
         context_bar["bounds"]["width"].as_f64().unwrap(),
-        root_width - 232.0 - 32.0
+        root_width - 76.0 - 32.0
     );
     assert!(context_bar["bounds"]["height"].as_f64().unwrap() <= 56.0);
     for id in ["nav.home", "nav.search", "nav.library", "nav.downloads"] {
@@ -295,7 +295,7 @@ fn debug_snapshot_lists_stable_ids_bounds_focus_and_navigation_works() {
     // Content sits below the context bar and to the right of the rail.
     let library_bounds = &component(&snap, "library.screen")["bounds"];
     assert_eq!(library_bounds["y"].as_f64().unwrap(), 0.0);
-    assert!(library_bounds["x"].as_f64().unwrap() >= 232.0);
+    assert!(library_bounds["x"].as_f64().unwrap() >= 76.0);
     let heading = &component(&snap, "library.heading")["bounds"];
     assert!(
         heading["y"].as_f64().unwrap() >= 56.0,
@@ -3147,6 +3147,10 @@ fn add_video_paste_history_remove_and_clear() {
     let remaining = root.read_with(&vcx, |view, _| view.coordinator().state().history.len());
     assert_eq!(remaining, 1);
 
+    // Dismiss the removal toast before using the header action underneath it.
+    assert!(component(&snap, "notification.banner").is_object());
+    click(&mut vcx, "notification.dismiss");
+    refresh(&mut vcx);
     click(&mut vcx, "history.clear");
     let snap = ui_snapshot(&root, &mut vcx);
     assert!(component(&snap, "confirm.dialog").is_object());
@@ -3470,9 +3474,9 @@ fn top_navigation_profile_and_compact_menus_work() {
     let home_bounds = &component(&snap, "home.screen")["bounds"];
     let home_width = home_bounds["width"].as_f64().unwrap() as f32;
     let home_x = home_bounds["x"].as_f64().unwrap() as f32;
-    // The page fills the workspace beside the 232 px sidebar rail.
-    assert!((home_width - (window_width - 232.0)).abs() < 2.0);
-    assert!((home_x - 232.0).abs() < 2.0);
+    // The page fills the workspace beside the 76 px icon rail.
+    assert!((home_width - (window_width - 76.0)).abs() < 2.0);
+    assert!((home_x - 76.0).abs() < 2.0);
 
     // The Local profile menu shows local profile info and version only;
     // navigation lives in the primary navigation instead of being duplicated.
@@ -3581,8 +3585,8 @@ fn history_navigation_is_primary_and_consistent_across_layouts() {
     let (root, mut vcx) = open_app(&tmp);
 
     // Desktop layouts from 1280 px up show the full seven-item sidebar rail,
-    // stacked vertically inside the 232 px column, with the global actions in
-    // the context bar and no overlap or clipping.
+    // stacked vertically inside the icon rail, with the global actions in the
+    // context bar and no overlap or clipping.
     for width in [1920.0f32, 1440.0, 1280.0] {
         resize_window(&mut vcx, width, 900.0);
         let snap = ui_snapshot(&root, &mut vcx);
@@ -3602,7 +3606,7 @@ fn history_navigation_is_primary_and_consistent_across_layouts() {
             let (x, y, w, h) = component_bounds(&snap, id);
             assert!(x >= 0.0, "{id} starts off-screen at {width}");
             assert!(
-                x + w <= 232.5,
+                x + w <= 76.5,
                 "{id} leaves the sidebar column at {width}: {x}+{w}"
             );
             if let Some(px) = previous_x {
@@ -3749,32 +3753,24 @@ fn history_navigation_is_primary_and_consistent_across_layouts() {
 }
 
 #[test]
-fn desktop_sidebar_collapses_to_an_icon_rail_and_remembers_it() {
+fn desktop_sidebar_is_a_floating_icon_rail_without_brand_identity() {
     let tmp = tempfile::tempdir().unwrap();
-    let data_dir = tmp.path().join("data");
-    let downloads_dir = tmp.path().join("downloads");
-    let (root, mut vcx) = open_app_with_dirs(data_dir.clone(), downloads_dir.clone());
+    let (root, mut vcx) = open_app(&tmp);
     resize_window(&mut vcx, 1440.0, 900.0);
 
     let snap = ui_snapshot(&root, &mut vcx);
-    assert_eq!(component(&snap, "shell.sidebar")["bounds"]["width"], 232.0);
-    assert_eq!(
-        component(&snap, "shell.sidebar_toggle")["label"],
-        "Collapse sidebar"
-    );
-
-    click(&mut vcx, "shell.sidebar_toggle");
-    let snap = ui_snapshot(&root, &mut vcx);
     let sidebar = component(&snap, "shell.sidebar");
-    assert_eq!(sidebar["bounds"]["width"], 64.0);
+    assert_eq!(sidebar["bounds"]["width"], 76.0);
     assert_eq!(sidebar["bounds"]["height"], 900.0);
-    assert_eq!(component(&snap, "shell.context_bar")["bounds"]["x"], 80.0);
-    assert_eq!(
-        component(&snap, "shell.sidebar_toggle")["label"],
-        "Expand sidebar"
+    assert!(
+        !has_component(&snap, "shell.identity"),
+        "the header owns the brand mark; the sidebar must not repeat it"
     );
+    assert!(!has_component(&snap, "shell.sidebar_toggle"));
+    assert_eq!(component(&snap, "shell.context_bar")["bounds"]["x"], 92.0);
+
     // Every destination stays reachable, labelled for assistive tech and
-    // inside the collapsed rail, stacked vertically without overlap.
+    // inside the icon rail, stacked vertically without overlap.
     let mut previous_bottom: f64 = 0.0;
     for (id, label) in [
         ("nav.home", "Home"),
@@ -3786,41 +3782,17 @@ fn desktop_sidebar_collapses_to_an_icon_rail_and_remembers_it() {
         ("nav.settings", "Settings"),
     ] {
         let c = component(&snap, id);
-        assert_eq!(c["label"], label, "collapsed {id} label");
+        assert_eq!(c["label"], label, "sidebar {id} label");
         let (x, y, w, h) = component_bounds(&snap, id);
-        assert!(x >= 0.0 && x + w <= 64.5, "{id} leaves the collapsed rail");
+        assert!(x >= 0.0 && x + w <= 76.5, "{id} leaves the icon rail");
         assert!(y >= previous_bottom - 0.5, "{id} overlaps the item above");
         previous_bottom = y + h;
     }
 
-    // Navigation still works from the icon rail, and the rail stays collapsed.
     click(&mut vcx, "nav.downloads");
     let snap = ui_snapshot(&root, &mut vcx);
     assert_eq!(snap["screen"], "downloads");
-    assert_eq!(component(&snap, "shell.sidebar")["bounds"]["width"], 64.0);
     assert_eq!(component(&snap, "nav.downloads")["toggled"], "True");
-
-    // Expanding restores the full rail and pushes the workspace back.
-    click(&mut vcx, "shell.sidebar_toggle");
-    let snap = ui_snapshot(&root, &mut vcx);
-    assert_eq!(component(&snap, "shell.sidebar")["bounds"]["width"], 232.0);
-    assert_eq!(component(&snap, "shell.context_bar")["bounds"]["x"], 248.0);
-
-    click(&mut vcx, "shell.sidebar_toggle");
-    root.update(&mut vcx, |view, _| {
-        view.coordinator_mut()
-            .execute(swarmio::core::commands::Command::Shutdown);
-    });
-
-    // The collapsed choice is persisted across launches.
-    let (root, mut vcx) = open_app_with_dirs(data_dir, downloads_dir);
-    resize_window(&mut vcx, 1440.0, 900.0);
-    let snap = ui_snapshot(&root, &mut vcx);
-    assert_eq!(component(&snap, "shell.sidebar")["bounds"]["width"], 64.0);
-    assert_eq!(
-        component(&snap, "shell.sidebar_toggle")["label"],
-        "Expand sidebar"
-    );
     root.update(&mut vcx, |view, _| {
         view.coordinator_mut()
             .execute(swarmio::core::commands::Command::Shutdown);

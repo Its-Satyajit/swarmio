@@ -95,32 +95,20 @@ pub(crate) fn is_compact(window: &Window) -> bool {
 /// Width the persistent rail occupies beside the workspace: zero while the
 /// compact overlay drawer replaces it, `SIDEBAR_COLLAPSED_WIDTH` when the
 /// user collapsed it to the icon rail.
-pub(crate) fn visible_sidebar_width(window: &Window, collapsed: bool) -> f32 {
+pub(crate) fn visible_sidebar_width(window: &Window, _collapsed: bool) -> f32 {
     if is_compact(window) {
         0.0
-    } else if collapsed {
-        layout::SIDEBAR_COLLAPSED_WIDTH
     } else {
         layout::SIDEBAR_WIDTH
     }
 }
 
 impl AppView {
-    /// The persistent navigation rail: seven destinations on a 232 px column,
-    /// or the 64 px icon-only rail when the user collapsed it.
+    /// Persistent floating icon rail matching the reference sidebar: rounded
+    /// glass column, no duplicated brand logo, centered icons and a light
+    /// circular selected state.
     pub(crate) fn render_sidebar(&self, current: Screen, cx: &mut Context<Self>) -> AnyElement {
-        let collapsed = self.sidebar_collapsed;
-        let target_width = if collapsed {
-            layout::SIDEBAR_COLLAPSED_WIDTH
-        } else {
-            layout::SIDEBAR_WIDTH
-        };
-        let start_width = if collapsed {
-            layout::SIDEBAR_WIDTH
-        } else {
-            layout::SIDEBAR_COLLAPSED_WIDTH
-        };
-        let sidebar = div()
+        div()
             .id("shell.sidebar")
             .role(Role::Navigation)
             .aria_label("Primary navigation")
@@ -128,201 +116,76 @@ impl AppView {
             .debug_selector(|| "shell.sidebar".to_string())
             .flex()
             .flex_col()
-            .w(px(target_width))
+            .w(px(layout::SIDEBAR_WIDTH))
             .h_full()
             .flex_shrink_0()
-            .overflow_hidden()
-            .bg(rgba(theme::glass()))
-            .backdrop_blur(px(18.0))
-            .border_r_1()
-            .border_color(rgba(theme::subtle_border()))
-            .child(self.render_sidebar_identity(false, cx))
+            .px(px(8.0))
+            .py(px(10.0))
             .child(
                 div()
                     .flex()
                     .flex_col()
+                    .items_center()
                     .flex_1()
                     .min_h_0()
-                    .gap(px(2.0))
-                    .px(px(12.0))
-                    .py(px(12.0))
-                    .children(
-                        PRIMARY_NAV
-                            .into_iter()
-                            .map(|item| self.sidebar_nav_item(item, current, collapsed, cx)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.0))
-                    .px(px(12.0))
-                    .py(px(12.0))
-                    .border_t_1()
+                    .w_full()
+                    .rounded(px(26.0))
+                    .bg(rgba(theme::glass()))
+                    .backdrop_blur(px(18.0))
+                    .border_1()
                     .border_color(rgba(theme::subtle_border()))
-                    .children(
-                        UTILITY_NAV
-                            .into_iter()
-                            .map(|item| self.sidebar_nav_item(item, current, collapsed, cx)),
-                    ),
-            );
-        if self.sidebar_animate {
-            sidebar
-                .with_animation(
-                    format!("shell.sidebar.width.{collapsed}"),
-                    Animation::new(std::time::Duration::from_millis(300))
-                        .with_easing(gpui::ease_in_out),
-                    move |el, delta| {
-                        let width =
-                            start_width + (target_width - start_width) * delta.clamp(0.0, 1.0);
-                        el.w(px(width))
-                    },
-                )
-                .into_any_element()
-        } else {
-            sidebar.into_any_element()
-        }
-    }
-
-    /// The rail's collapse/expand toggle. The icon and label mirror the current
-    /// state: an open rail offers collapse, a collapsed rail offers expand.
-    fn sidebar_toggle_button(&self, collapsed: bool, cx: &mut Context<Self>) -> AnyElement {
-        let label = if collapsed {
-            "Expand sidebar"
-        } else {
-            "Collapse sidebar"
-        };
-        let icon_kind = if collapsed {
-            LucideIcon::PanelLeftOpen
-        } else {
-            LucideIcon::PanelLeftClose
-        };
-        components::icon_button("shell.sidebar_toggle", label, icon_kind, false)
-            .flex_shrink_0()
-            .debug_selector(|| "shell.sidebar_toggle".to_string())
-            .on_click(cx.listener(|view, _, _, cx| {
-                view.toggle_sidebar_collapsed(cx);
-            }))
-            .into_any_element()
-    }
-
-    /// Animate sidebar text content in sync with the 300 ms width transition.
-    fn sidebar_content_reveal(&self, id: &str, content: gpui::AnyElement) -> gpui::AnyElement {
-        let collapsed = self.sidebar_collapsed;
-        if !self.sidebar_animate {
-            return div()
-                .when(collapsed, |el| el.opacity(0.0))
-                .child(content)
-                .into_any_element();
-        }
-        let (start, end) = if collapsed { (1.0, 0.0) } else { (0.0, 1.0) };
-        div()
-            .child(content)
-            .with_animation(
-                format!("shell.sidebar.content.{id}.{collapsed}"),
-                Animation::new(std::time::Duration::from_millis(300))
-                    .with_easing(crate::ui::animation::tokens::ease_in_out()),
-                move |el, delta| {
-                    el.opacity((start + (end - start) * delta.clamp(0.0, 1.0)).clamp(0.0, 1.0))
-                },
-            )
-            .into_any_element()
-    }
-
-    /// Application identity: brand mark plus product name. The brand fades
-    /// with the sidebar while the toggle slides with the animated rail width.
-    fn render_sidebar_identity(&self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
-        let brand = div()
-            .flex()
-            .items_center()
-            .gap(px(10.0))
-            .min_w_0()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(28.0))
-                    .flex_shrink_0()
-                    .rounded(px(theme::RADIUS_MD))
-                    .bg(rgb(theme::accent()))
                     .child(
-                        gpui::svg()
-                            .path("icons/app-mark.svg")
-                            .size(px(17.0))
-                            .text_color(rgb(theme::ink())),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(8.0))
+                            .w_full()
+                            .pt(px(14.0))
+                            .children(
+                                PRIMARY_NAV
+                                    .into_iter()
+                                    .map(|item| self.sidebar_nav_item(item, current, false, cx)),
+                            ),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .w(px(34.0))
+                            .h(px(1.0))
+                            .bg(rgba(theme::subtle_border()))
+                            .my(px(8.0)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(8.0))
+                            .w_full()
+                            .pb(px(14.0))
+                            .children(
+                                UTILITY_NAV
+                                    .into_iter()
+                                    .map(|item| self.sidebar_nav_item(item, current, false, cx)),
+                            ),
                     ),
             )
-            .child(
-                div()
-                    .min_w_0()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::text()))
-                    .truncate()
-                    .child("Swarmio"),
-            );
-        if compact {
-            return div()
-                .id("shell.identity")
-                .role(Role::Group)
-                .aria_label("Swarmio")
-                .accessibility_id("shell.identity")
-                .debug_selector(|| "shell.identity".to_string())
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .h(px(layout::CONTEXT_BAR_HEIGHT))
-                .flex_shrink_0()
-                .px(px(14.0))
-                .child(brand)
-                .into_any_element();
-        }
-        let collapsed = self.sidebar_collapsed;
-        let brand = self.sidebar_content_reveal("brand", brand.into_any_element());
-        div()
-            .id("shell.identity")
-            .role(Role::Group)
-            .aria_label("Swarmio")
-            .accessibility_id("shell.identity")
-            .debug_selector(|| "shell.identity".to_string())
-            .relative()
-            .flex()
-            .items_center()
-            .justify_end()
-            .h(px(layout::CONTEXT_BAR_HEIGHT))
-            .flex_shrink_0()
-            .px(px(14.0))
-            .border_b_1()
-            .border_color(rgba(theme::subtle_border()))
-            .child(
-                div()
-                    .absolute()
-                    .left(px(14.0))
-                    .top_0()
-                    .bottom_0()
-                    .flex()
-                    .items_center()
-                    .child(brand),
-            )
-            .child(self.sidebar_toggle_button(collapsed, cx))
             .into_any_element()
     }
 
-    /// One navigation row. The selected state is carried by shape and weight as
-    /// well as colour: accent-tinted fill, a 3 px leading indicator and a
-    /// medium weight label.
+    /// Navigation row. The desktop rail uses the compact icon-only circle;
+    /// the narrow-screen drawer uses the expanded row with a text label.
     fn sidebar_nav_item(
         &self,
         item: NavItem,
         current: Screen,
-        collapsed: bool,
+        expanded: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (screen, label, id, icon_kind) = item;
         let selected = nav_screen_selected(current, screen);
-        let el = div()
+        let mut el = div()
             .id(id)
             .role(Role::Button)
             .aria_label(label)
@@ -330,65 +193,76 @@ impl AppView {
             .aria_toggled(Toggled::from(selected))
             .accessibility_id(id)
             .debug_selector(move || id.to_string())
-            .relative()
-            .flex()
-            .items_center()
-            .gap(px(10.0))
-            .w_full()
-            .h(px(38.0))
-            .pl(px(13.0))
-            .pr(px(10.0))
-            .rounded(px(theme::RADIUS_MD))
-            .text_sm()
-            .font_weight(if selected {
-                FontWeight::MEDIUM
-            } else {
-                FontWeight::NORMAL
-            })
-            .text_color(rgb(if selected {
-                theme::text()
-            } else {
-                theme::text_muted()
-            }))
             .cursor_pointer()
-            .hover(|style| {
-                style
-                    .bg(rgb(theme::surface_elevated()))
-                    .text_color(rgb(theme::text()))
-            })
-            .when(selected, |el| el.bg(rgb(theme::selected_bg())))
-            .when(selected, |el| {
-                el.child(
-                    div()
-                        .absolute()
-                        .left(px(0.0))
-                        .top(px(10.0))
-                        .w(px(3.0))
-                        .h(px(18.0))
-                        .rounded(px(2.0))
-                        .bg(rgb(theme::accent())),
+            .tooltip(tooltip_text(label));
+        if expanded {
+            el = el
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .w_full()
+                .h(px(38.0))
+                .pl(px(13.0))
+                .pr(px(10.0))
+                .rounded(px(theme::RADIUS_MD))
+                .text_sm()
+                .font_weight(if selected {
+                    FontWeight::MEDIUM
+                } else {
+                    FontWeight::NORMAL
+                })
+                .text_color(rgb(if selected {
+                    theme::text()
+                } else {
+                    theme::text_muted()
+                }))
+                .hover(|style| {
+                    style
+                        .bg(rgb(theme::surface_elevated()))
+                        .text_color(rgb(theme::text()))
+                })
+                .when(selected, |el| el.bg(rgb(theme::selected_bg())));
+            el = el
+                .child(
+                    icon(icon_kind)
+                        .size(px(16.0))
+                        .flex_none()
+                        .text_color(rgb(if selected {
+                            theme::accent_soft()
+                        } else {
+                            theme::text_muted()
+                        })),
                 )
-            })
-            .child(
-                icon(icon_kind)
-                    .size(px(16.0))
-                    .flex_none()
-                    .text_color(rgb(if selected {
-                        theme::accent_soft()
-                    } else {
-                        theme::text_muted()
-                    })),
-            )
-            .child(self.sidebar_content_reveal(
-                id,
-                div().min_w_0().truncate().child(label).into_any_element(),
-            ))
-            .when(collapsed, |el| el.tooltip(tooltip_text(label)))
-            .on_click(cx.listener(move |view, _, _, cx| {
-                view.profile_menu_open = false;
-                view.topnav_menu_open = false;
-                view.navigate(screen, cx);
-            }));
+                .child(div().min_w_0().truncate().child(label));
+        } else {
+            el = el
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(44.0))
+                .rounded_full();
+            if selected {
+                el = el.bg(rgb(theme::text())).hover(|style| style.opacity(0.9));
+            } else {
+                el = el.text_color(rgb(theme::text_muted())).hover(|style| {
+                    style
+                        .bg(rgb(theme::surface_elevated()))
+                        .text_color(rgb(theme::text()))
+                });
+            }
+            el = el.child(icon(icon_kind).size(px(18.0)).flex_none().text_color(rgb(
+                if selected {
+                    theme::bg()
+                } else {
+                    theme::text_muted()
+                },
+            )));
+        }
+        let el = el.on_click(cx.listener(move |view, _, _, cx| {
+            view.profile_menu_open = false;
+            view.topnav_menu_open = false;
+            view.navigate(screen, cx);
+        }));
         components::focusable(el).into_any_element()
     }
 
@@ -747,8 +621,7 @@ impl AppView {
             .into_any_element()
     }
 
-    /// Compact navigation: the sidebar as an overlay drawer over a scrim. The
-    /// rail is never hidden without a way back in.
+    /// Compact navigation: an expanded, labelled sidebar drawer.
     pub(crate) fn render_compact_nav_menu(
         &mut self,
         current: Screen,
@@ -764,14 +637,16 @@ impl AppView {
             .flex()
             .flex_col()
             .absolute()
-            .top_0()
-            .left_0()
-            .bottom_0()
-            .w(px(layout::SIDEBAR_WIDTH + 32.0))
+            .top(px(10.0))
+            .left(px(8.0))
+            .bottom(px(10.0))
+            .w(px(layout::SIDEBAR_EXPANDED_WIDTH))
+            .px(px(8.0))
+            .py(px(12.0))
+            .rounded(px(26.0))
             .bg(rgb(theme::surface()))
-            .border_r_1()
+            .border_1()
             .border_color(rgba(theme::subtle_border()))
-            .child(self.render_sidebar_identity(true, cx))
             .child(
                 div()
                     .flex()
@@ -779,12 +654,10 @@ impl AppView {
                     .flex_1()
                     .min_h_0()
                     .gap(px(2.0))
-                    .px(px(12.0))
-                    .py(px(12.0))
                     .children(
                         PRIMARY_NAV
                             .into_iter()
-                            .map(|item| self.sidebar_nav_item(item, current, false, cx)),
+                            .map(|item| self.sidebar_nav_item(item, current, true, cx)),
                     ),
             )
             .child(
@@ -792,14 +665,14 @@ impl AppView {
                     .flex()
                     .flex_col()
                     .gap(px(2.0))
-                    .px(px(12.0))
-                    .py(px(12.0))
+                    .pt(px(10.0))
+                    .mt(px(8.0))
                     .border_t_1()
                     .border_color(rgba(theme::subtle_border()))
                     .children(
                         UTILITY_NAV
                             .into_iter()
-                            .map(|item| self.sidebar_nav_item(item, current, false, cx)),
+                            .map(|item| self.sidebar_nav_item(item, current, true, cx)),
                     ),
             );
 

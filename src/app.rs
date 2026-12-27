@@ -2973,12 +2973,17 @@ impl AppView {
             .accessibility_id("player.return_bar")
             .debug_selector(|| "player.return_bar".to_string())
             .flex()
-            .flex_1()
             .items_center()
             .gap_2()
+            .max_w(px(520.0))
             .min_w_0()
-            .h_full()
+            .h(px(46.0))
+            .pl(px(8.0))
+            .pr(px(16.0))
             .rounded_full()
+            .bg(rgb(theme::surface()))
+            .border_1()
+            .border_color(gpui::rgba(theme::accent_alpha(0x80)))
             .cursor_pointer()
             .hover(|style| style.bg(rgb(theme::surface_elevated())))
             .tooltip(crate::ui::widgets::tooltip_text("Return to player"))
@@ -3025,17 +3030,6 @@ impl AppView {
             .on_click(cx.listener(|view, _, _, cx| {
                 view.navigate(Screen::Player, cx);
             }));
-        let close = crate::ui::components::icon_button(
-            "player.return_bar.close",
-            "Close paused player",
-            LucideIcon::X,
-            false,
-        )
-        .rounded_full()
-        .size(px(36.0))
-        .on_click(cx.listener(|view, _, _, cx| {
-            view.handle_command(Command::ClosePausedPlayback, cx);
-        }));
         Some(
             div()
                 .absolute()
@@ -3043,28 +3037,13 @@ impl AppView {
                 .left_0()
                 .right_0()
                 .flex()
-                .items_center()
                 .justify_center()
                 .px(px(16.0))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .min_w(px(0.0))
-                        .max_w(px(568.0))
-                        .h(px(46.0))
-                        .pl(px(8.0))
-                        .pr(px(5.0))
-                        .rounded_full()
-                        .bg(rgb(theme::surface()))
-                        .border_1()
-                        .border_color(gpui::rgba(theme::accent_alpha(0x80)))
-                        .child(crate::ui::components::focusable(bar))
-                        .child(close),
-                )
+                .child(crate::ui::components::focusable(bar))
                 .into_any_element(),
         )
     }
+
     /// Notifications overlay the page below the header without taking layout
     /// space, so showing or dismissing one never shifts the page.
     fn render_notification_banner(
