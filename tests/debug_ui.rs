@@ -252,7 +252,7 @@ fn debug_snapshot_lists_stable_ids_bounds_focus_and_navigation_works() {
         context_bar["bounds"]["width"].as_f64().unwrap(),
         root_width - 76.0 - 32.0
     );
-    assert!(context_bar["bounds"]["height"].as_f64().unwrap() <= 56.0);
+    assert_eq!(context_bar["bounds"]["height"].as_f64().unwrap(), 60.0);
     for id in ["nav.home", "nav.search", "nav.library", "nav.downloads"] {
         assert!(has_component(&snap, id), "missing sidebar link {id}");
     }

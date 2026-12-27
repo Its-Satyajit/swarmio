@@ -17,11 +17,24 @@ pub const SIDEBAR_COLLAPSED_WIDTH: f32 = 76.0;
 /// Width of the expanded sidebar used by the compact navigation drawer.
 pub const SIDEBAR_EXPANDED_WIDTH: f32 = 232.0;
 
-/// Height of the workspace context bar that carries the global actions.
-pub const CONTEXT_BAR_HEIGHT: f32 = 52.0;
+/// Horizontal inset around the floating sidebar rail.
+pub const SIDEBAR_INSET_X: f32 = 8.0;
 
-/// Gap above the floating header card.
-pub const HEADER_TOP_GAP: f32 = 10.0;
+/// Visual width of the collapsed sidebar card (the outer column also carries
+/// the horizontal inset on both sides).
+pub const SIDEBAR_CARD_WIDTH: f32 = SIDEBAR_WIDTH - SIDEBAR_INSET_X * 2.0;
+
+/// Vertical inset at the top and bottom of the floating sidebar rail; the
+/// header aligns its top edge to the same gap.
+pub const SIDEBAR_INSET_Y: f32 = 10.0;
+
+/// Height of the workspace context bar that carries the global actions. It
+/// matches the collapsed sidebar card width so the two floating cards share
+/// the same outer measure.
+pub const CONTEXT_BAR_HEIGHT: f32 = SIDEBAR_CARD_WIDTH;
+
+/// Gap above the floating header card, matching the sidebar top inset.
+pub const HEADER_TOP_GAP: f32 = SIDEBAR_INSET_Y;
 
 /// Total vertical space occupied by the floating header at the top of the
 /// workspace. Page content pads by this amount so it starts below the header
