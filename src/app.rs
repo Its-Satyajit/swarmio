@@ -584,6 +584,7 @@ pub struct AppView {
     pub(crate) notification_seen: Option<(String, Instant)>,
     pub(crate) notification_presence: crate::ui::animation::transitions::DialogPresence,
     pub(crate) notification_display: Option<crate::core::state::Notification>,
+    pub(crate) ambient_background: crate::ui::background::AmbientBackground,
     pub(crate) downloads_advanced: std::collections::HashSet<String>,
     /// Torrents whose raw Technical details disclosure is open on Downloads.
     pub(crate) downloads_technical: std::collections::HashSet<String>,
@@ -1019,12 +1020,19 @@ impl AppView {
                     {
                         changed = true;
                     }
+                    if view
+                        .ambient_background
+                        .tick(!cx.reduce_motion() && !is_player)
+                    {
+                        changed = true;
+                    }
                     if changed {
                         cx.notify();
                     }
                     crate::perf::tick(changed, tick_started.elapsed());
-                    // Keep the controls fade smooth when no video frames drive
-                    // the redraws; otherwise the tick stays at 10 Hz.
+                    // Keep the controls fade and ambient blobs smooth when no
+                    // video frames drive the redraws; otherwise the tick stays
+                    // at 10 Hz.
                     if is_player && view.player_controls.is_animating() {
                         Duration::from_millis(16)
                     } else {
@@ -1141,6 +1149,7 @@ impl AppView {
             notification_seen: None,
             notification_presence: crate::ui::animation::transitions::DialogPresence::default(),
             notification_display: None,
+            ambient_background: crate::ui::background::AmbientBackground::default(),
             downloads_advanced: std::collections::HashSet::new(),
             downloads_technical: std::collections::HashSet::new(),
             downloads_compact: false,
@@ -3537,40 +3546,9 @@ impl Render for AppView {
             .flex()
             .flex_col()
             .bg(rgb(crate::ui::theme::bg()))
-            // Soft neutral ambient washes behind the glass surfaces. Both span
-            // the whole window and fade fully to transparent.
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .size_full()
-                            .bg(gpui::linear_gradient(
-                                180.0,
-                                gpui::linear_color_stop(
-                                    gpui::rgba(crate::ui::theme::ambient_wash()),
-                                    0.0,
-                                ),
-                                gpui::linear_color_stop(gpui::rgba(0x00000000), 0.5),
-                            )),
-                    )
-                    .child(div().absolute().top_0().left_0().size_full().bg(
-                        gpui::linear_gradient(
-                            0.0,
-                            gpui::linear_color_stop(
-                                gpui::rgba(crate::ui::theme::ambient_wash()),
-                                0.0,
-                            ),
-                            gpui::linear_color_stop(gpui::rgba(0x00000000), 0.45),
-                        ),
-                    )),
-            )
+            // Slowly drifting, heavily blurred ambient colour blobs behind
+            // the glass surfaces. They react to pointer movement and clicks.
+            .child(self.ambient_background.render(window.viewport_size()))
             .text_color(rgb(crate::ui::theme::text()))
             .font_family(crate::ui::theme::FONT_UI)
             .child(

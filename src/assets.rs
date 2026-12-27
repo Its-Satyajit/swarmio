@@ -11,6 +11,7 @@ const APP_ICON_LIGHT: &[u8] = include_bytes!("../assets/icons/app-icon.svg");
 const APP_ICON_DARK: &[u8] = include_bytes!("../assets/icons/app-icon-dark.svg");
 const APP_MARK: &[u8] = include_bytes!("../assets/icons/app-mark.svg");
 const GITHUB_MARK: &[u8] = include_bytes!("../assets/icons/github-mark.svg");
+const AMBIENT_BLOB: &[u8] = include_bytes!("../assets/icons/ambient-blob.svg");
 
 pub struct Assets;
 
@@ -28,6 +29,7 @@ impl AssetSource for Assets {
             "icons/app-icon-dark.svg" => Ok(Some(Cow::Borrowed(APP_ICON_DARK))),
             "icons/app-mark.svg" => Ok(Some(Cow::Borrowed(APP_MARK))),
             "icons/github-mark.svg" => Ok(Some(Cow::Borrowed(GITHUB_MARK))),
+            "icons/ambient-blob.svg" => Ok(Some(Cow::Borrowed(AMBIENT_BLOB))),
             _ => Ok(None),
         }
     }
@@ -42,6 +44,7 @@ impl AssetSource for Assets {
             assets.push(SharedString::from("icons/app-icon-dark.svg"));
             assets.push(SharedString::from("icons/app-mark.svg"));
             assets.push(SharedString::from("icons/github-mark.svg"));
+            assets.push(SharedString::from("icons/ambient-blob.svg"));
             return Ok(assets);
         }
         if path == "icons/lucide" || path == LUCIDE_ASSET_NAMESPACE {

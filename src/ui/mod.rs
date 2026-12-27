@@ -1,4 +1,5 @@
 pub mod animation;
+pub mod background;
 pub mod component_registry;
 pub mod components;
 #[cfg(debug_assertions)]

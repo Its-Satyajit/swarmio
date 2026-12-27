@@ -392,6 +392,19 @@ pub fn ambient_wash() -> u32 {
     if is_dark() { 0x8C97A83D } else { 0xFFFFFFB3 }
 }
 
+/// Translucent colour stops for the animated background blobs. The palette is
+/// kept soft enough that text and glass panels remain readable above it.
+pub fn ambient_blob_colors() -> [u32; 4] {
+    if is_dark() {
+        // Cool blue, violet, cyan and magenta glows; low alpha keeps them
+        // behind the glass without washing out content.
+        [0x4F7CFF4D, 0xB05CFF40, 0x2DE2E63D, 0xFF5CA833]
+    } else {
+        // Lighter pastel versions of the same family for the light theme.
+        [0x5B8CFF33, 0xA66BFF2E, 0x22C7C72E, 0xFF7FB829]
+    }
+}
+
 pub fn control_glass() -> u32 {
     if is_dark() {
         // Light slate tint at ~50% over the dark canvas.
