@@ -187,7 +187,7 @@ fn filter_option(id: String, label: impl Into<String>, active: bool) -> Stateful
         .debug_selector(move || debug_id.clone())
         .px(px(12.0))
         .py(px(6.0))
-        .rounded(px(7.0))
+        .rounded_full()
         .border_1()
         .text_xs()
         .cursor_pointer();
@@ -321,7 +321,7 @@ pub(crate) fn plugin_install_example(id: &'static str) -> AnyElement {
             div()
                 .px(px(8.0))
                 .py(px(3.0))
-                .rounded(px(theme::RADIUS_SM))
+                .rounded_full()
                 .bg(rgb(theme::elevated()))
                 .text_xs()
                 .font_family(theme::FONT_MONO)
@@ -361,12 +361,9 @@ fn discover_empty_state(
                 .w_full()
                 .px(px(24.0))
                 .py(px(44.0))
-                .rounded(px(20.0))
-                .bg(linear_gradient(
-                    135.0,
-                    linear_color_stop(rgb(theme::surface_elevated()), 0.0),
-                    linear_color_stop(rgb(theme::elevated()), 1.0),
-                ))
+                .rounded(px(theme::RADIUS_LG))
+                .bg(rgba(theme::control_glass()))
+                .backdrop_blur(px(12.0))
                 .border_1()
                 .border_color(rgba(theme::subtle_border()))
                 .child(
@@ -393,7 +390,7 @@ fn discover_empty_state(
                         .items_center()
                         .justify_center()
                         .size(px(58.0))
-                        .rounded(px(18.0))
+                        .rounded(px(theme::RADIUS_LG))
                         .bg(linear_gradient(
                             135.0,
                             linear_color_stop(rgba(theme::accent_alpha(0x3D)), 0.0),
@@ -461,7 +458,7 @@ fn discover_alert(
         .gap(px(6.0))
         .w_full()
         .p(px(14.0))
-        .rounded(px(10.0))
+        .rounded(px(theme::RADIUS_LG))
         .bg(rgb(theme::danger_bg()))
         .border_1()
         .border_color(rgba(theme::danger_alpha(0x33)))
@@ -602,7 +599,7 @@ impl AppView {
         compact: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let gap = if compact { 20.0 } else { 28.0 };
+        let gap = if compact { 6.0 } else { 8.0 };
         let mut row = div()
             .id("search.categories")
             .flex()
@@ -613,9 +610,7 @@ impl AppView {
             .flex_1()
             .min_w_0()
             .overflow_x_scroll()
-            .restrict_scroll_to_axis()
-            .border_b_1()
-            .border_color(rgba(theme::subtle_border()));
+            .restrict_scroll_to_axis();
         for option in crate::search::DISCOVER_CATEGORIES {
             let name = option.id;
             let label = option.label;
@@ -631,13 +626,19 @@ impl AppView {
                 .accessibility_id(id)
                 .debug_selector(move || debug_id.clone())
                 .flex_none()
-                .pt(px(2.0))
-                .pb(px(10.0))
-                .border_b_2()
+                .px(px(12.0))
+                .py(px(6.0))
+                .rounded_full()
+                .border_1()
                 .border_color(if active {
-                    rgb(theme::accent())
+                    rgba(theme::accent_alpha(0x80))
                 } else {
                     rgba(0xFFFFFF00)
+                })
+                .bg(if active {
+                    rgba(theme::control_glass_strong())
+                } else {
+                    rgba(0x00000000)
                 })
                 .text_sm()
                 .font_weight(if active {
@@ -651,7 +652,11 @@ impl AppView {
                     rgb(theme::text_muted())
                 })
                 .cursor_pointer()
-                .hover(|style| style.text_color(rgb(theme::text())))
+                .hover(|style| {
+                    style
+                        .bg(rgba(theme::control_glass()))
+                        .text_color(rgb(theme::text()))
+                })
                 .child(label)
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.select_discover_category(name, cx);
@@ -685,8 +690,8 @@ impl AppView {
             .gap(px(8.0))
             .flex_shrink_0()
             .h(px(layout::CONTROL_HEIGHT))
-            .px(px(12.0))
-            .rounded(px(layout::CONTROL_HEIGHT / 3.0))
+            .px(px(14.0))
+            .rounded_full()
             .bg(if open {
                 rgb(theme::elevated())
             } else {
@@ -730,7 +735,7 @@ impl AppView {
                         .min_w(px(18.0))
                         .h(px(18.0))
                         .px(px(4.0))
-                        .rounded(px(5.0))
+                        .rounded_full()
                         .bg(rgb(theme::accent()))
                         .text_size(px(theme::TYPE_CAPTION))
                         .font_weight(FontWeight::SEMIBOLD)
@@ -1124,7 +1129,7 @@ impl AppView {
             .gap(px(5.0))
             .px(px(10.0))
             .py(px(5.0))
-            .rounded(px(7.0))
+            .rounded_full()
             .text_xs()
             .text_color(rgb(theme::text_muted()))
             .cursor_pointer()
@@ -1177,7 +1182,7 @@ impl AppView {
             .gap(px(5.0))
             .px(px(12.0))
             .py(px(5.0))
-            .rounded(px(7.0))
+            .rounded_full()
             .bg(rgb(theme::elevated()))
             .border_1()
             .border_color(rgba(theme::subtle_border()))
@@ -1245,15 +1250,13 @@ impl AppView {
                     .debug_selector(move || debug_id.clone())
                     .flex()
                     .items_center()
-                    .when(compact, |el| {
-                        el.h(px(30.0)).px(px(10.0)).rounded(px(theme::RADIUS_MD))
-                    })
+                    .when(compact, |el| el.h(px(30.0)).px(px(12.0)).rounded_full())
                     .when(!compact, |el| {
                         el.h(px(38.0))
                             .w_full()
-                            .pl(px(12.0))
-                            .pr(px(10.0))
-                            .rounded(px(theme::RADIUS_MD))
+                            .pl(px(14.0))
+                            .pr(px(12.0))
+                            .rounded_full()
                     })
                     .text_size(px(theme::TYPE_LABEL))
                     .font_weight(if active {
@@ -1517,7 +1520,7 @@ impl AppView {
                     .gap(px(6.0))
                     .px(px(8.0))
                     .py(px(4.0))
-                    .rounded(px(7.0))
+                    .rounded_full()
                     .text_xs()
                     .text_color(rgb(theme::text_muted()))
                     .cursor_pointer()
@@ -1563,7 +1566,7 @@ impl AppView {
                 .justify_center()
                 .h(px(52.0))
                 .px(px(20.0))
-                .rounded(px(14.0))
+                .rounded_full()
                 .bg(rgb(theme::surface()))
                 .border_1()
                 .border_color(rgba(theme::subtle_border()))
@@ -1591,7 +1594,7 @@ impl AppView {
                 .gap(px(8.0))
                 .h(px(52.0))
                 .px(px(22.0))
-                .rounded(px(14.0))
+                .rounded_full()
                 .bg(rgb(theme::accent()))
                 .text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
@@ -1677,7 +1680,7 @@ impl AppView {
                     .justify_center()
                     .px(px(16.0))
                     .py(px(8.0))
-                    .rounded(px(9.0))
+                    .rounded_full()
                     .bg(rgb(theme::accent()))
                     .text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
@@ -1714,7 +1717,7 @@ impl AppView {
                     .justify_center()
                     .px(px(16.0))
                     .py(px(8.0))
-                    .rounded(px(9.0))
+                    .rounded_full()
                     .bg(rgb(theme::accent()))
                     .text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
@@ -1786,7 +1789,7 @@ impl AppView {
                     .gap(px(5.0))
                     .px(px(7.0))
                     .py(px(3.0))
-                    .rounded(px(6.0))
+                    .rounded_full()
                     .bg(rgb(theme::elevated()))
                     .border_1()
                     .border_color(rgba(theme::subtle_border()))
@@ -1867,7 +1870,7 @@ impl AppView {
                     .gap(px(4.0))
                     .h(px(24.0))
                     .px(px(8.0))
-                    .rounded(px(6.0))
+                    .rounded_full()
                     .text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(theme::accent()))
@@ -1904,7 +1907,7 @@ impl AppView {
                         .justify_center()
                         .flex_none()
                         .size(px(20.0))
-                        .rounded(px(5.0))
+                        .rounded_full()
                         .text_color(rgb(theme::text_muted()))
                         .hover(|style| style.bg(rgb(theme::elevated())))
                         .tooltip(tooltip_text(hint_text.to_string()))

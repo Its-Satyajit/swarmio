@@ -1266,6 +1266,12 @@ fn plugins_page_offers_manual_update_and_auto_update_setting() {
     assert_eq!(component(&snap, "plugins.sort.updated")["toggled"], "True");
     assert_eq!(component(&snap, "plugins.sort.name")["toggled"], "False");
     assert!(
+        !has_component(&snap, "plugins.discover.update"),
+        "plugin details are collapsed by default"
+    );
+    click(&mut vcx, "plugins.discover.details_toggle");
+    let snap = ui_snapshot(&root, &mut vcx);
+    assert!(
         component(&snap, "plugins.discover.update").is_object(),
         "URL-installed plugins expose a manual Update action"
     );
@@ -1379,6 +1385,7 @@ fn plugin_row_opens_its_folder_and_reports_missing_folder() {
     let tmp = tempfile::tempdir().unwrap();
     let (root, mut vcx) = open_app_with_plugin(&tmp);
     click(&mut vcx, "nav.plugins");
+    click(&mut vcx, "plugins.discover.details_toggle");
     let snap = ui_snapshot(&root, &mut vcx);
     let folder = component(&snap, "plugins.discover.folder");
     assert_eq!(
@@ -2191,6 +2198,26 @@ fn library_separates_media_tabs_from_source_filter_and_shows_each_item_once() {
             x + width <= 600.5,
             "{id} is clipped at narrow width: {x}+{width}"
         );
+    }
+    // The wider pill tabs can push the disclosure below the 900px fold at
+    // narrow widths; scroll it into view before clicking.
+    if component(&snap, "library.raw_torrents.toggle")["bounds"]["y"]
+        .as_f64()
+        .unwrap_or(0.0)
+        > 820.0
+    {
+        vcx.update(|window, cx| {
+            window.dispatch_event(
+                gpui::PlatformInput::ScrollWheel(gpui::ScrollWheelEvent {
+                    position: gpui::point(gpui::px(300.0), gpui::px(500.0)),
+                    delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-400.0))),
+                    modifiers: gpui::Modifiers::default(),
+                    touch_phase: gpui::TouchPhase::Moved,
+                }),
+                cx,
+            );
+        });
+        refresh(&mut vcx);
     }
     click(&mut vcx, "library.raw_torrents.toggle");
     let snap = ui_snapshot(&root, &mut vcx);
@@ -3939,6 +3966,12 @@ fn redesign_pages_have_search_filters_and_keyboard_tab_activation() {
     assert!(component(&snap, "plugins.install_panel").is_object());
     assert!(component(&snap, &format!("plugins.{plugin_engine}.row")).is_object());
     assert!(component(&snap, &format!("plugins.{plugin_engine}.toggle")).is_object());
+    assert!(!has_component(
+        &snap,
+        &format!("plugins.{plugin_engine}.updated")
+    ));
+    click(&mut vcx, &format!("plugins.{plugin_engine}.details_toggle"));
+    let snap = ui_snapshot(&root, &mut vcx);
     let updated = component(&snap, &format!("plugins.{plugin_engine}.updated"));
     assert!(
         updated["label"]
@@ -4775,6 +4808,7 @@ fn plugins_page_shows_and_resets_reliability_scores() {
     let (root, mut vcx) = open_app_with_plugin(&tmp);
 
     click(&mut vcx, "nav.plugins");
+    click(&mut vcx, "plugins.discover.details_toggle");
     let snap = ui_snapshot(&root, &mut vcx);
     let unscored = component(&snap, "plugins.discover.reliability");
     assert_eq!(unscored["role"], "Label");
@@ -4897,6 +4931,7 @@ fn plugins_page_test_runs_predefined_video_category_queries() {
     let tmp = tempfile::tempdir().unwrap();
     let (root, mut vcx) = open_app_with_plugin(&tmp);
     click(&mut vcx, "nav.plugins");
+    click(&mut vcx, "plugins.discover.details_toggle");
     let snap = ui_snapshot(&root, &mut vcx);
     assert!(component(&snap, "plugins.discover.test").is_object());
 

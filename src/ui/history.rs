@@ -112,7 +112,8 @@ impl AppView {
             .min_w_0()
             .rounded(px(theme::RADIUS_LG))
             .overflow_hidden()
-            .bg(rgb(theme::surface()))
+            .bg(rgba(theme::control_glass()))
+            .backdrop_blur(px(12.0))
             .border_1()
             .border_color(rgba(theme::subtle_border()))
             .child(

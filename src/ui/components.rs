@@ -62,7 +62,7 @@ pub fn underline_tab(
         .items_center()
         .gap(px(6.0))
         .h(px(crate::ui::layout::CONTROL_HEIGHT))
-        .px(px(4.0))
+        .px(px(12.0))
         .rounded_full()
         .border_1()
         .when(selected, |el| {
@@ -526,13 +526,6 @@ pub fn media_poster_card(
                     rgba(theme::warning_alpha(0x80))
                 } else {
                     rgba(theme::subtle_border())
-                })
-                .hover(|style| {
-                    style.border_color(if warning {
-                        rgba(theme::warning_alpha(0xCC))
-                    } else {
-                        rgba(theme::accent_alpha(0x80))
-                    })
                 })
                 .child(preview)
                 .child(

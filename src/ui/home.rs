@@ -252,7 +252,8 @@ impl AppView {
                             .when(two_columns, |el| el.flex_1())
                             .rounded(px(theme::RADIUS_LG))
                             .overflow_hidden()
-                            .bg(rgb(theme::surface()))
+                            .bg(rgba(theme::control_glass()))
+                            .backdrop_blur(px(12.0))
                             .border_1()
                             .border_color(rgba(theme::subtle_border()))
                             .children(rows.into_iter().enumerate().map(|(i, row)| {
@@ -514,8 +515,9 @@ impl AppView {
             .rounded(px(theme::RADIUS_XL))
             .overflow_hidden()
             .border_1()
-            .border_color(rgba(theme::subtle_border()))
-            .bg(rgb(theme::surface()))
+            .border_color(rgba(theme::border()))
+            .bg(rgba(theme::control_glass()))
+            .backdrop_blur(px(12.0))
             .child(
                 // Artwork: the dominant region of the card.
                 div()
@@ -563,7 +565,8 @@ impl AppView {
                     .px(px(if compact { 16.0 } else { 20.0 }))
                     .py(px(16.0))
                     .rounded_b(px(theme::RADIUS_XL))
-                    .bg(rgb(theme::surface()))
+                    .bg(rgba(theme::control_glass()))
+                    .backdrop_blur(px(12.0))
                     .border_t_1()
                     .border_color(rgba(theme::subtle_border()))
                     .child(
@@ -815,8 +818,9 @@ impl AppView {
             .rounded(px(theme::RADIUS_XL))
             .overflow_hidden()
             .border_1()
-            .border_color(rgba(theme::subtle_border()))
-            .bg(rgb(theme::surface()))
+            .border_color(rgba(theme::border()))
+            .bg(rgba(theme::control_glass()))
+            .backdrop_blur(px(12.0))
             .child(
                 div()
                     .relative()
@@ -846,7 +850,8 @@ impl AppView {
                     .flex_shrink_0()
                     .px(px(if compact { 16.0 } else { 20.0 }))
                     .py(px(16.0))
-                    .bg(rgb(theme::surface()))
+                    .bg(rgba(theme::control_glass()))
+                    .backdrop_blur(px(12.0))
                     .border_t_1()
                     .border_color(rgba(theme::subtle_border()))
                     .child(

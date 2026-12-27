@@ -302,7 +302,8 @@ fn section_panel(
                 .px(px(16.0))
                 .py(px(1.0))
                 .rounded(px(theme::RADIUS_LG))
-                .bg(rgb(theme::surface()))
+                .bg(rgba(theme::control_glass()))
+                .backdrop_blur(px(12.0))
                 .border_1()
                 .border_color(rgba(theme::subtle_border()))
                 .children(rows.into_iter().enumerate().map(|(index, row)| {
@@ -1218,7 +1219,8 @@ impl AppView {
                         .gap_2()
                         .py(px(36.0))
                         .rounded(px(theme::RADIUS_LG))
-                        .bg(rgb(theme::surface()))
+                        .bg(rgba(theme::control_glass()))
+                        .backdrop_blur(px(12.0))
                         .border_1()
                         .border_color(rgba(theme::subtle_border()))
                         .child(

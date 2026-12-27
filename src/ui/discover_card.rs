@@ -53,7 +53,7 @@ pub fn confidence_note(confidence: f32) -> Option<&'static str> {
 fn skeleton_block(animation_id: String, height: f32, width: Option<f32>) -> AnyElement {
     let mut block = div()
         .h(px(height))
-        .rounded(px(6.0))
+        .rounded(px(theme::RADIUS_SM))
         .bg(rgb(theme::elevated()));
     if let Some(width) = width {
         block = block.w(px(width));
@@ -88,8 +88,9 @@ pub(crate) fn render_discover_skeleton_row(index: usize) -> AnyElement {
         .gap(px(12.0))
         .px(px(8.0))
         .py(px(7.0))
-        .rounded(px(10.0))
-        .bg(rgb(theme::surface()))
+        .rounded(px(theme::RADIUS_MD))
+        .bg(rgba(theme::control_glass()))
+        .backdrop_blur(px(12.0))
         .border_1()
         .border_color(rgba(theme::subtle_border()))
         .child(
@@ -97,7 +98,7 @@ pub(crate) fn render_discover_skeleton_row(index: usize) -> AnyElement {
                 .flex_none()
                 .w(px(96.0))
                 .h(px(54.0))
-                .rounded(px(7.0))
+                .rounded_full()
                 .overflow_hidden()
                 .child(skeleton_block(
                     format!("discover-skeleton-{index}-image"),
@@ -234,7 +235,7 @@ fn row_icon_button(id: String, label: &'static str, icon_kind: LucideIcon) -> St
             .justify_center()
             .flex_none()
             .size(px(28.0))
-            .rounded(px(7.0))
+            .rounded_full()
             .bg(rgb(theme::surface()))
             .border_1()
             .border_color(rgba(theme::subtle_border()))
@@ -419,7 +420,7 @@ impl AppView {
                 .flex_none()
                 .px_2()
                 .py_0p5()
-                .rounded(px(theme::RADIUS_XS))
+                .rounded_full()
                 .bg(rgb(chip_bg))
                 .border_1()
                 .border_color(rgba(chip_border))
@@ -461,7 +462,7 @@ impl AppView {
                     .gap_1()
                     .px_2()
                     .py_0p5()
-                    .rounded(px(5.0))
+                    .rounded_full()
                     .border_1()
                     .border_color(rgba(theme::subtle_border()))
                     .tooltip(tooltip_text(aria))
@@ -563,7 +564,7 @@ impl AppView {
             .gap_1()
             .h(px(30.0))
             .px(px(10.0))
-            .rounded(px(7.0))
+            .rounded_full()
             .bg(if play_enabled {
                 rgb(theme::accent())
             } else {
@@ -613,7 +614,7 @@ impl AppView {
             .gap(px(5.0))
             .h(px(30.0))
             .px(px(10.0))
-            .rounded(px(7.0))
+            .rounded_full()
             .bg(rgb(theme::elevated()))
             .border_1()
             .border_color(rgba(theme::subtle_border()))
@@ -813,14 +814,15 @@ impl AppView {
                 .py(px(10.0))
                 .rounded(px(theme::RADIUS_MD))
                 .overflow_hidden()
-                .bg(rgb(theme::surface()))
+                .bg(rgba(theme::control_glass()))
+                .backdrop_blur(px(12.0))
                 .border_1()
                 .border_color(rgba(theme::subtle_border()))
                 .when(hover_error, |el| el.opacity(0.86))
                 .hover(|style| {
                     style
                         .border_color(rgba(theme::accent_alpha(0x80)))
-                        .bg(rgb(theme::elevated()))
+                        .bg(rgba(theme::control_glass_strong()))
                 })
                 .child(title_line)
                 .child(secondary_line)
@@ -845,14 +847,15 @@ impl AppView {
             .px(px(theme::SPACE_4))
             .rounded(px(theme::RADIUS_MD))
             .overflow_hidden()
-            .bg(rgb(theme::surface()))
+            .bg(rgba(theme::control_glass()))
+            .backdrop_blur(px(12.0))
             .border_1()
             .border_color(rgba(theme::subtle_border()))
             .when(hover_error, |el| el.opacity(0.86))
             .hover(|style| {
                 style
                     .border_color(rgba(theme::accent_alpha(0x80)))
-                    .bg(rgb(theme::elevated()))
+                    .bg(rgba(theme::control_glass_strong()))
             })
             .child(
                 div()

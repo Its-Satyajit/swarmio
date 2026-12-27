@@ -671,7 +671,8 @@ fn setup_steps_panel() -> AnyElement {
         .gap_2()
         .p_4()
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::surface()))
+        .bg(rgba(theme::control_glass()))
+        .backdrop_blur(px(12.0))
         .border_1()
         .border_color(rgba(theme::subtle_border()))
         .child(
@@ -760,6 +761,8 @@ impl AppView {
         self.plugins_selected
             .retain(|engine| installed_engines.contains(engine));
         self.plugins_reliability_open
+            .retain(|engine| installed_engines.contains(engine));
+        self.plugins_details_open
             .retain(|engine| installed_engines.contains(engine));
         let reliability = best_reliability(self.coordinator.search_reliability());
         let runtime = self.coordinator.search_runtime_status();
@@ -1027,7 +1030,8 @@ impl AppView {
                 .gap_3()
                 .p_4()
                 .rounded(px(theme::RADIUS_LG))
-                .bg(rgb(theme::surface()))
+                .bg(rgba(theme::control_glass()))
+                .backdrop_blur(px(12.0))
                 .border_1()
                 .border_color(rgba(theme::subtle_border()))
                 .child(
@@ -1136,7 +1140,8 @@ impl AppView {
                 .w_full()
                 .p_4()
                 .rounded(px(theme::RADIUS_LG))
-                .bg(rgb(theme::surface()))
+                .bg(rgba(theme::control_glass()))
+                .backdrop_blur(px(12.0))
                 .border_1()
                 .border_color(rgba(theme::accent_alpha(0x4D)))
                 .child(
@@ -1424,7 +1429,8 @@ impl AppView {
             .w_full()
             .p_3()
             .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::surface()))
+            .bg(rgba(theme::control_glass()))
+            .backdrop_blur(px(12.0))
             .border_1()
             .border_color(rgba(theme::subtle_border()))
             .child(
@@ -1565,7 +1571,8 @@ impl AppView {
                     .gap_2()
                     .py(px(34.0))
                     .rounded(px(theme::RADIUS_LG))
-                    .bg(rgb(theme::surface()))
+                    .bg(rgba(theme::control_glass()))
+                    .backdrop_blur(px(12.0))
                     .border_1()
                     .border_color(rgba(theme::subtle_border()))
                     .child(
@@ -1972,7 +1979,7 @@ impl AppView {
         }));
 
         let collapsed_engine = plugin.engine.clone();
-        let details_collapsed = self.plugins_details_collapsed.contains(&plugin.engine);
+        let details_collapsed = !self.plugins_details_open.contains(&plugin.engine);
         let details_toggle = components::focusable(
             div()
                 .id(format!("plugins.{}.details_toggle", plugin.engine))
@@ -2018,9 +2025,8 @@ impl AppView {
                     .text_color(rgb(theme::text_muted())),
                 )
                 .on_click(cx.listener(move |view, _, _, cx| {
-                    if !view.plugins_details_collapsed.remove(&collapsed_engine) {
-                        view.plugins_details_collapsed
-                            .insert(collapsed_engine.clone());
+                    if !view.plugins_details_open.remove(&collapsed_engine) {
+                        view.plugins_details_open.insert(collapsed_engine.clone());
                     }
                     cx.notify();
                 })),
@@ -2229,10 +2235,11 @@ impl AppView {
             .px(px(16.0))
             .py(px(12.0))
             .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::surface()))
+            .bg(rgba(theme::control_glass()))
+            .backdrop_blur(px(12.0))
             .border_1()
             .border_color(rgba(theme::subtle_border()))
-            .hover(|style| style.bg(rgb(theme::surface_elevated())))
+            .hover(|style| style.bg(rgba(theme::control_glass_strong())))
             .child(header);
         if !details_collapsed {
             row = row.child(detail_strip);
