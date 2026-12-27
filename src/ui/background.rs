@@ -43,10 +43,10 @@ impl Default for AmbientBackground {
         };
         Self {
             blobs: [
-                blob(0.16, 0.22, 0.2, 1.0, 0.68, 0),
-                blob(0.82, 0.18, 1.8, 0.9, 0.58, 1),
-                blob(0.76, 0.82, 3.1, 1.1, 0.64, 2),
-                blob(0.22, 0.8, 4.2, 0.8, 0.52, 3),
+                blob(0.16, 0.22, 0.2, 1.0, 0.82, 0),
+                blob(0.82, 0.18, 1.8, 0.9, 0.72, 1),
+                blob(0.76, 0.82, 3.1, 1.1, 0.78, 2),
+                blob(0.22, 0.8, 4.2, 0.8, 0.66, 3),
             ],
             elapsed: 0.0,
             last_tick: Instant::now(),
@@ -129,7 +129,7 @@ impl AmbientBackground {
                     )),
             );
         for blob in &self.blobs {
-            let size = (min_side * blob.size).clamp(180.0, 760.0);
+            let size = (min_side * blob.size).clamp(220.0, 900.0);
             let x = blob.x * width - size / 2.0;
             let y = blob.y * height - size / 2.0;
             layer = layer.child(

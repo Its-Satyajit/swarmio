@@ -1035,6 +1035,10 @@ impl AppView {
                     // at 10 Hz.
                     if is_player && view.player_controls.is_animating() {
                         Duration::from_millis(16)
+                    } else if !is_player && !cx.reduce_motion() {
+                        // Ambient blobs drift at 8 fps; slow color movement
+                        // stays smooth without adding sustained redraw load.
+                        Duration::from_millis(125)
                     } else {
                         Duration::from_millis(100)
                     }
