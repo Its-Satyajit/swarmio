@@ -302,6 +302,7 @@ pub fn hero_backdrop(title: &str, icon_kind: LucideIcon) -> AnyElement {
         .size_full()
         .relative()
         .overflow_hidden()
+        .rounded(px(theme::RADIUS_XL))
         .bg(linear_gradient(
             90.0,
             linear_color_stop(rgb(base), 0.0),
@@ -429,10 +430,14 @@ pub fn media_poster_card(
     let status_debug_id = format!("{id_string}.status-badge");
     let title = title.into();
     let card_label = title.to_string();
+    let inner_width = (width - 16.0).max(1.0);
+    let poster_height = (poster_height * (inner_width / width.max(1.0)))
+        .round()
+        .max(1.0);
     let has_artwork = matches!(poster, crate::core::state::ArtworkState::Ready(_));
     let preview: AnyElement = match poster {
         crate::core::state::ArtworkState::Pending => {
-            artwork_skeleton(width, poster_height, theme::RADIUS_LG)
+            artwork_skeleton(inner_width, poster_height, theme::RADIUS_LG)
         }
         crate::core::state::ArtworkState::Unavailable => {
             poster_placeholder(&title, LucideIcon::Film, poster_height >= 220.0)
@@ -491,6 +496,23 @@ pub fn media_poster_card(
         .gap(px(theme::SPACE_2))
         .flex_shrink_0()
         .w(px(width))
+        .p(px(8.0))
+        .rounded(px(theme::RADIUS_XL))
+        .bg(rgba(theme::control_glass()))
+        .backdrop_blur(px(12.0))
+        .border_1()
+        .border_color(if warning {
+            rgba(theme::warning_alpha(0x80))
+        } else {
+            rgba(theme::subtle_border())
+        })
+        .hover(|style| {
+            style.border_color(if warning {
+                rgba(theme::warning_alpha(0xCC))
+            } else {
+                rgba(theme::accent_alpha(0x66))
+            })
+        })
         .child(
             div()
                 .relative()

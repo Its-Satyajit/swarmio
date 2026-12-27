@@ -524,6 +524,7 @@ impl AppView {
                     .min_h_0()
                     .w_full()
                     .overflow_hidden()
+                    .rounded_t(px(theme::RADIUS_XL))
                     .bg(rgb(theme::elevated()))
                     .child(backdrop)
                     .child(
@@ -561,6 +562,7 @@ impl AppView {
                     .flex_shrink_0()
                     .px(px(if compact { 16.0 } else { 20.0 }))
                     .py(px(16.0))
+                    .rounded_b(px(theme::RADIUS_XL))
                     .bg(rgb(theme::surface()))
                     .border_t_1()
                     .border_color(rgba(theme::subtle_border()))
@@ -781,6 +783,7 @@ impl AppView {
                 .child(
                     img(path)
                         .size_full()
+                        .rounded_t(px(theme::RADIUS_XL))
                         .object_fit(ObjectFit::Cover)
                         .into_any_element(),
                 )
@@ -821,6 +824,7 @@ impl AppView {
                     .min_h_0()
                     .w_full()
                     .overflow_hidden()
+                    .rounded_t(px(theme::RADIUS_XL))
                     .bg(rgb(theme::elevated()))
                     .child(backdrop)
                     .child(
@@ -896,17 +900,17 @@ impl AppView {
             Some(file) => format!("{display_title}, file {file}"),
             None => display_title.clone(),
         };
+        let inner_width = TILE_WIDTH - 16.0;
+        let inner_height = layout::poster_height(inner_width);
         let preview: AnyElement = match &artwork_state {
             crate::core::state::ArtworkState::Ready(path) => img(path.clone())
                 .size_full()
                 .rounded(px(theme::RADIUS_LG))
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
-            crate::core::state::ArtworkState::Pending => components::artwork_skeleton(
-                TILE_WIDTH,
-                layout::poster_height(TILE_WIDTH),
-                theme::RADIUS_LG,
-            ),
+            crate::core::state::ArtworkState::Pending => {
+                components::artwork_skeleton(inner_width, inner_height, theme::RADIUS_LG)
+            }
             crate::core::state::ArtworkState::Unavailable => {
                 components::poster_placeholder(&display_title, LucideIcon::Film, false)
             }
@@ -925,11 +929,18 @@ impl AppView {
             .flex_col()
             .gap(px(theme::SPACE_2))
             .flex_shrink_0()
+            .p(px(8.0))
+            .rounded(px(theme::RADIUS_XL))
+            .bg(rgba(theme::control_glass()))
+            .backdrop_blur(px(12.0))
+            .border_1()
+            .border_color(rgba(theme::subtle_border()))
+            .hover(|style| style.border_color(rgba(theme::accent_alpha(0x66))))
             .child(
                 div()
                     .relative()
                     .w_full()
-                    .h(px(layout::poster_height(TILE_WIDTH)))
+                    .h(px(inner_height))
                     .rounded(px(theme::RADIUS_LG))
                     .overflow_hidden()
                     .border_1()

@@ -949,28 +949,21 @@ impl AppView {
             );
         }
         // An item whose torrent and saved source are both gone takes a warning
-        // boundary on its poster, so it never reads as a playable title at a
-        // glance (spec §8.4). The tile sits on a subtle panel so the title and
-        // the action row belong to the artwork instead of floating under it.
-        let inner_width = (card_width - CARD_PANEL_PADDING * 2.0).max(120.0);
-        let inner_height = layout::poster_height(inner_width);
-        card_panel(
-            components::media_poster_card(
-                format!("library.item.{index}.card"),
-                item.title.clone(),
-                subtitle,
-                item.category.label(),
-                components::artwork_from_path(poster),
-                inner_width,
-                inner_height,
-                progress,
-                actions,
-                action == components::MediaItemAction::Unavailable,
-                status_badge,
-            )
-            .into_any_element(),
+        // boundary on its poster, so it never reads as a playable title at a glance.
+        components::media_poster_card(
+            format!("library.item.{index}.card"),
+            item.title.clone(),
+            subtitle,
+            item.category.label(),
+            components::artwork_from_path(poster),
             card_width,
+            layout::poster_height(card_width),
+            progress,
+            actions,
+            action == components::MediaItemAction::Unavailable,
+            status_badge,
         )
+        .into_any_element()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1019,25 +1012,20 @@ impl AppView {
                 None,
             );
         }
-        let inner_width = (card_width - CARD_PANEL_PADDING * 2.0).max(120.0);
-        let inner_height = layout::poster_height(inner_width);
-        card_panel(
-            components::media_poster_card(
-                format!("library.series.{index}.card"),
-                series.title.clone(),
-                subtitle,
-                series.category.label(),
-                components::artwork_from_path(poster),
-                inner_width,
-                inner_height,
-                None,
-                actions,
-                false,
-                None,
-            )
-            .into_any_element(),
+        components::media_poster_card(
+            format!("library.series.{index}.card"),
+            series.title.clone(),
+            subtitle,
+            series.category.label(),
+            components::artwork_from_path(poster),
             card_width,
+            layout::poster_height(card_width),
+            None,
+            actions,
+            false,
+            None,
         )
+        .into_any_element()
     }
 
     fn render_torrent_card(
@@ -1415,28 +1403,7 @@ fn compact_empty_panel(title: &str, body: &str) -> AnyElement {
         .into_any_element()
 }
 
-#[allow(clippy::too_many_arguments)]
 /// Padding inside a Library media card panel.
-const CARD_PANEL_PADDING: f32 = 8.0;
-
-/// Wraps a poster tile in the subtle glass panel that groups its artwork,
-/// title, metadata and actions as one item.
-fn card_panel(tile: AnyElement, width: f32) -> AnyElement {
-    div()
-        .flex()
-        .flex_col()
-        .w(px(width))
-        .p(px(CARD_PANEL_PADDING))
-        .rounded(px(theme::RADIUS_XL))
-        .bg(rgba(theme::control_glass()))
-        .backdrop_blur(px(12.0))
-        .border_1()
-        .border_color(rgba(theme::subtle_border()))
-        .hover(|style| style.border_color(rgba(theme::accent_alpha(0x66))))
-        .child(tile)
-        .into_any_element()
-}
-
 #[allow(clippy::too_many_arguments)]
 fn render_library_row(
     id: impl Into<gpui::ElementId>,
