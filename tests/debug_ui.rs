@@ -8349,16 +8349,12 @@ fn player_back_returns_to_origin_pauses_and_keeps_stream() {
     assert_eq!(snap["screen"], "library");
     assert!(component(&snap, "player.return_bar").is_object());
 
-    // Stop playback still stops and returns Home, clearing the stream.
-    click(&mut vcx, "player.return_bar");
+    // The close button stops the paused stream without leaving the current screen.
+    click(&mut vcx, "player.return_bar.close");
     let snap = ui_snapshot(&root, &mut vcx);
-    assert_eq!(snap["screen"], "player");
-    root.update(&mut vcx, |view, _| {
-        view.coordinator_mut().execute(Command::StopPlayback);
-    });
-    let snap = ui_snapshot(&root, &mut vcx);
-    assert_eq!(snap["screen"], "home");
+    assert_eq!(snap["screen"], "library");
     assert!(!has_component(&snap, "player.return_bar"));
+    assert!(!has_component(&snap, "player.return_bar.close"));
     root.read_with(&vcx, |view, _| {
         assert_eq!(
             view.coordinator().state().player.status,

@@ -1609,6 +1609,20 @@ impl AppCoordinator {
                     log("ui", "screen -> Home (playback stopped)");
                     self.cleanup_managed_downloads("playback stopped");
                 }
+                Command::ClosePausedPlayback => {
+                    self.save_playback_position(true);
+                    if let Err(e) = self.player.stop() {
+                        self.state.error(e.to_string());
+                    }
+                    self.playback_identity = None;
+                    self.playback_downloads_stopped();
+                    self.sync_player_state();
+                    log(
+                        "ui",
+                        format!("paused playback closed on screen {:?}", self.state.screen),
+                    );
+                    self.cleanup_managed_downloads("paused playback closed");
+                }
                 Command::SaveSettings { settings } => self.save_settings(*settings),
                 Command::SearchSetQuery { query } => {
                     self.state.search.query = query;

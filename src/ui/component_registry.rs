@@ -234,6 +234,13 @@ pub const STATIC_COMPONENTS: &[ComponentSpec] = &[
         shortcut: None,
     },
     ComponentSpec {
+        id: "player.return_bar.close",
+        component_type: "button",
+        screen: "*",
+        description: "Stop the paused player and dismiss the floating return bar",
+        shortcut: None,
+    },
+    ComponentSpec {
         id: "notification.banner",
         component_type: "notification",
         screen: "*",
