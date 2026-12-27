@@ -369,11 +369,16 @@ impl AppView {
                         .bg(rgb(theme::accent())),
                 )
             })
-            .child(icon(icon_kind).size(px(16.0)).text_color(rgb(if selected {
-                theme::accent_soft()
-            } else {
-                theme::text_muted()
-            })))
+            .child(
+                icon(icon_kind)
+                    .size(px(16.0))
+                    .flex_none()
+                    .text_color(rgb(if selected {
+                        theme::accent_soft()
+                    } else {
+                        theme::text_muted()
+                    })),
+            )
             .child(self.sidebar_content_reveal(
                 id,
                 div().min_w_0().truncate().child(label).into_any_element(),
