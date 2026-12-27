@@ -495,6 +495,12 @@ impl AppView {
                 })
                 .active(|style| style.bg(rgb(theme::selected_bg())))
                 .child(
+                    gpui::svg()
+                        .path("icons/github-mark.svg")
+                        .size(px(15.0))
+                        .text_color(rgb(theme::text())),
+                )
+                .child(
                     icon(LucideIcon::Star)
                         .size(px(14.0))
                         .text_color(rgb(theme::accent_soft())),

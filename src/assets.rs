@@ -10,6 +10,7 @@ use std::borrow::Cow;
 const APP_ICON_LIGHT: &[u8] = include_bytes!("../assets/icons/app-icon.svg");
 const APP_ICON_DARK: &[u8] = include_bytes!("../assets/icons/app-icon-dark.svg");
 const APP_MARK: &[u8] = include_bytes!("../assets/icons/app-mark.svg");
+const GITHUB_MARK: &[u8] = include_bytes!("../assets/icons/github-mark.svg");
 
 pub struct Assets;
 
@@ -26,6 +27,7 @@ impl AssetSource for Assets {
             "icons/app-icon.svg" => Ok(Some(Cow::Borrowed(APP_ICON_LIGHT))),
             "icons/app-icon-dark.svg" => Ok(Some(Cow::Borrowed(APP_ICON_DARK))),
             "icons/app-mark.svg" => Ok(Some(Cow::Borrowed(APP_MARK))),
+            "icons/github-mark.svg" => Ok(Some(Cow::Borrowed(GITHUB_MARK))),
             _ => Ok(None),
         }
     }
@@ -39,6 +41,7 @@ impl AssetSource for Assets {
             assets.push(SharedString::from("icons/app-icon.svg"));
             assets.push(SharedString::from("icons/app-icon-dark.svg"));
             assets.push(SharedString::from("icons/app-mark.svg"));
+            assets.push(SharedString::from("icons/github-mark.svg"));
             return Ok(assets);
         }
         if path == "icons/lucide" || path == LUCIDE_ASSET_NAMESPACE {
@@ -82,6 +85,13 @@ mod tests {
                 .unwrap()
                 .expect("dark app icon")
                 .starts_with(b"<?xml")
+        );
+        assert!(
+            assets
+                .load("icons/github-mark.svg")
+                .unwrap()
+                .expect("GitHub mark")
+                .starts_with(b"<svg")
         );
         assert!(assets.load("icons/old.svg").unwrap().is_none());
         assert!(!assets.list("").unwrap().is_empty());
