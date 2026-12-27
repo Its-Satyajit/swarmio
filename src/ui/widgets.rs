@@ -70,7 +70,7 @@ impl Render for TooltipBubble {
         div()
             .px(px(8.0))
             .py(px(4.0))
-            .rounded(px(theme::RADIUS_SM))
+            .rounded_full()
             .bg(rgb(theme::surface_elevated()))
             .border_1()
             .border_color(rgb(theme::border()))
@@ -618,7 +618,7 @@ impl Render for TextInput {
             .w_full()
             .h(px(34.))
             .px_3()
-            .rounded(px(theme::RADIUS_MD))
+            .rounded_full()
             .border_1()
             .border_color(rgba(theme::text_alpha(0x1F)))
             // Inputs share the glass material of the rest of the controls.
@@ -630,7 +630,7 @@ impl Render for TextInput {
             field = field
                 .h(px(52.0))
                 .px_4()
-                .rounded(px(theme::RADIUS_LG))
+                .rounded_full()
                 .bg(rgba(theme::control_glass_strong()))
                 .backdrop_blur(px(16.0))
                 .border_color(rgba(theme::text_alpha(0x24)));
@@ -704,7 +704,7 @@ impl Render for TextInput {
                     .flex_none()
                     .px_2()
                     .py_0p5()
-                    .rounded(px(theme::RADIUS_SM))
+                    .rounded_full()
                     .border_1()
                     .border_color(rgba(theme::subtle_border()))
                     .text_xs()
@@ -771,7 +771,7 @@ fn build_button_with_leading(
     el = match variant {
         ButtonVariant::Default => el
             .px(px(13.0))
-            .rounded(px(theme::RADIUS_MD))
+            .rounded_full()
             .bg(rgba(theme::control_glass()))
             .backdrop_blur(px(12.0))
             .text_color(rgb(theme::text()))
@@ -787,7 +787,7 @@ fn build_button_with_leading(
             .active(|s| s.bg(rgb(theme::surface_hover()))),
         ButtonVariant::Primary => el
             .px(px(14.0))
-            .rounded(px(theme::RADIUS_MD))
+            .rounded_full()
             .bg(rgba(theme::with_alpha(theme::accent(), 0xE0)))
             .backdrop_blur(px(12.0))
             .text_color(rgb(theme::ink()))
@@ -803,7 +803,7 @@ fn build_button_with_leading(
             .active(|s| s.bg(rgb(theme::accent_active()))),
         ButtonVariant::Danger => el
             .px(px(13.0))
-            .rounded(px(theme::RADIUS_MD))
+            .rounded_full()
             .bg(rgb(theme::danger_bg()))
             .text_color(rgb(theme::text()))
             .border_1()
@@ -814,7 +814,7 @@ fn build_button_with_leading(
             .hover(|s| s.bg(rgb(theme::danger_hover()))),
         ButtonVariant::Ghost => el
             .px(px(10.0))
-            .rounded(px(theme::RADIUS_MD))
+            .rounded_full()
             .border_1()
             .border_color(rgba(0x00000000))
             .text_sm()
@@ -967,7 +967,7 @@ pub fn icon_only_button(
         .items_center()
         .justify_center()
         .size(px(crate::ui::layout::CONTROL_HEIGHT))
-        .rounded(px(theme::RADIUS_MD))
+        .rounded_full()
         .bg(rgb(theme::surface_elevated()))
         .border_1()
         .border_color(rgb(theme::border()))
@@ -1437,7 +1437,7 @@ pub fn chip(
         .items_center()
         .h(px(30.0))
         .px(px(11.0))
-        .rounded(px(theme::RADIUS_MD))
+        .rounded_full()
         .text_sm()
         .cursor_pointer()
         .child(label);

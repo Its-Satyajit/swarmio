@@ -2893,7 +2893,7 @@ impl AppView {
             .gap_3()
             .p(px(12.0))
             .pr(px(10.0))
-            .rounded(px(18.0))
+            .rounded(px(22.0))
             .bg(rgba(theme::glass_floating()))
             .backdrop_blur(px(20.0))
             .border_1()

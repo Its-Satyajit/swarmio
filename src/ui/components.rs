@@ -63,11 +63,18 @@ pub fn underline_tab(
         .gap(px(6.0))
         .h(px(crate::ui::layout::CONTROL_HEIGHT))
         .px(px(4.0))
-        .border_b_2()
-        .border_color(if selected {
-            rgb(theme::accent())
-        } else {
-            rgba(0x00000000)
+        .rounded_full()
+        .border_1()
+        .when(selected, |el| {
+            el.bg(rgb(theme::selected_bg()))
+                .border_color(rgba(theme::accent_alpha(0x66)))
+        })
+        .when(!selected, |el| {
+            el.border_color(rgba(0x00000000)).hover(|style| {
+                style
+                    .bg(rgb(theme::surface_elevated()))
+                    .text_color(rgb(theme::text()))
+            })
         })
         .text_sm()
         .font_weight(if selected {
@@ -76,8 +83,7 @@ pub fn underline_tab(
             FontWeight::NORMAL
         })
         .text_color(rgb(fg))
-        .cursor_pointer()
-        .hover(|style| style.text_color(rgb(theme::text())));
+        .cursor_pointer();
     if let Some(icon_kind) = icon_kind {
         el = el.child(icon(icon_kind).size(px(14.0)).text_color(rgb(if selected {
             theme::accent_soft()
@@ -110,7 +116,7 @@ pub fn segmented_option(
         .items_center()
         .h(px(28.0))
         .px(px(10.0))
-        .rounded(px(theme::RADIUS_SM))
+        .rounded_full()
         .border_1()
         .text_xs()
         .font_weight(FontWeight::MEDIUM)
@@ -509,7 +515,7 @@ pub fn media_poster_card(
                         div()
                             .px(px(7.0))
                             .py(px(3.0))
-                            .rounded(px(theme::RADIUS_SM))
+                            .rounded_full()
                             .bg(badge_bg)
                             .border_1()
                             .border_color(badge_border)
@@ -534,7 +540,7 @@ pub fn media_poster_card(
                             .right(px(8.0))
                             .px(px(7.0))
                             .py(px(3.0))
-                            .rounded(px(theme::RADIUS_SM))
+                            .rounded_full()
                             .bg(badge_bg)
                             .border_1()
                             .border_color(badge_border)
@@ -658,7 +664,7 @@ pub fn card_icon_action(
             .justify_center()
             .flex_none()
             .size(px(28.0))
-            .rounded(px(theme::RADIUS_MD))
+            .rounded_full()
             .border_1()
             .border_color(rgba(theme::subtle_border()))
             .bg(rgba(theme::control_glass()))
@@ -699,7 +705,7 @@ pub fn card_primary_action(
             .gap(px(5.0))
             .h(px(28.0))
             .px(px(9.0))
-            .rounded(px(theme::RADIUS_MD))
+            .rounded_full()
             .bg(rgba(theme::with_alpha(theme::accent(), 0xE0)))
             .backdrop_blur(px(12.0))
             .text_size(px(theme::TYPE_LABEL))
@@ -745,7 +751,7 @@ pub fn icon_button(
         .items_center()
         .justify_center()
         .size(px(crate::ui::layout::CONTROL_HEIGHT))
-        .rounded(px(theme::RADIUS_MD))
+        .rounded_full()
         .border_1()
         .border_color(rgba(0x00000000))
         .cursor_pointer()
@@ -786,7 +792,7 @@ pub fn text_action(
         .gap(px(6.0))
         .h(px(30.0))
         .px(px(9.0))
-        .rounded(px(theme::RADIUS_MD))
+        .rounded_full()
         .border_1()
         .border_color(rgba(0x00000000))
         .text_sm()

@@ -442,10 +442,10 @@ pub const TYPE_CAPTION: f32 = 11.0;
 pub const MOTION_FAST_MS: u64 = 140;
 pub const MOTION_BASE_MS: u64 = 180;
 
-pub const RADIUS_SM: f32 = 6.0;
-pub const RADIUS_MD: f32 = 10.0;
-pub const RADIUS_LG: f32 = 14.0;
-pub const RADIUS_XL: f32 = 18.0;
+pub const RADIUS_SM: f32 = 10.0;
+pub const RADIUS_MD: f32 = 16.0;
+pub const RADIUS_LG: f32 = 22.0;
+pub const RADIUS_XL: f32 = 28.0;
 pub const RADIUS_XS: f32 = 4.0;
 
 pub const FONT_UI: &str = "Encode Sans";

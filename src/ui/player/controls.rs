@@ -149,7 +149,7 @@ pub(crate) fn player_icon_button(
         .items_center()
         .justify_center()
         .size(px(pixels))
-        .rounded(px(10.0))
+        .rounded_full()
         .border_2()
         .border_color(rgba(0x00000000))
         .bg(if selected {
@@ -218,7 +218,7 @@ fn player_episode_button(
             .items_center()
             .justify_center()
             .size(px(PlayerButtonSize::Md.pixels()))
-            .rounded(px(10.0))
+            .rounded_full()
             .border_2()
             .border_color(rgba(0x00000000))
             .opacity(0.35)
@@ -276,7 +276,7 @@ pub(crate) fn player_text_button(
         .justify_center()
         .h(px(36.0))
         .px(px(10.0))
-        .rounded(px(10.0))
+        .rounded_full()
         .border_2()
         .border_color(rgba(0x00000000))
         .bg(if selected {
@@ -1002,7 +1002,7 @@ pub(crate) fn player_menu_item(
         .w_full()
         .px(px(10.0))
         .py(px(8.0))
-        .rounded(px(10.0))
+        .rounded_full()
         .border_1()
         .border_color(rgba(0x00000000))
         .bg(if selected {
