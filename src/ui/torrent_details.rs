@@ -1037,7 +1037,14 @@ fn dialogs_scroll_root(
         .size_full()
         .overflow_y_scroll()
         .restrict_scroll_to_axis()
-        .child(content)
+        .child(
+            div().w_full().flex().justify_center().child(
+                div()
+                    .w_full()
+                    .max_w(px(crate::ui::layout::READABLE_PAGE_MAX_WIDTH))
+                    .child(content),
+            ),
+        )
         .into_any_element()
 }
 

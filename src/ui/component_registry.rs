@@ -69,7 +69,7 @@ pub const STATIC_COMPONENTS: &[ComponentSpec] = &[
         id: "shell.context_bar",
         component_type: "container",
         screen: "*",
-        description: "52 px workspace context bar holding the global actions",
+        description: "Floating workspace header card with brand and global actions",
         shortcut: None,
     },
     ComponentSpec {

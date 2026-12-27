@@ -1021,26 +1021,40 @@ impl AppView {
             .w_full()
             .flex()
             .flex_col()
-            .child(self.render_settings_header(compact, cx))
+            .items_center()
             .child(
                 div()
                     .flex()
+                    .flex_col()
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .when(!compact, |row| row.child(self.render_settings_rail(cx)))
+                    .max_w(px(if compact {
+                        layout::READABLE_PAGE_MAX_WIDTH
+                    } else {
+                        layout::READABLE_PAGE_MAX_WIDTH + CATEGORY_RAIL_WIDTH
+                    }))
+                    .child(self.render_settings_header(compact, cx))
                     .child(
                         div()
                             .flex()
-                            .flex_col()
                             .flex_1()
-                            .min_w_0()
                             .min_h_0()
-                            .when(compact, |col| {
-                                col.child(self.render_settings_compact_tabs(cx))
-                            })
-                            .child(self.render_settings_search(compact, cx))
-                            .child(list),
+                            .w_full()
+                            .when(!compact, |row| row.child(self.render_settings_rail(cx)))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .min_h_0()
+                                    .when(compact, |col| {
+                                        col.child(self.render_settings_compact_tabs(cx))
+                                    })
+                                    .child(self.render_settings_search(compact, cx))
+                                    .child(list),
+                            ),
                     ),
             )
             .into_any_element()

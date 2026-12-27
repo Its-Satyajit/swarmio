@@ -25,6 +25,14 @@ use gpui_icons::LucideIcon;
 /// fits from 1280 px up.
 pub(crate) const COMPACT_NAV_BREAKPOINT: f32 = 1280.0;
 
+/// Floating header card spacing. The desktop outer margin + inner padding
+/// equals the page content gutter so the header content lines up with pages.
+const HEADER_TOP_GAP: f32 = 4.0;
+const HEADER_MARGIN_X: f32 = 16.0;
+const HEADER_MARGIN_X_COMPACT: f32 = 8.0;
+const HEADER_PADDING_X: f32 = 16.0;
+const HEADER_PADDING_X_COMPACT: f32 = 8.0;
+
 /// Primary destinations in the rail, in display order:
 /// `(screen, label, component id, icon)`.
 type NavItem = (Screen, &'static str, &'static str, LucideIcon);
@@ -359,14 +367,15 @@ impl AppView {
         components::focusable(el).into_any_element()
     }
 
-    /// The 52 px workspace context bar. Global actions only, in fixed order:
-    /// Add Video, Discover search, theme toggle, GitHub stars, profile menu.
+    /// Floating workspace header: brand on the left, global actions on the
+    /// right in fixed order (Add Video, Discover search, theme toggle, GitHub
+    /// stars, profile menu).
     pub(crate) fn render_context_bar(
         &mut self,
         compact: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mut left = div().flex().items_center().gap(px(8.0)).min_w_0();
+        let mut left = div().flex().items_center().gap(px(10.0)).min_w_0();
         if compact {
             let menu_button = self
                 .top_nav_icon_button(
@@ -380,16 +389,33 @@ impl AppView {
                     view.profile_menu_open = false;
                     cx.notify();
                 }));
-            left = left.child(menu_button).child(
-                div()
-                    .min_w_0()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::text()))
-                    .truncate()
-                    .child("Swarmio"),
-            );
+            left = left.child(menu_button);
         }
+        let brand_mark = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(30.0))
+            .flex_none()
+            .rounded(px(theme::RADIUS_MD))
+            .bg(rgba(theme::accent_alpha(0x24)))
+            .border_1()
+            .border_color(rgba(theme::accent_alpha(0x59)))
+            .child(
+                gpui::svg()
+                    .path("icons/app-mark.svg")
+                    .size(px(17.0))
+                    .text_color(rgb(theme::accent_soft())),
+            );
+        left = left.child(brand_mark).child(
+            div()
+                .min_w_0()
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::text()))
+                .truncate()
+                .child("Swarmio"),
+        );
 
         let add_video = div()
             .id("shell.add_video")
@@ -400,24 +426,24 @@ impl AppView {
             .flex()
             .items_center()
             .justify_center()
-            .gap(px(6.0))
-            .h(px(34.0))
-            .when(compact, |el| el.px(px(10.0)))
-            .when(!compact, |el| el.px(px(12.0)))
-            .rounded(px(theme::RADIUS_MD))
-            .bg(rgb(theme::accent()))
+            .gap(px(7.0))
+            .h(px(36.0))
+            .when(compact, |el| el.px(px(12.0)))
+            .when(!compact, |el| el.px(px(16.0)))
+            .rounded_full()
+            .bg(rgb(theme::text()))
             .border_1()
-            .border_color(rgb(theme::accent()))
-            .text_color(rgb(theme::ink()))
+            .border_color(rgb(theme::text()))
+            .text_color(rgb(theme::bg()))
             .text_sm()
             .font_weight(FontWeight::SEMIBOLD)
             .cursor_pointer()
-            .hover(|style| style.bg(rgb(theme::accent_hover())))
-            .active(|style| style.bg(rgb(theme::accent_active())))
+            .hover(|style| style.bg(rgba(theme::with_alpha(theme::text(), 0xE6))))
+            .active(|style| style.bg(rgba(theme::with_alpha(theme::text(), 0xCC))))
             .child(
                 icon(LucideIcon::Plus)
-                    .size(px(15.0))
-                    .text_color(rgb(theme::ink())),
+                    .size(px(16.0))
+                    .text_color(rgb(theme::bg())),
             )
             .when(compact, |el| el.child("Add"))
             .when(!compact, |el| el.child("Add Video"))
@@ -481,40 +507,30 @@ impl AppView {
                 .debug_selector(|| "topnav.github".to_string())
                 .flex()
                 .items_center()
-                .gap(px(5.0))
-                .h(px(30.0))
-                .pl(px(4.0))
-                .pr(px(9.0))
+                .gap(px(6.0))
+                .h(px(34.0))
+                .pl(px(8.0))
+                .pr(px(12.0))
                 .rounded_full()
                 .border_1()
-                .border_color(rgb(theme::text()))
-                .bg(rgb(theme::surface()))
+                .border_color(rgba(theme::subtle_border()))
+                .bg(rgb(theme::surface_elevated()))
                 .cursor_pointer()
                 .hover(|style| {
                     style
-                        .bg(rgb(theme::surface_elevated()))
-                        .border_color(rgb(theme::accent()))
+                        .bg(rgb(theme::selected_bg()))
+                        .border_color(rgba(theme::accent_alpha(0x66)))
                 })
                 .active(|style| style.bg(rgb(theme::selected_bg())))
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(20.0))
-                        .flex_none()
-                        .rounded_full()
-                        .bg(rgb(theme::text()))
-                        .child(
-                            gpui::svg()
-                                .path("icons/github-mark.svg")
-                                .size(px(13.0))
-                                .text_color(rgb(theme::surface())),
-                        ),
+                    gpui::svg()
+                        .path("icons/github-mark.svg")
+                        .size(px(17.0))
+                        .text_color(rgb(theme::text())),
                 )
                 .child(
                     div()
-                        .text_xs()
+                        .text_sm()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(theme::text()))
                         .child(github_text),
@@ -538,12 +554,20 @@ impl AppView {
                 LucideIcon::User,
                 self.profile_menu_open,
             )
+            .rounded_full()
+            .border_1()
+            .border_color(rgba(theme::subtle_border()))
             .on_click(cx.listener(|view, _, _, cx| {
                 view.profile_menu_open = !view.profile_menu_open;
                 view.topnav_menu_open = false;
                 cx.notify();
             }));
 
+        let divider = div()
+            .w(px(1.0))
+            .h(px(20.0))
+            .flex_none()
+            .bg(rgba(theme::subtle_border()));
         let right = div()
             .flex()
             .items_center()
@@ -552,30 +576,48 @@ impl AppView {
             .child(add_video)
             .child(search_action)
             .child(theme_action)
+            .child(divider)
             .child(github_action)
             .child(profile_action);
 
+        let margin_x = if compact {
+            HEADER_MARGIN_X_COMPACT
+        } else {
+            HEADER_MARGIN_X
+        };
+        let padding_x = if compact {
+            HEADER_PADDING_X_COMPACT
+        } else {
+            HEADER_PADDING_X
+        };
         div()
-            .id("shell.context_bar")
-            .role(Role::Group)
-            .aria_label("Global actions")
-            .accessibility_id("shell.context_bar")
-            .debug_selector(|| "shell.context_bar".to_string())
-            .relative()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_4()
             .w_full()
-            .h(px(layout::CONTEXT_BAR_HEIGHT))
             .flex_shrink_0()
-            .px(px(if compact { 12.0 } else { 20.0 }))
-            .bg(rgba(theme::glass()))
-            .backdrop_blur(px(18.0))
-            .border_b_1()
-            .border_color(rgba(theme::subtle_border()))
-            .child(left)
-            .child(right)
+            .px(px(margin_x))
+            .pt(px(HEADER_TOP_GAP))
+            .child(
+                div()
+                    .id("shell.context_bar")
+                    .role(Role::Group)
+                    .aria_label("Global actions")
+                    .accessibility_id("shell.context_bar")
+                    .debug_selector(|| "shell.context_bar".to_string())
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_4()
+                    .w_full()
+                    .h(px(layout::CONTEXT_BAR_HEIGHT))
+                    .flex_shrink_0()
+                    .px(px(padding_x))
+                    .rounded(px(theme::RADIUS_LG))
+                    .bg(rgb(theme::surface()))
+                    .border_1()
+                    .border_color(rgba(theme::subtle_border()))
+                    .child(left)
+                    .child(right),
+            )
             .into_any_element()
     }
 
@@ -598,8 +640,8 @@ impl AppView {
             .accessibility_id("topnav.profile_menu")
             .debug_selector(|| "topnav.profile_menu".to_string())
             .absolute()
-            .top(px(layout::CONTEXT_BAR_HEIGHT + 8.0))
-            .right(px(20.0))
+            .top(px(HEADER_TOP_GAP + layout::CONTEXT_BAR_HEIGHT + 8.0))
+            .right(px(24.0))
             .w(px(236.0))
             .flex()
             .flex_col()
@@ -736,7 +778,7 @@ impl AppView {
             .id("topnav.menu_scrim")
             .debug_selector(|| "topnav.menu_scrim".to_string())
             .absolute()
-            .top(px(layout::CONTEXT_BAR_HEIGHT))
+            .top(px(HEADER_TOP_GAP + layout::CONTEXT_BAR_HEIGHT))
             .left_0()
             .right_0()
             .bottom_0()

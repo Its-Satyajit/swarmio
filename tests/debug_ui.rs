@@ -247,10 +247,10 @@ fn debug_snapshot_lists_stable_ids_bounds_focus_and_navigation_works() {
     assert_eq!(sidebar["bounds"]["x"], 0.0);
     assert_eq!(sidebar["bounds"]["width"].as_f64().unwrap(), 232.0);
     assert_eq!(sidebar["bounds"]["height"].as_f64().unwrap(), root_height);
-    assert_eq!(context_bar["bounds"]["x"].as_f64().unwrap(), 232.0);
+    assert_eq!(context_bar["bounds"]["x"].as_f64().unwrap(), 248.0);
     assert_eq!(
         context_bar["bounds"]["width"].as_f64().unwrap(),
-        root_width - 232.0
+        root_width - 232.0 - 32.0
     );
     assert!(context_bar["bounds"]["height"].as_f64().unwrap() <= 56.0);
     for id in ["nav.home", "nav.search", "nav.library", "nav.downloads"] {
@@ -3763,7 +3763,7 @@ fn desktop_sidebar_collapses_to_an_icon_rail_and_remembers_it() {
     let sidebar = component(&snap, "shell.sidebar");
     assert_eq!(sidebar["bounds"]["width"], 64.0);
     assert_eq!(sidebar["bounds"]["height"], 900.0);
-    assert_eq!(component(&snap, "shell.context_bar")["bounds"]["x"], 64.0);
+    assert_eq!(component(&snap, "shell.context_bar")["bounds"]["x"], 80.0);
     assert_eq!(
         component(&snap, "shell.sidebar_toggle")["label"],
         "Expand sidebar"
@@ -3799,7 +3799,7 @@ fn desktop_sidebar_collapses_to_an_icon_rail_and_remembers_it() {
     click(&mut vcx, "shell.sidebar_toggle");
     let snap = ui_snapshot(&root, &mut vcx);
     assert_eq!(component(&snap, "shell.sidebar")["bounds"]["width"], 232.0);
-    assert_eq!(component(&snap, "shell.context_bar")["bounds"]["x"], 232.0);
+    assert_eq!(component(&snap, "shell.context_bar")["bounds"]["x"], 248.0);
 
     click(&mut vcx, "shell.sidebar_toggle");
     root.update(&mut vcx, |view, _| {

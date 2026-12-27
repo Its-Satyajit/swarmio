@@ -25,6 +25,10 @@ pub const CONTENT_PADDING_X: f32 = 32.0;
 /// Vertical padding above and below full-width page content.
 pub const CONTENT_PADDING_Y: f32 = 28.0;
 
+/// Maximum width for text-heavy pages. At the UI body size this keeps prose
+/// lines near 80 characters, including the page gutters.
+pub const READABLE_PAGE_MAX_WIDTH: f32 = 820.0;
+
 /// Page padding in the compact (narrow window) layout, applied on both axes.
 pub const CONTENT_PADDING_COMPACT: f32 = 16.0;
 
