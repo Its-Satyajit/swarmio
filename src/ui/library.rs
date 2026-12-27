@@ -1581,131 +1581,6 @@ fn render_library_row(
         .into_any_element()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::core::state::TorrentStatus;
-    use std::path::PathBuf;
-
-    fn entry(
-        id: &str,
-        name: &str,
-        added_at: i64,
-        total_bytes: u64,
-        is_local: bool,
-    ) -> LibraryEntry {
-        LibraryEntry {
-            id: id.to_string(),
-            name: name.to_string(),
-            selected_filename: None,
-            selected_count: 0,
-            status: TorrentStatus::Completed,
-            progress_fraction: 0.0,
-            progress_bytes: 0,
-            total_bytes,
-            download_bps: 0,
-            upload_bps: 0,
-            download_dir: PathBuf::from("/tmp"),
-            file_index: None,
-            local_path: if is_local {
-                Some(PathBuf::from("/tmp/local.mp4"))
-            } else {
-                None
-            },
-            is_local,
-            can_play: true,
-            added_at,
-        }
-    }
-
-    fn ids(entries: &[LibraryEntry]) -> Vec<&str> {
-        entries.iter().map(|e| e.id.as_str()).collect()
-    }
-
-    #[test]
-    fn filters_keep_only_matching_entries() {
-        let entries = vec![
-            entry("t1", "Torrent One", 10, 100, false),
-            entry("l1", "Local One", 20, 200, true),
-        ];
-        assert_eq!(
-            ids(&filter_and_sort(
-                entries.clone(),
-                LibrarySource::All,
-                LibrarySort::Recent
-            )),
-            vec!["l1", "t1"]
-        );
-        assert_eq!(
-            ids(&filter_and_sort(
-                entries.clone(),
-                LibrarySource::Torrents,
-                LibrarySort::Recent
-            )),
-            vec!["t1"]
-        );
-        assert_eq!(
-            ids(&filter_and_sort(
-                entries,
-                LibrarySource::Local,
-                LibrarySort::Recent
-            )),
-            vec!["l1"]
-        );
-    }
-
-    #[test]
-    fn sorts_by_name_and_size_with_name_tiebreak() {
-        let entries = vec![
-            entry("b", "Beta", 10, 50, false),
-            entry("a", "alpha", 20, 80, false),
-            entry("c", "Gamma", 30, 80, false),
-        ];
-        assert_eq!(
-            ids(&filter_and_sort(
-                entries.clone(),
-                LibrarySource::All,
-                LibrarySort::Name
-            )),
-            vec!["a", "b", "c"]
-        );
-        assert_eq!(
-            ids(&filter_and_sort(
-                entries,
-                LibrarySource::All,
-                LibrarySort::Size
-            )),
-            vec!["a", "c", "b"]
-        );
-    }
-
-    #[test]
-    fn recent_sort_breaks_ties_by_name() {
-        let entries = vec![
-            entry("b", "Beta", 10, 50, false),
-            entry("a", "Alpha", 10, 50, false),
-            entry("c", "Charlie", 20, 50, false),
-        ];
-        assert_eq!(
-            ids(&filter_and_sort(
-                entries,
-                LibrarySource::All,
-                LibrarySort::Recent
-            )),
-            vec!["c", "a", "b"]
-        );
-    }
-
-    #[test]
-    fn media_category_filter_matches_supported_categories() {
-        assert!(LibraryFilter::Movies.matches_category(VideoCategory::Movie));
-        assert!(!LibraryFilter::Movies.matches_category(VideoCategory::TvShow));
-        assert!(LibraryFilter::TvShows.matches_category(VideoCategory::TvShow));
-        assert!(LibraryFilter::Anime.matches_category(VideoCategory::Anime));
-        assert!(LibraryFilter::Other.matches_category(VideoCategory::Documentary));
-    }
-}
-
 /// One lazily rendered row of the library page.
 #[derive(Clone)]
 pub(crate) enum LibraryRow {
@@ -2228,4 +2103,129 @@ pub(crate) fn library_rows(
         rows.push(LibraryRow::MediaEmpty { first_run: false });
     }
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::state::TorrentStatus;
+    use std::path::PathBuf;
+
+    fn entry(
+        id: &str,
+        name: &str,
+        added_at: i64,
+        total_bytes: u64,
+        is_local: bool,
+    ) -> LibraryEntry {
+        LibraryEntry {
+            id: id.to_string(),
+            name: name.to_string(),
+            selected_filename: None,
+            selected_count: 0,
+            status: TorrentStatus::Completed,
+            progress_fraction: 0.0,
+            progress_bytes: 0,
+            total_bytes,
+            download_bps: 0,
+            upload_bps: 0,
+            download_dir: PathBuf::from("/tmp"),
+            file_index: None,
+            local_path: if is_local {
+                Some(PathBuf::from("/tmp/local.mp4"))
+            } else {
+                None
+            },
+            is_local,
+            can_play: true,
+            added_at,
+        }
+    }
+
+    fn ids(entries: &[LibraryEntry]) -> Vec<&str> {
+        entries.iter().map(|e| e.id.as_str()).collect()
+    }
+
+    #[test]
+    fn filters_keep_only_matching_entries() {
+        let entries = vec![
+            entry("t1", "Torrent One", 10, 100, false),
+            entry("l1", "Local One", 20, 200, true),
+        ];
+        assert_eq!(
+            ids(&filter_and_sort(
+                entries.clone(),
+                LibrarySource::All,
+                LibrarySort::Recent
+            )),
+            vec!["l1", "t1"]
+        );
+        assert_eq!(
+            ids(&filter_and_sort(
+                entries.clone(),
+                LibrarySource::Torrents,
+                LibrarySort::Recent
+            )),
+            vec!["t1"]
+        );
+        assert_eq!(
+            ids(&filter_and_sort(
+                entries,
+                LibrarySource::Local,
+                LibrarySort::Recent
+            )),
+            vec!["l1"]
+        );
+    }
+
+    #[test]
+    fn sorts_by_name_and_size_with_name_tiebreak() {
+        let entries = vec![
+            entry("b", "Beta", 10, 50, false),
+            entry("a", "alpha", 20, 80, false),
+            entry("c", "Gamma", 30, 80, false),
+        ];
+        assert_eq!(
+            ids(&filter_and_sort(
+                entries.clone(),
+                LibrarySource::All,
+                LibrarySort::Name
+            )),
+            vec!["a", "b", "c"]
+        );
+        assert_eq!(
+            ids(&filter_and_sort(
+                entries,
+                LibrarySource::All,
+                LibrarySort::Size
+            )),
+            vec!["a", "c", "b"]
+        );
+    }
+
+    #[test]
+    fn recent_sort_breaks_ties_by_name() {
+        let entries = vec![
+            entry("b", "Beta", 10, 50, false),
+            entry("a", "Alpha", 10, 50, false),
+            entry("c", "Charlie", 20, 50, false),
+        ];
+        assert_eq!(
+            ids(&filter_and_sort(
+                entries,
+                LibrarySource::All,
+                LibrarySort::Recent
+            )),
+            vec!["c", "a", "b"]
+        );
+    }
+
+    #[test]
+    fn media_category_filter_matches_supported_categories() {
+        assert!(LibraryFilter::Movies.matches_category(VideoCategory::Movie));
+        assert!(!LibraryFilter::Movies.matches_category(VideoCategory::TvShow));
+        assert!(LibraryFilter::TvShows.matches_category(VideoCategory::TvShow));
+        assert!(LibraryFilter::Anime.matches_category(VideoCategory::Anime));
+        assert!(LibraryFilter::Other.matches_category(VideoCategory::Documentary));
+    }
 }

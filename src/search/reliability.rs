@@ -159,7 +159,11 @@ impl Reliability {
     /// Recorded success share, or `None` for legacy rows with no breakdown.
     pub fn success_rate(&self) -> Option<f32> {
         let total = self.successes + self.failures;
-        (total > 0).then(|| self.successes as f32 / total as f32)
+        if total == 0 {
+            None
+        } else {
+            Some(self.successes as f32 / total as f32)
+        }
     }
 
     /// Whether this category has enough successful history to protect a
