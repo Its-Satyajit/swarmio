@@ -89,15 +89,17 @@ pub fn parse_contributors(body: &str) -> Result<Vec<Contributor>, String> {
 
 /// Format a star count with thousands separators for the top-bar pill.
 pub fn format_star_count(count: u64) -> String {
-    let digits = count.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (index, ch) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
+    if count < 1_000 {
+        return count.to_string();
     }
-    out
+    let (value, suffix) = if count < 1_000_000 {
+        (count as f64 / 1_000.0, "k")
+    } else {
+        (count as f64 / 1_000_000.0, "m")
+    };
+    let formatted = format!("{value:.1}");
+    let formatted = formatted.strip_suffix(".0").unwrap_or(&formatted);
+    format!("{formatted}{suffix}")
 }
 
 fn file_age(path: &Path) -> Option<Duration> {
@@ -252,8 +254,9 @@ mod tests {
         );
         assert_eq!(format_star_count(0), "0");
         assert_eq!(format_star_count(999), "999");
-        assert_eq!(format_star_count(1000), "1,000");
-        assert_eq!(format_star_count(1234567), "1,234,567");
+        assert_eq!(format_star_count(1000), "1k");
+        assert_eq!(format_star_count(29_300), "29.3k");
+        assert_eq!(format_star_count(1_234_567), "1.2m");
     }
 
     #[test]

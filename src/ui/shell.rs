@@ -482,28 +482,35 @@ impl AppView {
                 .flex()
                 .items_center()
                 .gap(px(5.0))
-                .h(px(34.0))
-                .px(px(10.0))
-                .rounded(px(theme::RADIUS_MD))
+                .h(px(30.0))
+                .pl(px(4.0))
+                .pr(px(9.0))
+                .rounded_full()
                 .border_1()
-                .border_color(rgba(theme::subtle_border()))
+                .border_color(rgb(theme::text()))
+                .bg(rgb(theme::surface()))
                 .cursor_pointer()
                 .hover(|style| {
                     style
                         .bg(rgb(theme::surface_elevated()))
-                        .border_color(rgba(theme::accent_alpha(0x66)))
+                        .border_color(rgb(theme::accent()))
                 })
                 .active(|style| style.bg(rgb(theme::selected_bg())))
                 .child(
-                    gpui::svg()
-                        .path("icons/github-mark.svg")
-                        .size(px(15.0))
-                        .text_color(rgb(theme::text())),
-                )
-                .child(
-                    icon(LucideIcon::Star)
-                        .size(px(14.0))
-                        .text_color(rgb(theme::accent_soft())),
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(20.0))
+                        .flex_none()
+                        .rounded_full()
+                        .bg(rgb(theme::text()))
+                        .child(
+                            gpui::svg()
+                                .path("icons/github-mark.svg")
+                                .size(px(13.0))
+                                .text_color(rgb(theme::surface())),
+                        ),
                 )
                 .child(
                     div()
