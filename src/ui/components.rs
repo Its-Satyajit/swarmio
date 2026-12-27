@@ -344,6 +344,8 @@ pub fn poster_placeholder(title: &str, icon_kind: LucideIcon, large: bool) -> An
     div()
         .size_full()
         .relative()
+        .overflow_hidden()
+        .rounded(px(theme::RADIUS_LG))
         .flex()
         .items_center()
         .justify_center()
