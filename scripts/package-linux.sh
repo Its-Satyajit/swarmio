@@ -11,7 +11,7 @@ NAME="swarmio-${VERSION}-linux-${ARCH}"
 STAGE="dist/${NAME}"
 
 if ! (ldconfig -p 2>/dev/null || true) | grep -q 'libmpv\.so'; then
-  echo "warning: libmpv.so not found via ldconfig; the packaged binary needs system libmpv at runtime" >&2
+  echo "warning: libmpv.so not found via ldconfig; the packaged binary needs system libmpv for playback at runtime" >&2
 fi
 
 for tool in objcopy strip; do

@@ -7,10 +7,10 @@
 
 use crate::core::errors::{AppError, Result};
 use crate::playback::backend::Mpv;
+use crate::playback::mpv_lib as sys;
 use crate::playback::wake::Waker;
 use gpui::RenderImage;
 use image::{Frame, ImageBuffer, Rgba};
-use libmpv_sys as sys;
 use std::ffi::{CString, c_void};
 use std::os::raw::c_int;
 use std::ptr;

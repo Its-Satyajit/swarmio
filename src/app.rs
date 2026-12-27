@@ -1381,7 +1381,7 @@ impl AppView {
     }
 
     pub(crate) fn ensure_backend(&mut self, window: &mut Window) {
-        if !self.coordinator.player().has_backend() {
+        if !self.coordinator.player().has_backend() && self.backend_error.is_none() {
             let volume = self.coordinator.state().settings.volume;
             match self
                 .coordinator
@@ -1390,11 +1390,25 @@ impl AppView {
             {
                 Ok(()) => log("player", "mpv backend initialized"),
                 Err(e) => {
-                    log("player", format!("mpv backend initialization failed: {e}"));
+                    let detail = e.to_string();
+                    log(
+                        "player",
+                        format!("mpv backend initialization failed: {detail}"),
+                    );
                     if self.backend_error.is_none() {
-                        self.backend_error = Some(e.to_string());
-                        self.coordinator
-                            .report_error(format!("Video backend failed to initialize: {e}"));
+                        let guidance = match &e {
+                            crate::core::errors::AppError::Player(message)
+                                if message.contains("libmpv-2.dll") =>
+                            {
+                                Some(message.clone())
+                            }
+                            _ => None,
+                        };
+                        let message = guidance.unwrap_or_else(|| {
+                            format!("Video backend failed to initialize: {detail}")
+                        });
+                        self.backend_error = Some(message.clone());
+                        self.coordinator.report_error(message);
                     }
                 }
             }

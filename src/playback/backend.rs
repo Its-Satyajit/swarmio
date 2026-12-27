@@ -1,10 +1,10 @@
 use crate::core::errors::{AppError, Result};
 use crate::playback::events::{EndFileReason, PlayerEvent, PropertyValue};
+use crate::playback::mpv_lib as sys;
 use crate::playback::wake::Waker;
 use crate::streaming::mpv_protocol::{
     StreamProtocolGuard, StreamRegistry, register_stream_protocol,
 };
-use libmpv_sys as sys;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::Path;
@@ -46,6 +46,7 @@ impl Mpv {
         registry: Option<Arc<StreamRegistry>>,
         options: &[(&str, &str)],
     ) -> Result<Self> {
+        sys::ensure_loaded().map_err(AppError::Player)?;
         unsafe {
             let ctx = sys::mpv_create();
             if ctx.is_null() {

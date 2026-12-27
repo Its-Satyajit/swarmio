@@ -9,7 +9,7 @@ as untested until someone builds and launches it there.
 
 | Dependency | Purpose | Notes |
 |---|---|---|
-| `libmpv.so.2` (mpv) | Media decoding, playback, audio, video rendering | Linked at runtime via `libmpv-sys`; installed system-wide, not bundled. Native Wayland needs libmpv's software render API (`MPV_RENDER_API_TYPE_SW`; tested with mpv 0.42). |
+| `libmpv.so.2` (mpv) | Media decoding, playback, audio, video rendering | Loaded at runtime with `dlopen`; installed system-wide, not bundled. If missing, Swarmio opens and shows install commands for common distributions. Native Wayland needs libmpv's software render API (`MPV_RENDER_API_TYPE_SW`; tested with mpv 0.42). |
 | Native Wayland or X11/XWayland display | GPUI window + video output | Native Wayland is preferred when `WAYLAND_DISPLAY` is set: libmpv renders software frames into GPUI images (CPU-bound, capped at 960 px longest side). X11/XWayland falls back to mpv `wid` embedding. Force one with `SWARMIO_WINDOWING=wayland|x11` (ADR 0006). |
 | Audio server (PipeWire/PulseAudio/ALSA) | Audio output | Provided through mpv. |
 | glibc / GPU drivers | OpenGL/Vulkan for GPUI | Provided by the distribution. |
@@ -21,17 +21,23 @@ API while X11/XWayland remains the preferred Linux path when available. A
 GPU-accelerated Wayland path via libmpv's OpenGL Render API remains future
 work.
 
-On Windows libmpv is not a system package: the app links an MSVC import
-library (`mpv.lib`) at build time and loads `libmpv-2.dll` at runtime, which the
-Windows package bundles next to the exe. Playback uses the same libmpv software
-render API as Wayland (`MPV_RENDER_API_TYPE_SW`), so the video is painted by GPUI
+On Windows libmpv is not a system package. The app loads `libmpv-2.dll` at
+runtime from the executable's folder, and the Windows package bundles it next
+to `swarmio.exe`. If the DLL is missing or cannot be loaded, Swarmio still opens
+and reports the exact expected path instead of failing at process startup. The
+build still uses the MSVC import library (`mpv.lib`) provided by
+`scripts/fetch-mpv-windows.ps1`. Playback uses the same libmpv software render
+API as Wayland (`MPV_RENDER_API_TYPE_SW`), so the video is painted by GPUI
 inside the app window and overlays work as on Linux. Audio goes through mpv
 (WASAPI). Python 3.13+ is required only for qBittorrent search plugins.
 
 On Linux the app does not bundle codecs or libmpv: codec support is whatever the
 installed mpv build supports, and unsupported/corrupt media is reported as a
-playback error instead of crashing. The Windows zip bundles `libmpv-2.dll`
-(including the codecs of that mpv build) because Windows has no system mpv.
+playback error instead of crashing. Missing `libmpv.so.2` no longer prevents
+startup; the app shows the install command for Debian/Ubuntu, Fedora and Arch
+plus the `LD_LIBRARY_PATH` option for non-standard locations. The Windows zip
+bundles `libmpv-2.dll` (including the codecs of that mpv build) because Windows
+has no system mpv.
 
 ## Build
 

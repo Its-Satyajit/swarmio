@@ -1,6 +1,6 @@
 use crate::core::errors::{AppError, Result};
+use crate::playback::mpv_lib as sys;
 use crate::streaming::stream::{VideoSource, blocking_read};
-use libmpv_sys as sys;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::sync::atomic::{AtomicU64, Ordering};

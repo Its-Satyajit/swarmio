@@ -1,6 +1,7 @@
 pub mod backend;
 pub mod controller;
 pub mod events;
+pub mod mpv_lib;
 pub mod render_surface;
 pub mod software_surface;
 pub mod wake;

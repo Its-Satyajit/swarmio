@@ -16,6 +16,11 @@ use std::path::{Path, PathBuf};
 fn main() {
     println!("cargo:rerun-if-env-changed=MPV_LIBS");
     println!("cargo:rerun-if-changed=target/mpv");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        // libmpv is loaded with dlopen at runtime; older glibc keeps dl* in libdl.
+        println!("cargo:rustc-link-lib=dl");
+        return;
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
