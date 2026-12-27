@@ -196,6 +196,11 @@ pub enum AppEvent {
         version: Option<String>,
         error: Option<String>,
     },
+    /// Best-effort GitHub star and contributor lookup finished.
+    GitHubMetadataLoaded {
+        stars: Option<u64>,
+        contributors: Vec<crate::github::Contributor>,
+    },
 }
 
 /// Result of inspecting one search result's metadata.

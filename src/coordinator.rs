@@ -238,6 +238,8 @@ pub struct AppCoordinator {
     update_check_running: bool,
     /// True while the release archive is downloading/staging.
     update_download_running: bool,
+    /// True while the GitHub metadata lookup is running.
+    github_metadata_running: bool,
     /// Active asset rules (configurable extension lists).
     media_rules: MediaRules,
     /// Third-party metadata providers (keys, quota ledger, cache).
@@ -398,6 +400,7 @@ impl AppCoordinator {
             last_update_check: Instant::now(),
             update_check_running: false,
             update_download_running: false,
+            github_metadata_running: false,
             media_rules: rules,
             provider_service,
             external_queue: VecDeque::new(),
@@ -493,6 +496,7 @@ impl AppCoordinator {
             last_update_check: Instant::now(),
             update_check_running: false,
             update_download_running: false,
+            github_metadata_running: false,
             media_rules: rules,
             provider_service,
             external_queue: VecDeque::new(),
@@ -557,6 +561,24 @@ impl AppCoordinator {
                 Err(error) => (None, Some(error)),
             };
             let _ = tx.send(AppEvent::UpdateCheckFinished { release, error });
+        });
+    }
+
+    /// Fetch cached GitHub stars and contributors for the top bar and About
+    /// settings. Best effort: cached data is reused when the API is offline.
+    pub fn refresh_github_metadata(&mut self) {
+        if self.github_metadata_running {
+            return;
+        }
+        self.github_metadata_running = true;
+        let tx = self.event_tx.clone();
+        let cache_dir = self.data_dir().join("github-cache");
+        std::thread::spawn(move || {
+            let metadata = crate::github::fetch_metadata(&cache_dir);
+            let _ = tx.send(AppEvent::GitHubMetadataLoaded {
+                stars: metadata.stars,
+                contributors: metadata.contributors,
+            });
         });
     }
 
@@ -4248,6 +4270,26 @@ impl AppCoordinator {
                     }
                     (None, None) => {}
                 }
+            }
+            AppEvent::GitHubMetadataLoaded {
+                stars,
+                contributors,
+            } => {
+                self.github_metadata_running = false;
+                if let Some(stars) = stars {
+                    self.state.github_stars = Some(stars);
+                }
+                if !contributors.is_empty() {
+                    self.state.github_contributors = contributors;
+                }
+                log(
+                    "github",
+                    format!(
+                        "stars={:?} contributors={}",
+                        self.state.github_stars,
+                        self.state.github_contributors.len()
+                    ),
+                );
             }
             AppEvent::Notification { message, is_error } => {
                 log(

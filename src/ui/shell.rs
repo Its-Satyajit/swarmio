@@ -4,9 +4,9 @@
 //! Layout contract (spec section 22.3): a full-height 232 px sidebar holds the
 //! application identity, the primary destinations and a quieter utility group;
 //! the workspace to its right starts with a 52 px context bar whose trailing
-//! edge holds the four global actions in a fixed order (Add Video, Discover
-//! search, theme toggle, profile menu). Page titles and page-specific actions
-//! live in the page headers, never here.
+//! edge holds the global actions in a fixed order (Add Video, Discover
+//! search, theme toggle, GitHub stars, profile menu). Page titles and
+//! page-specific actions live in the page headers, never here.
 
 use crate::app::AppView;
 use crate::core::state::Screen;
@@ -360,7 +360,7 @@ impl AppView {
     }
 
     /// The 52 px workspace context bar. Global actions only, in fixed order:
-    /// Add Video, Discover search, theme toggle, profile menu.
+    /// Add Video, Discover search, theme toggle, GitHub stars, profile menu.
     pub(crate) fn render_context_bar(
         &mut self,
         compact: bool,
@@ -461,6 +461,63 @@ impl AppView {
             .on_click(cx.listener(|view, _, _, cx| {
                 view.toggle_theme(cx);
             }));
+        let github_stars = self.coordinator.state().github_stars;
+        let github_text = github_stars
+            .map(crate::github::format_star_count)
+            .unwrap_or_else(|| "Star".to_string());
+        let github_label = match github_stars {
+            Some(count) => format!(
+                "Star Swarmio on GitHub, {count} {}",
+                if count == 1 { "star" } else { "stars" }
+            ),
+            None => "Star Swarmio on GitHub".to_string(),
+        };
+        let github_action = components::focusable(
+            div()
+                .id("topnav.github")
+                .role(Role::Button)
+                .aria_label(github_label)
+                .accessibility_id("topnav.github")
+                .debug_selector(|| "topnav.github".to_string())
+                .flex()
+                .items_center()
+                .gap(px(5.0))
+                .h(px(34.0))
+                .px(px(10.0))
+                .rounded(px(theme::RADIUS_MD))
+                .border_1()
+                .border_color(rgba(theme::subtle_border()))
+                .cursor_pointer()
+                .hover(|style| {
+                    style
+                        .bg(rgb(theme::surface_elevated()))
+                        .border_color(rgba(theme::accent_alpha(0x66)))
+                })
+                .active(|style| style.bg(rgb(theme::selected_bg())))
+                .child(
+                    icon(LucideIcon::Star)
+                        .size(px(14.0))
+                        .text_color(rgb(theme::accent_soft())),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::text()))
+                        .child(github_text),
+                )
+                .tooltip(tooltip_text("Star Swarmio on GitHub"))
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.profile_menu_open = false;
+                    view.topnav_menu_open = false;
+                    if let Err(error) =
+                        crate::ui::search::open_in_browser(crate::github::REPOSITORY_URL)
+                    {
+                        view.coordinator.report_error(error);
+                    }
+                    cx.notify();
+                })),
+        );
         let profile_action = self
             .top_nav_icon_button(
                 "topnav.profile",
@@ -482,6 +539,7 @@ impl AppView {
             .child(add_video)
             .child(search_action)
             .child(theme_action)
+            .child(github_action)
             .child(profile_action);
 
         div()

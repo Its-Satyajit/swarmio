@@ -4,6 +4,7 @@ pub mod backup;
 pub mod coordinator;
 pub mod core;
 pub mod debug;
+pub mod github;
 pub mod library;
 pub mod logging;
 pub mod media;

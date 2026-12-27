@@ -2117,7 +2117,7 @@ impl AppView {
     }
 }
 
-/// Open a description page in the user's default browser.
+/// Open an http(s) URL in the user's default browser.
 ///
 /// Only http(s) URLs are handed to the system opener.
 pub fn open_in_browser(url: &str) -> Result<(), String> {
@@ -2140,7 +2140,7 @@ pub fn open_in_browser(url: &str) -> Result<(), String> {
         .stderr(std::process::Stdio::null())
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("cannot open the description page: {e}"))
+        .map_err(|e| format!("cannot open link: {e}"))
 }
 
 /// Open a local directory in the user's default file manager.

@@ -6,11 +6,11 @@ use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
     TextInput, button, button_with_icon, button_with_loading_icon, chip, danger_button_with_icon,
-    primary_button_with_icon,
+    primary_button_with_icon, tooltip_text,
 };
 use gpui::{
-    AnyElement, Context, FontWeight, PathPromptOptions, Role, ScrollAnchor, Toggled, Window, div,
-    list, prelude::*, px, rgb, rgba,
+    AnyElement, Context, FontWeight, ObjectFit, PathPromptOptions, Role, ScrollAnchor, Toggled,
+    Window, div, img, list, prelude::*, px, rgb, rgba,
 };
 use gpui_icons::LucideIcon;
 
@@ -646,7 +646,7 @@ const CONTENT_DESC: &str =
     "Control adult visibility, subtitle selection, video extensions and metadata.";
 const SERVICES_DESC: &str = "Optional metadata providers. Keys are stored locally and never logged or backed up; quotas are treated as scarce.";
 const DATA_DESC: &str = "Back up, restore or clear your library, plugins and torrent state.";
-const ABOUT_DESC: &str = "Application version, license and privacy facts.";
+const ABOUT_DESC: &str = "Application version, license, contributors and privacy facts.";
 
 const SETTINGS_SECTIONS: [SettingsSection; 9] = [
     SettingsSection {
@@ -2442,7 +2442,16 @@ impl AppView {
         let about_row_match = matches_query(
             &query,
             &[
-                "version", "license", "privacy", "swarmio", "update", "upgrade",
+                "version",
+                "license",
+                "privacy",
+                "swarmio",
+                "update",
+                "upgrade",
+                "contributors",
+                "contributor",
+                "github",
+                "avatars",
             ],
         );
         let about_visible = if !query.is_empty() {
@@ -2523,11 +2532,111 @@ impl AppView {
                 })),
             );
         }
+        let contributors = self.coordinator.state().github_contributors.clone();
+        let mut contributor_avatars = div()
+            .id("settings.contributors")
+            .role(Role::Group)
+            .aria_label("GitHub contributors")
+            .accessibility_id("settings.contributors")
+            .debug_selector(|| "settings.contributors".to_string())
+            .flex()
+            .items_center()
+            .justify_end()
+            .flex_wrap()
+            .gap(px(8.0))
+            .max_w(px(280.0));
+        if contributors.is_empty() {
+            contributor_avatars = contributor_avatars.child(
+                div()
+                    .id("settings.contributors.loading")
+                    .role(Role::Status)
+                    .aria_label("Loading GitHub contributors")
+                    .accessibility_id("settings.contributors.loading")
+                    .debug_selector(|| "settings.contributors.loading".to_string())
+                    .text_xs()
+                    .text_color(rgb(theme::text_muted()))
+                    .child("Loading…"),
+            );
+        } else {
+            for (index, contributor) in contributors.iter().enumerate() {
+                let id = format!("settings.contributor.{index}");
+                let debug_id = id.clone();
+                let accessibility_id = id.clone();
+                let aria = format!(
+                    "Contributor {}, {} {}",
+                    contributor.login,
+                    contributor.contributions,
+                    if contributor.contributions == 1 {
+                        "contribution"
+                    } else {
+                        "contributions"
+                    }
+                );
+                let tooltip = format!(
+                    "{} · {} {}",
+                    contributor.login,
+                    contributor.contributions,
+                    if contributor.contributions == 1 {
+                        "contribution"
+                    } else {
+                        "contributions"
+                    }
+                );
+                let avatar: AnyElement = if let Some(path) = &contributor.avatar_path {
+                    img(path.clone())
+                        .size(px(32.0))
+                        .rounded_full()
+                        .object_fit(ObjectFit::Cover)
+                        .into_any_element()
+                } else {
+                    div()
+                        .size(px(32.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(rgb(theme::selected_bg()))
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::accent_soft()))
+                        .child(
+                            contributor
+                                .login
+                                .chars()
+                                .next()
+                                .unwrap_or('?')
+                                .to_uppercase()
+                                .collect::<String>(),
+                        )
+                        .into_any_element()
+                };
+                contributor_avatars = contributor_avatars.child(
+                    div()
+                        .id(id)
+                        .role(Role::Image)
+                        .aria_label(aria)
+                        .accessibility_id(accessibility_id)
+                        .debug_selector(move || debug_id.clone())
+                        .size(px(34.0))
+                        .rounded_full()
+                        .overflow_hidden()
+                        .border_1()
+                        .border_color(rgba(theme::subtle_border()))
+                        .child(avatar)
+                        .tooltip(tooltip_text(tooltip)),
+                );
+            }
+        }
         vec![
             setting_row(
                 "Updates",
                 "Checks GitHub Releases automatically on startup and every 24 hours, downloads the matching package, and installs it on the next launch.",
                 update_controls.into_any_element(),
+            ),
+            setting_row(
+                "Contributors",
+                "Swarmio is built by these GitHub contributors.",
+                contributor_avatars.into_any_element(),
             ),
             setting_row(
                 "Version & license",

@@ -80,6 +80,13 @@ pub const STATIC_COMPONENTS: &[ComponentSpec] = &[
         shortcut: None,
     },
     ComponentSpec {
+        id: "topnav.github",
+        component_type: "button",
+        screen: "*",
+        description: "Show the GitHub star count and open the Swarmio repository",
+        shortcut: None,
+    },
+    ComponentSpec {
         id: "topnav.search",
         component_type: "button",
         screen: "*",
@@ -3032,6 +3039,9 @@ pub fn lookup(id: &str) -> Option<ComponentMetadata> {
     } else if let Some(rest) = suffix_after(&id, "library.series.", ".details") {
         rest.parse::<usize>().ok()?;
         dynamic(&id, "button", "library", "Open series episodes")
+    } else if let Some(rest) = suffix_after(&id, "settings.contributor.", "") {
+        rest.parse::<usize>().ok()?;
+        dynamic(&id, "image", "settings", "GitHub contributor avatar")
     } else if let Some(rest) = suffix_after(&id, "settings.subtitle_lang.", "") {
         if rest != "none" && crate::media::subtitles::language_code_from_token(rest).is_none() {
             return None;

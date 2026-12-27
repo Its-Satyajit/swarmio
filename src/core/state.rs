@@ -968,6 +968,10 @@ pub struct AppState {
     pub cleaned_torrents: std::collections::HashSet<String>,
     /// Self-update check and staged update state.
     pub update: UpdateState,
+    /// Current GitHub star count, fetched in the background at startup.
+    pub github_stars: Option<u64>,
+    /// GitHub contributors with cached avatar files for Settings → About.
+    pub github_contributors: Vec<crate::github::Contributor>,
 }
 
 impl AppState {
@@ -1014,6 +1018,8 @@ impl AppState {
             restoring_torrents: std::collections::HashMap::new(),
             cleaned_torrents: std::collections::HashSet::new(),
             update: UpdateState::default(),
+            github_stars: None,
+            github_contributors: Vec::new(),
         };
         if let Some(value) = invalid_default_category {
             state.error(crate::search::unsupported_default_category_message(&value));

@@ -76,6 +76,7 @@ fn main() {
         }
     };
     coordinator.check_for_updates();
+    coordinator.refresh_github_metadata();
 
     let app = build_application().with_assets(Assets);
     #[cfg(debug_assertions)]

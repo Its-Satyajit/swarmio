@@ -3442,6 +3442,20 @@ fn top_navigation_profile_and_compact_menus_work() {
         component(&snap, "topnav.search")["label"],
         "Open Discover search"
     );
+    let github = component(&snap, "topnav.github");
+    assert_eq!(github["registered"], true);
+    assert_eq!(github["label"], "Star Swarmio on GitHub");
+    // The star count replaces the fallback label once the background lookup arrives.
+    root.update(&mut vcx, |view, cx| {
+        view.coordinator_mut().state_mut().github_stars = Some(1234);
+        cx.notify();
+    });
+    refresh(&mut vcx);
+    let snap = ui_snapshot(&root, &mut vcx);
+    assert_eq!(
+        component(&snap, "topnav.github")["label"],
+        "Star Swarmio on GitHub, 1234 stars"
+    );
     assert_eq!(component(&snap, "nav.home")["toggled"], "True");
     assert_eq!(component(&snap, "nav.history")["toggled"], "False");
     // Content uses the full window width with the shared gutters.
@@ -3855,6 +3869,30 @@ fn redesign_pages_have_search_filters_and_keyboard_tab_activation() {
     assert!(component(&snap, "settings.heading").is_object());
     assert!(component(&snap, "settings.search_input").is_object());
     assert!(component(&snap, "settings.category.playback").is_object());
+    let avatar = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("assets/icons/hicolor/32x32/apps/swarmio.png");
+    root.update(&mut vcx, |view, cx| {
+        view.coordinator_mut().state_mut().github_contributors = vec![
+            swarmio::github::Contributor {
+                id: 1,
+                login: "Its-Satyajit".to_string(),
+                avatar_url: "https://avatars.example/1".to_string(),
+                profile_url: "https://github.com/Its-Satyajit".to_string(),
+                contributions: 262,
+                avatar_path: Some(avatar.clone()),
+            },
+            swarmio::github::Contributor {
+                id: 2,
+                login: "0xrimim".to_string(),
+                avatar_url: "https://avatars.example/2".to_string(),
+                profile_url: "https://github.com/0xrimim".to_string(),
+                contributions: 16,
+                avatar_path: Some(avatar),
+            },
+        ];
+        cx.notify();
+    });
+    refresh(&mut vcx);
     click(&mut vcx, "settings.category.about");
     let snap = ui_snapshot(&root, &mut vcx);
     assert!(component(&snap, "settings.section.about").is_object());
@@ -3863,6 +3901,14 @@ fn redesign_pages_have_search_filters_and_keyboard_tab_activation() {
         "Up to date"
     );
     assert!(component(&snap, "settings.update_check").is_object());
+    assert!(component(&snap, "settings.contributors").is_object());
+    let contributor = component(&snap, "settings.contributor.0");
+    assert_eq!(contributor["registered"], true);
+    assert_eq!(
+        contributor["label"],
+        "Contributor Its-Satyajit, 262 contributions"
+    );
+    assert!(component(&snap, "settings.contributor.1").is_object());
     assert!(!has_component(&snap, "settings.section.playback"));
     click(&mut vcx, "settings.category.all");
     let snap = ui_snapshot(&root, &mut vcx);
