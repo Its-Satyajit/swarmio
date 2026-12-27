@@ -934,7 +934,7 @@ impl AppView {
                     .overflow_hidden()
                     .border_1()
                     .border_color(rgba(theme::subtle_border()))
-                    .bg(rgb(theme::elevated()))
+                    .bg(rgba(theme::control_glass()))
                     .child(preview)
                     .child(
                         div()

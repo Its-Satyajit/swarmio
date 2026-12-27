@@ -245,7 +245,7 @@ impl AppView {
                 .h(px(if compact { 36.0 } else { THUMB_HEIGHT }))
                 .rounded(px(theme::RADIUS_SM))
                 .overflow_hidden()
-                .bg(rgb(theme::elevated()))
+                .bg(rgba(theme::control_glass()))
                 .border_1()
                 .border_color(rgba(theme::subtle_border()))
                 .child(preview);

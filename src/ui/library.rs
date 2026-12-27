@@ -1486,7 +1486,7 @@ fn render_library_row(
                 .h(px(if compact { 108.0 } else { 84.0 }))
                 .rounded(px(theme::RADIUS_MD))
                 .overflow_hidden()
-                .bg(rgb(theme::elevated()))
+                .bg(rgba(theme::control_glass()))
                 .border_1()
                 .border_color(rgba(theme::subtle_border()))
                 .child(preview),

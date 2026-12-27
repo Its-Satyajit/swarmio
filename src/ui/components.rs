@@ -346,13 +346,14 @@ pub fn poster_placeholder(title: &str, icon_kind: LucideIcon, large: bool) -> An
         .relative()
         .overflow_hidden()
         .rounded(px(theme::RADIUS_LG))
+        .backdrop_blur(px(18.0))
         .flex()
         .items_center()
         .justify_center()
         .bg(linear_gradient(
             135.0,
-            linear_color_stop(rgb(top), 0.0),
-            linear_color_stop(rgb(bottom), 1.0),
+            linear_color_stop(rgba(theme::with_alpha(top, 0x8C)), 0.0),
+            linear_color_stop(rgba(theme::with_alpha(bottom, 0x59)), 1.0),
         ))
         .child(
             div().absolute().bottom(px(14.0)).left(px(12.0)).child(
@@ -497,7 +498,7 @@ pub fn media_poster_card(
                 .h(px(poster_height))
                 .rounded(px(theme::RADIUS_LG))
                 .overflow_hidden()
-                .bg(rgb(theme::elevated()))
+                .bg(rgba(theme::control_glass()))
                 .border_1()
                 .border_color(if warning {
                     rgba(theme::warning_alpha(0x80))
