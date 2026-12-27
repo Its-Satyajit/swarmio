@@ -568,8 +568,8 @@ pub struct AppView {
     pub(crate) plugins_selected: std::collections::HashSet<String>,
     /// Plugin engines whose reliability breakdown is expanded on Plugins.
     pub(crate) plugins_reliability_open: std::collections::HashSet<String>,
-    /// Plugins whose details strip is collapsed (expanded by default).
-    pub(crate) plugins_details_collapsed: std::collections::HashSet<String>,
+    /// Plugins whose details strip is expanded (collapsed by default).
+    pub(crate) plugins_details_open: std::collections::HashSet<String>,
     pub(crate) settings_category: crate::ui::settings::SettingsCategory,
     pub(crate) player_menu: Option<PlayerMenu>,
     pub(crate) player_diagnostics_open: bool,
@@ -1143,7 +1143,7 @@ impl AppView {
             plugins_sort: crate::ui::search_plugins::PluginsSort::Name,
             plugins_selected: std::collections::HashSet::new(),
             plugins_reliability_open: std::collections::HashSet::new(),
-            plugins_details_collapsed: std::collections::HashSet::new(),
+            plugins_details_open: std::collections::HashSet::new(),
             settings_category: crate::ui::settings::SettingsCategory::All,
             player_menu: None,
             player_diagnostics_open: false,
