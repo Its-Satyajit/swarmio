@@ -10,6 +10,7 @@ frame-profiler = ["gpui-ce/profiler"]
 [dependencies]
 gpui-ce = { version = "0.3.0", default-features = false, features = ["font-kit", "wayland", "x11", "image-default-formats"] }
 gpui_ce_platform = "0.3.0"
+gpui_kit = { package = "gpui_ce_kit", version = "0.3.0", default-features = false, features = ["component"] }
 librqbit = "9.1.0"
 libmpv-sys = "3.1.0"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }

@@ -28,6 +28,38 @@ pub fn follow_appearance(appearance: WindowAppearance) {
     ));
 }
 
+/// Copy the active Swarmio palette into the GPUI-CE component theme so input
+/// caret, selection, placeholder and text colors match the app appearance.
+pub fn sync_component_theme(cx: &mut App) {
+    use gpui::{rgb, rgb_to_hsla, rgba};
+    use gpui_kit::component::{Theme, ThemeMode};
+    let mode = if is_dark() {
+        ThemeMode::Dark
+    } else {
+        ThemeMode::Light
+    };
+    // Switching mode reloads the registered theme, so it happens first and
+    // the palette edits run in a second update.
+    if Theme::global(cx).mode != mode {
+        Theme::change(mode, None, cx);
+    }
+    let hsla = |hex: u32| rgb_to_hsla(rgb(hex));
+    Theme::update(cx, |theme| {
+        theme.background = hsla(bg());
+        theme.foreground = hsla(text());
+        theme.muted_foreground = hsla(text_muted());
+        theme.caret = hsla(accent());
+        theme.selection = rgb_to_hsla(rgba(with_alpha(accent(), 0x55)));
+        theme.border = hsla(border());
+        theme.input = hsla(border());
+        theme.accent = hsla(accent());
+        theme.accent_foreground = hsla(ink());
+        theme.primary = hsla(accent());
+        theme.primary_foreground = hsla(ink());
+        theme.ring = hsla(focus());
+    });
+}
+
 /// One complete semantic palette. Light and dark are authored separately.
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {

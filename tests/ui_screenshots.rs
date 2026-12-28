@@ -85,6 +85,7 @@ impl Harness {
                 gpui_ce_platform::current_headless_renderer()
             });
         cx.update(register_keybindings);
+        cx.update(gpui_kit::init);
         let built: Rc<RefCell<Option<Entity<AppView>>>> = Rc::new(RefCell::new(None));
         let slot = Rc::clone(&built);
         let window = cx

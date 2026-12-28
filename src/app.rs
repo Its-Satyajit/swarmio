@@ -96,16 +96,6 @@ pub fn register_keybindings(cx: &mut App) {
         KeyBinding::new("enter", ConfirmAddVideo, Some("Dialog")),
         KeyBinding::new("enter", SearchSubmit, Some("DiscoverSearch")),
         KeyBinding::new("secondary-k", FocusDiscoverSearch, None),
-        KeyBinding::new("backspace", widgets::Backspace, Some("TextInput")),
-        KeyBinding::new("delete", widgets::Delete, Some("TextInput")),
-        KeyBinding::new("left", widgets::Left, Some("TextInput")),
-        KeyBinding::new("right", widgets::Right, Some("TextInput")),
-        KeyBinding::new("home", widgets::Home, Some("TextInput")),
-        KeyBinding::new("end", widgets::End, Some("TextInput")),
-        KeyBinding::new("shift-left", widgets::SelectLeft, Some("TextInput")),
-        KeyBinding::new("shift-right", widgets::SelectRight, Some("TextInput")),
-        KeyBinding::new("secondary-a", widgets::SelectAll, Some("TextInput")),
-        KeyBinding::new("secondary-v", widgets::Paste, Some("TextInput")),
     ]);
     #[cfg(debug_assertions)]
     cx.bind_keys([KeyBinding::new("ctrl-shift-d", ToggleDebugOverlay, None)]);
@@ -706,9 +696,11 @@ impl AppView {
         } else {
             crate::ui::theme::follow_appearance(window.appearance());
         }
+        crate::ui::theme::sync_component_theme(cx);
         let appearance_subscription = cx.observe_window_appearance(window, |view, window, cx| {
             if view.theme_override.is_none() {
                 crate::ui::theme::follow_appearance(window.appearance());
+                crate::ui::theme::sync_component_theme(cx);
                 cx.notify();
             }
         });
@@ -1257,6 +1249,7 @@ impl AppView {
             None => cx.set_window_appearance(None),
         }
         self.coordinator.set_theme_preference(preference);
+        crate::ui::theme::sync_component_theme(cx);
         cx.notify();
     }
 
@@ -3262,7 +3255,11 @@ impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let render_started = Instant::now();
         if self.theme_override.is_none() {
+            let was_dark = crate::ui::theme::is_dark();
             crate::ui::theme::follow_appearance(window.appearance());
+            if was_dark != crate::ui::theme::is_dark() {
+                crate::ui::theme::sync_component_theme(cx);
+            }
         }
         self.sync_notification_presence(cx);
         let title = window_title_for_state(self.coordinator.state());
