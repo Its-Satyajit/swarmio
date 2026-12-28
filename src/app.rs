@@ -1015,25 +1015,14 @@ impl AppView {
                     {
                         changed = true;
                     }
-                    if view
-                        .ambient_background
-                        .tick(!cx.reduce_motion() && !is_player)
-                    {
-                        changed = true;
-                    }
                     if changed {
                         cx.notify();
                     }
                     crate::perf::tick(changed, tick_started.elapsed());
-                    // Keep the controls fade and ambient blobs smooth when no
-                    // video frames drive the redraws; otherwise the tick stays
-                    // at 10 Hz.
+                    // Keep the controls fade smooth when video frames drive the
+                    // redraws; otherwise the tick stays at 10 Hz.
                     if is_player && view.player_controls.is_animating() {
                         Duration::from_millis(16)
-                    } else if !is_player && !cx.reduce_motion() {
-                        // Ambient blobs drift at 8 fps; slow color movement
-                        // stays smooth without adding sustained redraw load.
-                        Duration::from_millis(125)
                     } else {
                         Duration::from_millis(100)
                     }

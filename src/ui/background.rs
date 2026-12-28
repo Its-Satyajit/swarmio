@@ -1,12 +1,14 @@
-//! Slow, soft ambient color blobs behind the app's glass surfaces.
+//! Soft ambient color blobs behind the app's glass surfaces.
 //!
 //! They are purely decorative: no input handlers, no hitboxes, and they sit
-//! behind every interactive element. Motion is skipped when reduced motion is
-//! requested, leaving a static composition of the same colors.
+//! behind every interactive element. The composition is static so the app
+//! stays GPU-idle when nothing changes (continuous repaints were crashing the
+//! Wayland/GPU path on some machines). Blob positions are picked once per
+//! launch from a time/pid seed.
 
 use crate::ui::theme;
 use gpui::{AnyElement, Size, div, linear_color_stop, linear_gradient, prelude::*, px, rgba, svg};
-use std::time::{Duration, Instant};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const BLOB_COUNT: usize = 4;
 
@@ -14,10 +16,6 @@ const BLOB_COUNT: usize = 4;
 struct Blob {
     x: f32,
     y: f32,
-    vx: f32,
-    vy: f32,
-    phase: f32,
-    speed: f32,
     size: f32,
     color: usize,
 }
@@ -25,74 +23,58 @@ struct Blob {
 #[derive(Clone)]
 pub struct AmbientBackground {
     blobs: [Blob; BLOB_COUNT],
-    elapsed: f32,
-    last_tick: Instant,
+}
+
+/// Small xorshift PRNG so each launch places the blobs differently without a
+/// new dependency.
+struct LaunchRng(u64);
+
+impl LaunchRng {
+    fn from_launch() -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos() as u64);
+        let seed = nanos ^ (u64::from(std::process::id()) << 32) ^ 0x9e37_79b9_7f4a_7c15;
+        Self(seed | 1)
+    }
+
+    fn next_unit(&mut self) -> f32 {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        (x >> 40) as f32 / (1u32 << 24) as f32
+    }
+
+    /// Uniform position inside the safe band so a blob never sits off-screen.
+    fn coordinate(&mut self) -> f32 {
+        0.08 + self.next_unit() * 0.84
+    }
 }
 
 impl Default for AmbientBackground {
     fn default() -> Self {
-        let blob = |x: f32, y: f32, phase: f32, speed: f32, size: f32, color: usize| Blob {
-            x,
-            y,
-            vx: 0.0,
-            vy: 0.0,
-            phase,
-            speed,
+        let mut rng = LaunchRng::from_launch();
+        let sizes = [0.82, 0.72, 0.78, 0.66];
+        let blob = |size: f32, color: usize, rng: &mut LaunchRng| Blob {
+            x: rng.coordinate(),
+            y: rng.coordinate(),
             size,
             color,
         };
         Self {
             blobs: [
-                blob(0.16, 0.22, 0.2, 1.0, 0.82, 0),
-                blob(0.82, 0.18, 1.8, 0.9, 0.72, 1),
-                blob(0.76, 0.82, 3.1, 1.1, 0.78, 2),
-                blob(0.22, 0.8, 4.2, 0.8, 0.66, 3),
+                blob(sizes[0], 0, &mut rng),
+                blob(sizes[1], 1, &mut rng),
+                blob(sizes[2], 2, &mut rng),
+                blob(sizes[3], 3, &mut rng),
             ],
-            elapsed: 0.0,
-            last_tick: Instant::now(),
         }
     }
 }
 
 impl AmbientBackground {
-    /// Advance the blob simulation. Returns true while the backdrop needs
-    /// another frame. Passing `animate = false` freezes it (reduced motion).
-    pub fn tick(&mut self, animate: bool) -> bool {
-        let now = Instant::now();
-        if !animate {
-            self.last_tick = now;
-            return false;
-        }
-        let dt = now
-            .saturating_duration_since(self.last_tick)
-            .min(Duration::from_millis(200))
-            .as_secs_f32();
-        self.last_tick = now;
-        if dt <= 0.0 {
-            return true;
-        }
-        self.elapsed += dt;
-        let time = self.elapsed;
-        for blob in &mut self.blobs {
-            // Long-period drift with a damped spring so the motion reads as
-            // shifting color rather than a looped animation.
-            let drift_x = 0.5 + 0.26 * (time * 0.018 * blob.speed + blob.phase).sin();
-            let drift_y = 0.5 + 0.22 * (time * 0.015 * blob.speed + blob.phase * 1.4).cos();
-            let target_x = drift_x.clamp(0.02, 0.98);
-            let target_y = drift_y.clamp(0.02, 0.98);
-            let stiffness = 0.22;
-            let damping = 1.0;
-            blob.vx += (target_x - blob.x) * stiffness * dt;
-            blob.vy += (target_y - blob.y) * stiffness * dt;
-            let decay = (1.0 - damping * dt).max(0.0);
-            blob.vx *= decay;
-            blob.vy *= decay;
-            blob.x = (blob.x + blob.vx * dt).clamp(0.0, 1.0);
-            blob.y = (blob.y + blob.vy * dt).clamp(0.0, 1.0);
-        }
-        true
-    }
-
     #[must_use]
     pub fn render(&self, viewport: Size<gpui::Pixels>) -> AnyElement {
         let width = viewport.width.as_f32().max(1.0);
