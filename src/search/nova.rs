@@ -287,187 +287,18 @@ pub struct Workspace<'a> {
     pub home: &'a Path,
 }
 
-/// Linux: run plugin Python inside a Bubblewrap (`bwrap`) sandbox when it is
-/// installed and usable. The sandbox has a read-only root, a private `/tmp`,
-/// a new PID/IPC/UTS/cgroup namespace, no capabilities, no access to the
-/// user's real home directory, and writable binds only for the per-run
-/// workdir and the plugin home. Network stays shared because search plugins
-/// fetch sites. Falls back to a plain process (the documented pre-sandbox
-/// behaviour) when `bwrap` is missing or refuses to start, or when
-/// `SWARMIO_DISABLE_BWRAP_SANDBOX` is set.
-#[cfg(target_os = "linux")]
-mod sandbox {
-    use std::ffi::OsString;
-    use std::path::{Path, PathBuf};
-    use std::process::{Command, Stdio};
-    use std::sync::OnceLock;
-
-    static BWRAP: OnceLock<Option<PathBuf>> = OnceLock::new();
-
-    /// Resolved `bwrap` path, probed once per process.
-    pub fn bwrap_path() -> Option<&'static Path> {
-        BWRAP.get_or_init(probe).as_deref()
-    }
-
-    fn probe() -> Option<PathBuf> {
-        if std::env::var_os("SWARMIO_DISABLE_BWRAP_SANDBOX").is_some() {
-            return None;
-        }
-        let path = find_bwrap()?;
-        let usable = Command::new(&path)
-            .args([
-                "--ro-bind",
-                "/",
-                "/",
-                "--dev",
-                "/dev",
-                "--proc",
-                "/proc",
-                "--unshare-pid",
-                "--unshare-ipc",
-                "--unshare-uts",
-                "--unshare-cgroup-try",
-                "--die-with-parent",
-                "--new-session",
-                "--cap-drop",
-                "ALL",
-                "--",
-                "/bin/true",
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success());
-        if usable {
-            tracing::info!(path = %path.display(), "search plugins run under bubblewrap");
-            Some(path)
-        } else {
-            tracing::warn!(
-                path = %path.display(),
-                "bubblewrap is unusable (unprivileged user namespaces disabled?); running plugin processes unsandboxed"
-            );
-            None
-        }
-    }
-
-    fn find_bwrap() -> Option<PathBuf> {
-        let paths = std::env::var_os("PATH")?;
-        std::env::split_paths(&paths)
-            .map(|dir| dir.join("bwrap"))
-            .find(|candidate| candidate.is_file())
-    }
-
-    /// Arguments placed before `--` and the Python program. `ro_paths` are
-    /// paths the plugin must be able to read (the Nova runtime, or a Python
-    /// install living under the hidden real home).
-    pub fn args(python: &Path, workdir: &Path, home: &Path, ro_paths: &[&Path]) -> Vec<OsString> {
-        let mut args: Vec<OsString> = [
-            "--ro-bind",
-            "/",
-            "/",
-            "--dev",
-            "/dev",
-            "--proc",
-            "/proc",
-            "--unshare-pid",
-            "--unshare-ipc",
-            "--unshare-uts",
-            "--unshare-cgroup-try",
-            "--die-with-parent",
-            "--new-session",
-            "--cap-drop",
-            "ALL",
-        ]
-        .into_iter()
-        .map(OsString::from)
-        .collect();
-
-        // Private /tmp, then hide the user's real home behind an empty tmpfs.
-        push_one(&mut args, "--tmpfs", Path::new("/tmp"));
-        if let Some(real_home) = real_home_dir() {
-            let hides =
-                real_home.is_absolute() && real_home != Path::new("/") && real_home.is_dir();
-            if hides {
-                push_one(&mut args, "--tmpfs", &real_home);
-            }
-        }
-
-        // Writable workspace and plugin home come after the tmpfs so binds
-        // nested under /tmp or the real home stay visible.
-        push_bind(&mut args, "--bind", workdir);
-        push_bind(&mut args, "--bind", home);
-        push_one(&mut args, "--chdir", workdir);
-
-        // Runtime and interpreter stay readable even if they live under the
-        // hidden home (e.g. a pyenv install).
-        for path in ro_paths {
-            if path.is_absolute() && path.exists() {
-                push_bind(&mut args, "--ro-bind", path);
-            }
-        }
-        if let Some(prefix) = python_readonly_prefix(python) {
-            push_bind(&mut args, "--ro-bind", &prefix);
-        }
-
-        args
-    }
-
-    fn push_one(args: &mut Vec<OsString>, flag: &str, path: &Path) {
-        args.push(OsString::from(flag));
-        args.push(path.as_os_str().to_os_string());
-    }
-
-    /// `--bind` / `--ro-bind` take a source and a destination (the same path).
-    fn push_bind(args: &mut Vec<OsString>, flag: &str, path: &Path) {
-        args.push(OsString::from(flag));
-        args.push(path.as_os_str().to_os_string());
-        args.push(path.as_os_str().to_os_string());
-    }
-
-    fn real_home_dir() -> Option<PathBuf> {
-        let home = std::env::var_os("HOME")?;
-        if home.is_empty() {
-            None
-        } else {
-            Some(PathBuf::from(home))
-        }
-    }
-
-    /// When the interpreter is installed below the real home (pyenv, venv),
-    /// its prefix must be re-bound read-only after the home is hidden.
-    fn python_readonly_prefix(python: &Path) -> Option<PathBuf> {
-        let real_home = real_home_dir()?;
-        let canonical = std::fs::canonicalize(python).ok()?;
-        if !canonical.starts_with(&real_home) {
-            return None;
-        }
-        // .../<prefix>/bin/python3 -> <prefix>
-        let bin_dir = canonical.parent()?;
-        if bin_dir.file_name().is_some_and(|name| name == "bin") {
-            Some(bin_dir.parent().map(Path::to_path_buf)?)
-        } else {
-            Some(canonical)
-        }
-    }
-}
-
 #[cfg(target_os = "linux")]
 fn sandboxed_command(
     python: &Path,
     workspace: Workspace<'_>,
     ro_paths: &[&Path],
 ) -> Option<Command> {
-    let bwrap = sandbox::bwrap_path()?;
-    let mut command = Command::new(bwrap);
-    command.args(sandbox::args(
+    crate::ffi::sandbox::linux::sandboxed_command(
         python,
         workspace.workdir,
         workspace.home,
         ro_paths,
-    ));
-    command.arg("--").arg(python);
-    Some(command)
+    )
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -628,8 +459,27 @@ pub fn run_nova(
     cancel: Option<&AtomicBool>,
 ) -> Result<Outcome, String> {
     let _ = std::fs::create_dir_all(workspace.home);
-    let mut command = base_command(python, workspace, limits.memory_bytes, &[nova_dir]);
-    command.arg(nova_dir.join(script)).args(args);
+    // Under the Linux sandbox the runtime directory is a read-only bind. Some
+    // third-party Nova plugins write logs/icons next to their own source file,
+    // so run from a writable per-run copy inside the disposable workdir.
+    #[cfg(target_os = "linux")]
+    let staged = if crate::ffi::sandbox::linux::bwrap_path().is_some() {
+        Some(crate::ffi::sandbox::linux::stage_runtime_dir(
+            nova_dir,
+            workspace.workdir,
+        )?)
+    } else {
+        None
+    };
+    #[cfg(target_os = "linux")]
+    let (runtime_dir, ro_paths): (&Path, Vec<&Path>) = match staged.as_deref() {
+        Some(dir) => (dir, Vec::new()),
+        None => (nova_dir, vec![nova_dir]),
+    };
+    #[cfg(not(target_os = "linux"))]
+    let (runtime_dir, ro_paths): (&Path, Vec<&Path>) = (nova_dir, vec![nova_dir]);
+    let mut command = base_command(python, workspace, limits.memory_bytes, &ro_paths);
+    command.arg(runtime_dir.join(script)).args(args);
     execute(command, workspace.workdir, limits, cancel)
 }
 
@@ -762,76 +612,6 @@ mod tests {
         .unwrap();
         assert!(outcome.cancelled);
         assert!(outcome.duration_ms < 5_000);
-    }
-
-    #[test]
-    #[cfg(target_os = "linux")]
-    fn bubblewrap_confines_plugin_filesystem_access() {
-        use super::sandbox;
-        let Some(python) = python() else { return };
-        if sandbox::bwrap_path().is_none() {
-            return;
-        }
-        let tmp = tempfile::tempdir().unwrap();
-        let work = tmp.path().join("work");
-        let home = tmp.path().join("plugin-home");
-        std::fs::create_dir_all(&home).unwrap();
-        let marker = format!("/tmp/swarmio-sandbox-probe-{}", std::process::id());
-        let _ = std::fs::remove_file(&marker);
-        let code = format!(
-            "import os, pathlib; pathlib.Path('inside.txt').write_text('ok'); pathlib.Path(os.environ['HOME'], 'cache.txt').write_text('ok'); pathlib.Path({marker:?}).write_text('escaped'); print('inside', pathlib.Path('inside.txt').exists()); print('home', pathlib.Path(os.environ['HOME'], 'cache.txt').exists())"
-        );
-        let outcome = run_python_code(
-            &python,
-            &code,
-            &[],
-            Workspace {
-                workdir: &work,
-                home: &home,
-            },
-            &[],
-            Limits::new(Duration::from_secs(15)),
-            None,
-        )
-        .unwrap();
-        assert!(outcome.success(), "stderr: {}", outcome.stderr);
-        assert!(outcome.stdout.contains("inside True"));
-        assert!(outcome.stdout.contains("home True"));
-        assert!(work.join("inside.txt").exists());
-        assert!(home.join("cache.txt").exists());
-        assert!(
-            !Path::new(&marker).exists(),
-            "sandbox /tmp must not leak to the host filesystem"
-        );
-
-        // The user's real home is hidden behind an empty tmpfs.
-        let real_home = std::env::var("HOME").unwrap_or_default();
-        if !real_home.is_empty()
-            && real_home != "/"
-            && Path::new(&real_home).is_dir()
-            && real_home != home.to_string_lossy()
-        {
-            let code = format!("import os; print('entries', len(os.listdir({real_home:?})))");
-            let outcome = run_python_code(
-                &python,
-                &code,
-                &[],
-                Workspace {
-                    workdir: &work,
-                    home: &home,
-                },
-                &[],
-                Limits::new(Duration::from_secs(15)),
-                None,
-            )
-            .unwrap();
-            assert!(outcome.success(), "stderr: {}", outcome.stderr);
-            assert!(
-                outcome.stdout.contains("entries 0"),
-                "real home must be empty inside the sandbox: {}",
-                outcome.stdout
-            );
-        }
     }
 
     #[test]

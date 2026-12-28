@@ -11,4 +11,5 @@ pub mod backend;
 pub(crate) mod libmpv;
 pub mod platform;
 pub mod process;
+pub mod sandbox;
 pub mod stream_protocol;
