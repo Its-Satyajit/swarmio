@@ -55,6 +55,9 @@ jobs:
 
       - run: cargo fmt --all -- --check
 
+      - name: FFI boundary check
+        run: python scripts/check_unsafe_boundary.py
+
       - run: cargo check --locked --all-targets --all-features
 
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
@@ -100,6 +103,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/fetch-mpv-windows.ps1
+
+      - name: FFI boundary check
+        run: python scripts/check_unsafe_boundary.py
 
       - run: cargo check --locked --all-targets --all-features
 

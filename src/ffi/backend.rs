@@ -41,6 +41,56 @@ impl Drop for MpvInner {
     }
 }
 
+/// Temporary RAII owner for a freshly created libmpv handle.
+///
+/// Initialization errors destroy the handle before the stream-protocol guard
+/// is released; successful initialization transfers the handle into
+/// [`MpvInner`] without destroying it.
+struct PendingMpvInit {
+    ctx: *mut sys::mpv_handle,
+    protocol_guard: Option<StreamProtocolGuard>,
+}
+
+impl PendingMpvInit {
+    fn new(ctx: *mut sys::mpv_handle) -> Self {
+        Self {
+            ctx,
+            protocol_guard: None,
+        }
+    }
+
+    fn handle(&self) -> *mut sys::mpv_handle {
+        self.ctx
+    }
+
+    fn attach_protocol_guard(&mut self, guard: Option<StreamProtocolGuard>) {
+        self.protocol_guard = guard;
+    }
+
+    fn finish(mut self) -> (*mut sys::mpv_handle, Option<StreamProtocolGuard>) {
+        let ctx = self.ctx;
+        let guard = self.protocol_guard.take();
+        self.ctx = std::ptr::null_mut();
+        (ctx, guard)
+    }
+}
+
+impl Drop for PendingMpvInit {
+    fn drop(&mut self) {
+        if !self.ctx.is_null() {
+            // SAFETY: ctx came from mpv_create and ownership has not been
+            // transferred; the event thread has not started yet (or failed to
+            // start), so destroying the handle here is valid.
+            unsafe {
+                sys::mpv_terminate_destroy(self.ctx);
+            }
+            self.ctx = std::ptr::null_mut();
+        }
+        // Release the stream protocol registry only after the handle is gone.
+        self.protocol_guard.take();
+    }
+}
+
 pub struct Mpv {
     inner: Rc<MpvInner>,
     event_rx: Receiver<PlayerEvent>,
@@ -69,172 +119,191 @@ impl Mpv {
         options: &[(&str, &str)],
     ) -> Result<Self> {
         sys::ensure_loaded().map_err(AppError::Player)?;
-        // SAFETY: the libmpv handle is valid for the lifetime of `Mpv` and all pointers passed match the requested format.
-        unsafe {
-            let ctx = sys::mpv_create();
-            if ctx.is_null() {
-                return Err(AppError::Player("mpv_create returned null".into()));
-            }
+        // SAFETY: `mpv_create` takes no pointers and returns either a fresh
+        // libmpv handle or null, which is checked below.
+        let initial_ctx = unsafe { sys::mpv_create() };
+        if initial_ctx.is_null() {
+            return Err(AppError::Player("mpv_create returned null".into()));
+        }
+        let mut init = PendingMpvInit::new(initial_ctx);
+        let ctx = init.handle();
 
-            let defaults: Vec<(&str, &str)> = vec![
-                ("config", "no"),
-                ("terminal", "no"),
-                ("input-default-bindings", "no"),
-                ("input-vo-keyboard", "no"),
-                ("idle", "yes"),
-                // Keep the last frame (and the file seekable) after playback
-                // reaches its end, so the player can replay without re-opening
-                // the source and the video area does not go blank.
-                ("keep-open", "yes"),
-                ("osd-level", "0"),
-            ];
-            for (name, value) in defaults {
-                set_option(ctx, name, value)?;
-            }
+        let defaults: Vec<(&str, &str)> = vec![
+            ("config", "no"),
+            ("terminal", "no"),
+            ("input-default-bindings", "no"),
+            ("input-vo-keyboard", "no"),
+            ("idle", "yes"),
+            // Keep the last frame (and the file seekable) after playback
+            // reaches its end, so the player can replay without re-opening
+            // the source and the video area does not go blank.
+            ("keep-open", "yes"),
+            ("osd-level", "0"),
+        ];
+        for (name, value) in defaults {
+            set_option(ctx, name, value)?;
+        }
 
-            if let Some(wid) = wid {
-                set_option(ctx, "wid", &wid)?;
-            }
+        if let Some(wid) = wid {
+            set_option(ctx, "wid", &wid)?;
+        }
 
-            for (name, value) in options {
-                set_option(ctx, name, value)?;
-            }
+        for (name, value) in options {
+            set_option(ctx, name, value)?;
+        }
 
-            let protocol_guard = if let Some(registry) = registry {
-                Some(register_stream_protocol(ctx, registry)?)
-            } else {
-                None
-            };
+        let protocol_guard = if let Some(registry) = registry {
+            // SAFETY: `ctx` is a freshly created valid mpv_handle owned by
+            // `init` and remains alive until the guard is released.
+            Some(unsafe { register_stream_protocol(ctx, registry) }?)
+        } else {
+            None
+        };
+        init.attach_protocol_guard(protocol_guard);
 
-            let rc = sys::mpv_initialize(ctx);
+        // SAFETY: `ctx` is a valid, initialized-option handle owned by `init`.
+        let rc = unsafe { sys::mpv_initialize(ctx) };
+        if rc < 0 {
+            let err = mpv_error_string(rc);
+            return Err(AppError::Player(format!("mpv_initialize failed: {err}")));
+        }
+
+        // SAFETY: `ctx` is initialized; the log level string is a static C literal.
+        let _ = call_raw(ctx, |p| unsafe {
+            sys::mpv_request_log_messages(p, c"warn".as_ptr())
+        });
+
+        for (name, format) in [
+            ("pause", sys::mpv_format_MPV_FORMAT_FLAG),
+            ("time-pos", sys::mpv_format_MPV_FORMAT_DOUBLE),
+            ("duration", sys::mpv_format_MPV_FORMAT_DOUBLE),
+            ("volume", sys::mpv_format_MPV_FORMAT_DOUBLE),
+            ("mute", sys::mpv_format_MPV_FORMAT_FLAG),
+            ("seeking", sys::mpv_format_MPV_FORMAT_FLAG),
+            ("paused-for-cache", sys::mpv_format_MPV_FORMAT_FLAG),
+            ("core-idle", sys::mpv_format_MPV_FORMAT_FLAG),
+            ("eof-reached", sys::mpv_format_MPV_FORMAT_FLAG),
+        ] {
+            let c_name = CString::new(name).map_err(|e| AppError::Player(e.to_string()))?;
+            // SAFETY: `ctx` is initialized and `c_name` is a live
+            // NUL-terminated string for the duration of the call.
+            let rc = unsafe { sys::mpv_observe_property(ctx, 0, c_name.as_ptr(), format) };
             if rc < 0 {
                 let err = mpv_error_string(rc);
-                sys::mpv_terminate_destroy(ctx);
-                return Err(AppError::Player(format!("mpv_initialize failed: {err}")));
+                return Err(AppError::Player(format!(
+                    "failed to observe property {name}: {err}"
+                )));
             }
-
-            let _ = call_raw(ctx, |p| sys::mpv_request_log_messages(p, c"warn".as_ptr()));
-
-            for (name, format) in [
-                ("pause", sys::mpv_format_MPV_FORMAT_FLAG),
-                ("time-pos", sys::mpv_format_MPV_FORMAT_DOUBLE),
-                ("duration", sys::mpv_format_MPV_FORMAT_DOUBLE),
-                ("volume", sys::mpv_format_MPV_FORMAT_DOUBLE),
-                ("mute", sys::mpv_format_MPV_FORMAT_FLAG),
-                ("seeking", sys::mpv_format_MPV_FORMAT_FLAG),
-                ("paused-for-cache", sys::mpv_format_MPV_FORMAT_FLAG),
-                ("core-idle", sys::mpv_format_MPV_FORMAT_FLAG),
-                ("eof-reached", sys::mpv_format_MPV_FORMAT_FLAG),
-            ] {
-                let c_name = CString::new(name).map_err(|e| AppError::Player(e.to_string()))?;
-                let rc = sys::mpv_observe_property(ctx, 0, c_name.as_ptr(), format);
-                if rc < 0 {
-                    let err = mpv_error_string(rc);
-                    sys::mpv_terminate_destroy(ctx);
-                    return Err(AppError::Player(format!(
-                        "failed to observe property {name}: {err}"
-                    )));
-                }
-            }
-
-            let (tx, event_rx) = mpsc::channel();
-            let stop = Arc::new(AtomicBool::new(false));
-            let stop_thread = Arc::clone(&stop);
-            let event_waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
-            let thread_waker = Arc::clone(&event_waker);
-            let ctx_addr = ctx as usize;
-            let event_thread = std::thread::Builder::new()
-                .name("swarmio-mpv-events".into())
-                .spawn(move || {
-                    let ctx = ctx_addr as *mut sys::mpv_handle;
-                    // Queue one player event and wake the foreground task.
-                    let send = |event: PlayerEvent| {
-                        let _ = tx.send(event);
-                        if let Some(waker) = thread_waker.lock().ok().and_then(|w| w.clone()) {
-                            waker.wake();
-                        }
-                    };
-                    loop {
-                        if stop_thread.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        let event = sys::mpv_wait_event(ctx, 0.05);
-                        if event.is_null() {
-                            continue;
-                        }
-                        let event = &*event;
-                        match event.event_id {
-                            sys::mpv_event_id_MPV_EVENT_NONE => {}
-                            sys::mpv_event_id_MPV_EVENT_SHUTDOWN => break,
-                            sys::mpv_event_id_MPV_EVENT_START_FILE => {
-                                send(PlayerEvent::StartFile);
-                            }
-                            sys::mpv_event_id_MPV_EVENT_FILE_LOADED => {
-                                send(PlayerEvent::FileLoaded);
-                            }
-                            sys::mpv_event_id_MPV_EVENT_PLAYBACK_RESTART => {
-                                send(PlayerEvent::PlaybackRestart);
-                            }
-                            sys::mpv_event_id_MPV_EVENT_END_FILE => {
-                                let end = &*(event.data as *const sys::mpv_event_end_file);
-                                let reason = match end.reason as u32 {
-                                    sys::mpv_end_file_reason_MPV_END_FILE_REASON_EOF => {
-                                        EndFileReason::Eof
-                                    }
-                                    sys::mpv_end_file_reason_MPV_END_FILE_REASON_STOP => {
-                                        EndFileReason::Stop
-                                    }
-                                    sys::mpv_end_file_reason_MPV_END_FILE_REASON_QUIT => {
-                                        EndFileReason::Quit
-                                    }
-                                    sys::mpv_end_file_reason_MPV_END_FILE_REASON_ERROR => {
-                                        EndFileReason::Error
-                                    }
-                                    sys::mpv_end_file_reason_MPV_END_FILE_REASON_REDIRECT => {
-                                        EndFileReason::Redirect
-                                    }
-                                    other => EndFileReason::Other(other as i32),
-                                };
-                                let error = if end.error != 0 {
-                                    Some(mpv_error_string(end.error))
-                                } else {
-                                    None
-                                };
-                                send(PlayerEvent::EndFile { reason, error });
-                            }
-                            sys::mpv_event_id_MPV_EVENT_PROPERTY_CHANGE => {
-                                let prop = &*(event.data as *const sys::mpv_event_property);
-                                if let Some(name) = cptr_to_string(prop.name) {
-                                    let value = parse_property(prop);
-                                    send(PlayerEvent::PropertyChanged { name, value });
-                                }
-                            }
-                            sys::mpv_event_id_MPV_EVENT_LOG_MESSAGE => {
-                                let log = &*(event.data as *const sys::mpv_event_log_message);
-                                let level = cptr_to_string(log.level).unwrap_or_default();
-                                let text = cptr_to_string(log.text).unwrap_or_default();
-                                send(PlayerEvent::Log { level, text });
-                            }
-                            _ => {}
-                        }
-                    }
-                })
-                .map_err(|e| {
-                    sys::mpv_terminate_destroy(ctx);
-                    AppError::Player(format!("failed to spawn mpv event thread: {e}"))
-                })?;
-
-            Ok(Self {
-                inner: Rc::new(MpvInner {
-                    ctx,
-                    _protocol_guard: protocol_guard,
-                }),
-                event_rx,
-                event_thread: Some(event_thread),
-                stop,
-                event_waker,
-            })
         }
+
+        let (tx, event_rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_thread = Arc::clone(&stop);
+        let event_waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
+        let thread_waker = Arc::clone(&event_waker);
+        let ctx_addr = ctx as usize;
+        let event_thread = std::thread::Builder::new()
+            .name("swarmio-mpv-events".into())
+            .spawn(move || {
+                let ctx = ctx_addr as *mut sys::mpv_handle;
+                // Queue one player event and wake the foreground task.
+                let send = |event: PlayerEvent| {
+                    let _ = tx.send(event);
+                    if let Some(waker) = thread_waker.lock().ok().and_then(|w| w.clone()) {
+                        waker.wake();
+                    }
+                };
+                loop {
+                    if stop_thread.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    // SAFETY: `ctx` is valid for the lifetime of the thread
+                    // because `Mpv::drop` joins this thread before `MpvInner`
+                    // can destroy the handle.
+                    let event = unsafe { sys::mpv_wait_event(ctx, 0.05) };
+                    if event.is_null() {
+                        continue;
+                    }
+                    // SAFETY: libmpv returns a valid event pointer until the
+                    // next `mpv_wait_event` call on this thread.
+                    let event = unsafe { &*event };
+                    match event.event_id {
+                        sys::mpv_event_id_MPV_EVENT_NONE => {}
+                        sys::mpv_event_id_MPV_EVENT_SHUTDOWN => break,
+                        sys::mpv_event_id_MPV_EVENT_START_FILE => {
+                            send(PlayerEvent::StartFile);
+                        }
+                        sys::mpv_event_id_MPV_EVENT_FILE_LOADED => {
+                            send(PlayerEvent::FileLoaded);
+                        }
+                        sys::mpv_event_id_MPV_EVENT_PLAYBACK_RESTART => {
+                            send(PlayerEvent::PlaybackRestart);
+                        }
+                        sys::mpv_event_id_MPV_EVENT_END_FILE => {
+                            // SAFETY: for END_FILE events `event.data` points to
+                            // an mpv_event_end_file valid for this event.
+                            let end = unsafe { &*(event.data as *const sys::mpv_event_end_file) };
+                            let reason = match end.reason as u32 {
+                                sys::mpv_end_file_reason_MPV_END_FILE_REASON_EOF => {
+                                    EndFileReason::Eof
+                                }
+                                sys::mpv_end_file_reason_MPV_END_FILE_REASON_STOP => {
+                                    EndFileReason::Stop
+                                }
+                                sys::mpv_end_file_reason_MPV_END_FILE_REASON_QUIT => {
+                                    EndFileReason::Quit
+                                }
+                                sys::mpv_end_file_reason_MPV_END_FILE_REASON_ERROR => {
+                                    EndFileReason::Error
+                                }
+                                sys::mpv_end_file_reason_MPV_END_FILE_REASON_REDIRECT => {
+                                    EndFileReason::Redirect
+                                }
+                                other => EndFileReason::Other(other as i32),
+                            };
+                            let error = if end.error != 0 {
+                                Some(mpv_error_string(end.error))
+                            } else {
+                                None
+                            };
+                            send(PlayerEvent::EndFile { reason, error });
+                        }
+                        sys::mpv_event_id_MPV_EVENT_PROPERTY_CHANGE => {
+                            // SAFETY: for PROPERTY_CHANGE events `event.data`
+                            // points to an mpv_event_property valid for this event.
+                            let prop = unsafe { &*(event.data as *const sys::mpv_event_property) };
+                            if let Some(name) = cptr_to_string(prop.name) {
+                                // SAFETY: `prop` is valid and parsed according to its format tag.
+                                let value = unsafe { parse_property(prop) };
+                                send(PlayerEvent::PropertyChanged { name, value });
+                            }
+                        }
+                        sys::mpv_event_id_MPV_EVENT_LOG_MESSAGE => {
+                            // SAFETY: for LOG_MESSAGE events `event.data` points
+                            // to an mpv_event_log_message valid for this event.
+                            let log =
+                                unsafe { &*(event.data as *const sys::mpv_event_log_message) };
+                            let level = cptr_to_string(log.level).unwrap_or_default();
+                            let text = cptr_to_string(log.text).unwrap_or_default();
+                            send(PlayerEvent::Log { level, text });
+                        }
+                        _ => {}
+                    }
+                }
+            })
+            .map_err(|e| AppError::Player(format!("failed to spawn mpv event thread: {e}")))?;
+
+        let (ctx, protocol_guard) = init.finish();
+        Ok(Self {
+            inner: Rc::new(MpvInner {
+                ctx,
+                _protocol_guard: protocol_guard,
+            }),
+            event_rx,
+            event_thread: Some(event_thread),
+            stop,
+            event_waker,
+        })
     }
 
     pub fn new_headless(options: &[(&str, &str)]) -> Result<Self> {
