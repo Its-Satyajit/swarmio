@@ -7,7 +7,9 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+#[cfg(not(windows))]
+use std::process::Child;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -169,14 +171,13 @@ fn resolve_program(program: &str) -> Option<PathBuf> {
 fn find_in_dirs(program: &str, dirs: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
     #[cfg(windows)]
     let extensions: Vec<String> = {
-        let pathext =
-            std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_string());
+        let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_owned());
         std::iter::once(String::new())
             .chain(
                 pathext
                     .split(';')
                     .filter(|ext| !ext.is_empty())
-                    .map(str::to_string),
+                    .map(str::to_owned),
             )
             .collect()
     };
@@ -285,63 +286,83 @@ fn read_capped<R: Read + Send + 'static>(
 pub struct Workspace<'a> {
     pub workdir: &'a Path,
     pub home: &'a Path,
+    /// Stable sandbox identity of the plugin being run (the Nova engine name,
+    /// or `runtime` for runtime-wide Nova commands). On Windows this selects a
+    /// deterministic, per-plugin `AppContainer` profile; it must never contain
+    /// raw untrusted text beyond a validated plugin name.
+    pub identity: &'a str,
 }
 
+/// Linux: build the Bubblewrap-wrapped command. If `bwrap` is missing or
+/// unusable the plugin is not run at all (fail closed), unless the user
+/// explicitly opted out with `SWARMIO_DISABLE_BWRAP_SANDBOX=1`.
 #[cfg(target_os = "linux")]
 fn sandboxed_command(
     python: &Path,
     workspace: Workspace<'_>,
     ro_paths: &[&Path],
-) -> Option<Command> {
+) -> Result<Command, String> {
+    if std::env::var_os("SWARMIO_DISABLE_BWRAP_SANDBOX").is_some() {
+        tracing::warn!(
+            "SWARMIO_DISABLE_BWRAP_SANDBOX is set: Nova plugins run WITHOUT the bubblewrap \
+             sandbox (not recommended)"
+        );
+        return Ok(Command::new(python));
+    }
     crate::ffi::sandbox::linux::sandboxed_command(
         python,
         workspace.workdir,
         workspace.home,
         ro_paths,
     )
+    .ok_or_else(|| {
+        "bubblewrap (bwrap) is required to run Nova search plugins but is missing or unusable; \
+         install bubblewrap / enable unprivileged user namespaces, or set \
+         SWARMIO_DISABLE_BWRAP_SANDBOX=1 to run plugins unsandboxed (not recommended)"
+            .to_owned()
+    })
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 fn sandboxed_command(
-    _python: &Path,
+    python: &Path,
     _workspace: Workspace<'_>,
     _ro_paths: &[&Path],
-) -> Option<Command> {
-    None
+) -> Result<Command, String> {
+    Ok(Command::new(python))
 }
 
-/// The common, scrubbed command line: isolated Python, private working
-/// directory, only the variables Python needs, no shell. On Linux the
-/// program is wrapped in Bubblewrap when available.
-fn base_command(
-    python: &Path,
-    workspace: Workspace<'_>,
-    memory_bytes: Option<u64>,
-    ro_paths: &[&Path],
-) -> Command {
-    let mut command =
-        sandboxed_command(python, workspace, ro_paths).unwrap_or_else(|| Command::new(python));
-    command
-        .arg("-I")
-        .arg("-B")
-        .arg("-X")
-        .arg("utf8")
-        .current_dir(workspace.workdir)
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("HOME", workspace.home)
-        .env("XDG_DATA_HOME", workspace.home.join(".local/share"))
-        .env("XDG_CACHE_HOME", workspace.home.join(".cache"))
-        .env("TMPDIR", workspace.workdir)
-        .env("LANG", "C.UTF-8")
-        .env("LC_ALL", "C.UTF-8")
+/// The sanitized environment shared by the Unix runner and the Windows
+/// `AppContainer` runner: only the variables Python, Winsock and the plugin's
+/// caches need, with every user-profile path redirected into the sandbox.
+fn env_entries(workspace: Workspace<'_>) -> Vec<(String, String)> {
+    let mut entries: Vec<(String, String)> = vec![
+        (
+            "HOME".to_owned(),
+            workspace.home.to_string_lossy().into_owned(),
+        ),
+        (
+            "XDG_DATA_HOME".to_owned(),
+            workspace
+                .home
+                .join(".local/share")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        (
+            "XDG_CACHE_HOME".to_owned(),
+            workspace.home.join(".cache").to_string_lossy().into_owned(),
+        ),
+        (
+            "TMPDIR".to_owned(),
+            workspace.workdir.to_string_lossy().into_owned(),
+        ),
+        ("LANG".to_owned(), "C.UTF-8".to_owned()),
+        ("LC_ALL".to_owned(), "C.UTF-8".to_owned()),
         // Keep glibc from reserving a 64 MiB malloc arena per plugin thread,
         // which otherwise exhausts RLIMIT_AS for multi-threaded plugins.
-        .env("MALLOC_ARENA_MAX", "2")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    hide_console(&mut command);
+        ("MALLOC_ARENA_MAX".to_owned(), "2".to_owned()),
+    ];
     #[cfg(windows)]
     {
         // Winsock refuses to start without %SystemRoot% (urllib fails with
@@ -352,29 +373,289 @@ fn base_command(
         let system32 = Path::new(&system_root).join("System32");
         let system_drive =
             std::env::var_os("SystemDrive").unwrap_or_else(|| std::ffi::OsString::from("C:"));
-        // CPython on Windows reads USERPROFILE/APPDATA (not HOME/XDG_*), so
-        // point them at the plugin home as well to keep caches inside it.
-        command
-            .env("SystemRoot", &system_root)
-            .env("windir", &system_root)
-            .env("SystemDrive", system_drive)
-            .env("PATH", system32)
-            .env("TEMP", workspace.workdir)
-            .env("TMP", workspace.workdir)
-            .env("USERPROFILE", workspace.home)
-            .env("APPDATA", workspace.home.join("AppData").join("Roaming"))
-            .env("LOCALAPPDATA", workspace.home.join("AppData").join("Local"));
+        let home = workspace.home.to_string_lossy().into_owned();
+        let workdir = workspace.workdir.to_string_lossy().into_owned();
+        entries.extend([
+            (
+                "SystemRoot".to_owned(),
+                system_root.to_string_lossy().into_owned(),
+            ),
+            (
+                "windir".to_owned(),
+                system_root.to_string_lossy().into_owned(),
+            ),
+            (
+                "SystemDrive".to_owned(),
+                system_drive.to_string_lossy().into_owned(),
+            ),
+            ("PATH".to_owned(), system32.to_string_lossy().into_owned()),
+            // CPython on Windows reads USERPROFILE/APPDATA (not HOME/XDG_*), so
+            // point them at the plugin home as well to keep caches inside it.
+            ("TEMP".to_owned(), workdir.clone()),
+            ("TMP".to_owned(), workdir),
+            ("USERPROFILE".to_owned(), home),
+            (
+                "APPDATA".to_owned(),
+                workspace
+                    .home
+                    .join("AppData")
+                    .join("Roaming")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+            (
+                "LOCALAPPDATA".to_owned(),
+                workspace
+                    .home
+                    .join("AppData")
+                    .join("Local")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+        ]);
     }
+    #[cfg(not(windows))]
+    entries.push(("PATH".to_owned(), "/usr/bin:/bin".to_owned()));
+    entries
+}
+
+/// The common, scrubbed command line: isolated Python, private working
+/// directory, only the variables Python needs, no shell. On Linux the
+/// program is wrapped in Bubblewrap (required unless explicitly disabled).
+#[cfg(not(windows))]
+fn base_command(
+    python: &Path,
+    workspace: Workspace<'_>,
+    memory_bytes: Option<u64>,
+    ro_paths: &[&Path],
+) -> Result<Command, String> {
+    let mut command = sandboxed_command(python, workspace, ro_paths)?;
+    command
+        .arg("-I")
+        .arg("-B")
+        .arg("-X")
+        .arg("utf8")
+        .current_dir(workspace.workdir)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (name, value) in env_entries(workspace) {
+        command.env(name, value);
+    }
+    hide_console(&mut command);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
     crate::ffi::process::limit_memory(&mut command, memory_bytes);
+    Ok(command)
+}
+
+/// Windows `AppContainer`: `multiprocessing` creates named pipes with the bare
+/// `\.\pipe\` prefix, which an `AppContainer` token cannot create
+/// (`ERROR_ACCESS_DENIED`); Windows requires `\.\pipe\LOCAL\`, which the
+/// API expands into the container's own pipe namespace. This prelude patches
+/// the address generator before any plugin or Nova code runs. It changes no
+/// plugin protocol or arguments.
+#[cfg(windows)]
+const PIPE_LOCAL_PRELUDE: &str = r"
+import sys, os
+import multiprocessing.connection as _swarmio_mp_connection
+_swarmio_orig_addr = _swarmio_mp_connection.arbitrary_address
+_swarmio_bs = chr(92)
+_swarmio_global_pipe = _swarmio_bs + _swarmio_bs + '.' + _swarmio_bs + 'pipe' + _swarmio_bs
+_swarmio_local_pipe = _swarmio_global_pipe + 'LOCAL' + _swarmio_bs
+def _swarmio_appcontainer_address(family):
+    address = _swarmio_orig_addr(family)
+    if family == 'AF_PIPE' and address.startswith(_swarmio_global_pipe) and not address.startswith(_swarmio_local_pipe):
+        return _swarmio_local_pipe + address[len(_swarmio_global_pipe):]
+    return address
+_swarmio_mp_connection.arbitrary_address = _swarmio_appcontainer_address
+";
+
+/// Windows: resolve every read-only root a sandboxed Python process needs:
+/// the interpreter prefix, the standard library and site-packages. Paths are
+/// filtered so the real user home (or an ancestor of it) and drive roots are
+/// never granted; the result is cached per interpreter path.
+#[cfg(windows)]
+fn python_runtime_read_paths(python: &Path) -> Vec<PathBuf> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Vec<PathBuf>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(map) = cache.lock()
+        && let Some(paths) = map.get(python)
+    {
+        return paths.clone();
+    }
+    let discovered = discover_python_read_paths(python);
+    if let Ok(mut map) = cache.lock() {
+        map.insert(python.to_path_buf(), discovered.clone());
+    }
+    discovered
+}
+
+#[cfg(windows)]
+fn push_safe_read_root(roots: &mut Vec<PathBuf>, candidate: &Path, home: Option<&Path>) {
+    if candidate.as_os_str().is_empty() || !candidate.is_absolute() {
+        return;
+    }
+    let resolved = std::fs::canonicalize(candidate).unwrap_or_else(|_| candidate.to_path_buf());
+    // Drive/file-system roots are never a valid plugin read root.
+    if resolved.parent().is_none() {
+        return;
+    }
+    // Never expose the user's real home directory or an ancestor of it.
+    if let Some(home) = home
+        && (resolved == *home || home.starts_with(&resolved))
+    {
+        return;
+    }
+    if !resolved.exists() {
+        return;
+    }
+    if !roots.iter().any(|existing| existing == &resolved) {
+        roots.push(resolved);
+    }
+}
+
+#[cfg(windows)]
+fn discover_python_read_paths(python: &Path) -> Vec<PathBuf> {
+    let home = dirs::home_dir().and_then(|path| std::fs::canonicalize(path).ok());
+    let mut roots = Vec::new();
+    push_safe_read_root(&mut roots, python, home.as_deref());
+    if let Ok(canonical) = std::fs::canonicalize(python) {
+        push_safe_read_root(&mut roots, &canonical, home.as_deref());
+    }
+    // Ask the trusted interpreter (no plugin code involved) for its prefix and
+    // import path. `-I` ignores PYTHONPATH and user site directories.
+    let script = "import sys; print('SWARMIO_ROOT=' + sys.prefix); \
+                  print('SWARMIO_ROOT=' + sys.base_prefix); \
+                  [print('SWARMIO_ROOT=' + p) for p in sys.path if p]";
+    let mut command = Command::new(python);
     command
+        .args(["-I", "-B", "-c", script])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    hide_console(&mut command);
+    if let Ok(output) = command.output() {
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            if let Some(path) = line.strip_prefix("SWARMIO_ROOT=") {
+                push_safe_read_root(&mut roots, Path::new(path), home.as_deref());
+            }
+        }
+    }
+    if !roots.iter().any(|root| root.is_dir())
+        && let Some(parent) = python.parent()
+    {
+        push_safe_read_root(&mut roots, parent, home.as_deref());
+    }
+    roots
+}
+
+/// Windows: launch one plugin process inside the `AppContainer` + Job Object
+/// sandbox and collect its output under the existing timeout/cancel policy.
+#[cfg(windows)]
+fn run_sandboxed(
+    python: &Path,
+    args: &[std::ffi::OsString],
+    workspace: Workspace<'_>,
+    ro_paths: &[&Path],
+    limits: Limits,
+    cancel: Option<&AtomicBool>,
+) -> Result<Outcome, String> {
+    let _ = std::fs::create_dir_all(workspace.home);
+    let env = env_entries(workspace);
+    let mut readable = python_runtime_read_paths(python);
+    for path in ro_paths {
+        let owned = path.to_path_buf();
+        if !readable.iter().any(|existing| existing == &owned) {
+            readable.push(owned);
+        }
+    }
+    let request = crate::ffi::sandbox::SandboxRequest {
+        program: python,
+        args,
+        env: &env,
+        workdir: workspace.workdir,
+        plugin_identity: workspace.identity,
+        home: workspace.home,
+        readable_paths: &readable,
+        memory_bytes: limits.memory_bytes,
+        max_processes: crate::ffi::sandbox::MAX_PROCESSES_PER_PLUGIN,
+    };
+    let child = crate::ffi::sandbox::spawn(&request).map_err(|error| {
+        format!(
+            "failed to start sandboxed plugin {}: {error}",
+            python.display()
+        )
+    })?;
+    Ok(collect_sandboxed(child, limits, cancel))
+}
+
+#[cfg(windows)]
+fn collect_sandboxed(
+    mut child: crate::ffi::sandbox::SandboxChild,
+    limits: Limits,
+    cancel: Option<&AtomicBool>,
+) -> Outcome {
+    let started = Instant::now();
+    let stdout_reader = child
+        .take_stdout()
+        .map(|out| read_capped(out, MAX_STDOUT_BYTES));
+    let stderr_reader = child
+        .take_stderr()
+        .map(|err| read_capped(err, MAX_STDERR_BYTES));
+    let mut status: Option<i32> = None;
+    let mut timed_out = false;
+    let mut cancelled = false;
+    loop {
+        match child.try_wait() {
+            Ok(Some(exit)) => {
+                status = Some(exit);
+                break;
+            }
+            Ok(None) => {}
+            Err(_) => break,
+        }
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            cancelled = true;
+            child.terminate_tree();
+            break;
+        }
+        if started.elapsed() >= limits.timeout {
+            timed_out = true;
+            child.terminate_tree();
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    let exit_code = match status {
+        Some(code) => Some(code),
+        None => child.wait(),
+    };
+    let (stdout, stdout_truncated) = stdout_reader
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+    let (stderr, _) = stderr_reader
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+    Outcome {
+        exit_code,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+        duration_ms: started.elapsed().as_millis() as u64,
+        timed_out,
+        cancelled,
+        stdout_truncated,
+    }
 }
 
 /// Spawn, capture output, enforce timeout/cancellation, reap the child.
+#[cfg(not(windows))]
 fn execute(
     mut command: Command,
     workdir: &Path,
@@ -459,28 +740,55 @@ pub fn run_nova(
     cancel: Option<&AtomicBool>,
 ) -> Result<Outcome, String> {
     let _ = std::fs::create_dir_all(workspace.home);
-    // Under the Linux sandbox the runtime directory is a read-only bind. Some
-    // third-party Nova plugins write logs/icons next to their own source file,
-    // so run from a writable per-run copy inside the disposable workdir.
-    #[cfg(target_os = "linux")]
-    let staged = if crate::ffi::sandbox::linux::bwrap_path().is_some() {
-        Some(crate::ffi::sandbox::linux::stage_runtime_dir(
-            nova_dir,
-            workspace.workdir,
-        )?)
-    } else {
-        None
-    };
-    #[cfg(target_os = "linux")]
-    let (runtime_dir, ro_paths): (&Path, Vec<&Path>) = match staged.as_deref() {
-        Some(dir) => (dir, Vec::new()),
-        None => (nova_dir, vec![nova_dir]),
-    };
-    #[cfg(not(target_os = "linux"))]
-    let (runtime_dir, ro_paths): (&Path, Vec<&Path>) = (nova_dir, vec![nova_dir]);
-    let mut command = base_command(python, workspace, limits.memory_bytes, &ro_paths);
-    command.arg(runtime_dir.join(script)).args(args);
-    execute(command, workspace.workdir, limits, cancel)
+    #[cfg(windows)]
+    {
+        // The sandbox grants the persistent runtime read-only access, but some
+        // third-party Nova plugins write logs/icons next to their own source
+        // file; run from a writable per-run copy inside the disposable workdir.
+        let staged = crate::ffi::sandbox::stage_runtime_dir(nova_dir, workspace.workdir)?;
+        let mut argv: Vec<std::ffi::OsString> = ["-I", "-B", "-X", "utf8", "-c"]
+            .into_iter()
+            .map(std::ffi::OsString::from)
+            .collect();
+        let launcher = format!(
+            "{PIPE_LOCAL_PRELUDE}
+import runpy
+_script = sys.argv[1]
+sys.argv = [_script] + sys.argv[2:]
+sys.path.insert(0, os.path.dirname(_script))
+runpy.run_path(_script, run_name='__main__')"
+        );
+        argv.push(std::ffi::OsString::from(launcher));
+        argv.push(staged.join(script).into_os_string());
+        argv.extend(args.iter().map(std::ffi::OsString::from));
+        run_sandboxed(python, &argv, workspace, &[], limits, cancel)
+    }
+    #[cfg(not(windows))]
+    {
+        // Under the Linux sandbox the runtime directory is a read-only bind.
+        // Some third-party Nova plugins write logs/icons next to their own
+        // source file, so run from a writable per-run copy inside the
+        // disposable workdir.
+        #[cfg(target_os = "linux")]
+        let staged = if crate::ffi::sandbox::linux::bwrap_path().is_some() {
+            Some(crate::ffi::sandbox::stage_runtime_dir(
+                nova_dir,
+                workspace.workdir,
+            )?)
+        } else {
+            None
+        };
+        #[cfg(target_os = "linux")]
+        let (runtime_dir, ro_paths): (&Path, Vec<&Path>) = match staged.as_deref() {
+            Some(dir) => (dir, Vec::new()),
+            None => (nova_dir, vec![nova_dir]),
+        };
+        #[cfg(not(target_os = "linux"))]
+        let (runtime_dir, ro_paths): (&Path, Vec<&Path>) = (nova_dir, vec![nova_dir]);
+        let mut command = base_command(python, workspace, limits.memory_bytes, &ro_paths)?;
+        command.arg(runtime_dir.join(script)).args(args);
+        execute(command, workspace.workdir, limits, cancel)
+    }
 }
 
 /// Run a Python one-liner (used only to capture the import traceback that
@@ -495,9 +803,26 @@ pub fn run_python_code(
     cancel: Option<&AtomicBool>,
 ) -> Result<Outcome, String> {
     let _ = std::fs::create_dir_all(workspace.home);
-    let mut command = base_command(python, workspace, limits.memory_bytes, ro_paths);
-    command.arg("-c").arg(code).args(args);
-    execute(command, workspace.workdir, limits, cancel)
+    #[cfg(windows)]
+    {
+        let mut argv: Vec<std::ffi::OsString> = ["-I", "-B", "-X", "utf8"]
+            .into_iter()
+            .map(std::ffi::OsString::from)
+            .collect();
+        argv.push(std::ffi::OsString::from("-c"));
+        argv.push(std::ffi::OsString::from(format!(
+            "{PIPE_LOCAL_PRELUDE}
+{code}"
+        )));
+        argv.extend(args.iter().map(std::ffi::OsString::from));
+        run_sandboxed(python, &argv, workspace, ro_paths, limits, cancel)
+    }
+    #[cfg(not(windows))]
+    {
+        let mut command = base_command(python, workspace, limits.memory_bytes, ro_paths)?;
+        command.arg("-c").arg(code).args(args);
+        execute(command, workspace.workdir, limits, cancel)
+    }
 }
 
 /// Workspace that uses one directory as both working directory and home
@@ -507,6 +832,7 @@ fn self_contained(dir: &Path) -> Workspace<'_> {
     Workspace {
         workdir: dir,
         home: dir,
+        identity: "test",
     }
 }
 

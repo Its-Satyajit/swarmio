@@ -68,26 +68,29 @@ fn copy_runtime_dll(lib_dir: &Path) {
     let Some(out_dir) = std::env::var_os("OUT_DIR").map(PathBuf::from) else {
         return;
     };
+    // Cargo places test executables in `OUT_DIR` in newer layouts (for example
+    // `build/<pkg>/<hash>/out`), so the DLL must be copied there as well as
+    // beside the normal binaries in the profile directory and `deps/`.
+    let mut dest_dirs = vec![out_dir.clone()];
     // OUT_DIR is <target>/<profile>/build/<pkg>-<hash>/out (or
     // build/<pkg>/<hash>/out in newer cargo layouts), so the profile directory
     // is the parent of the directory named `build`.
-    let Some(profile_dir) = out_dir
+    if let Some(profile_dir) = out_dir
         .ancestors()
         .find(|path| path.file_name().is_some_and(|name| name == "build"))
         .and_then(|path| path.parent())
-    else {
-        return;
-    };
+    {
+        dest_dirs.push(profile_dir.to_path_buf());
+        let deps_dir = profile_dir.join("deps");
+        if deps_dir.is_dir() {
+            dest_dirs.push(deps_dir);
+        }
+    }
     let Some(file_name) = dll.file_name() else {
         return;
     };
-    for dest_dir in [profile_dir.to_path_buf(), profile_dir.join("deps")] {
+    for dest_dir in dest_dirs {
         let dest = dest_dir.join(file_name);
-        // The `deps` directory only exists in the older cargo layout; do not
-        // create it when it is absent.
-        if dest_dir.ends_with("deps") && !dest_dir.is_dir() {
-            continue;
-        }
         if std::fs::create_dir_all(&dest_dir).is_err() {
             continue;
         }

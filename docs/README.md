@@ -28,6 +28,7 @@ This directory is the design record for Swarmio. Start here.
 | [`engineering/media-architecture.md`](engineering/media-architecture.md) | Media service structure and resource behaviour |
 | [`engineering/testing.md`](engineering/testing.md) | Canonical test strategy, commands, media pipeline suite and GPUI interaction tests (`roadmap/testing.md` redirects here) |
 | [`product/features/search-plugins.md`](product/features/search-plugins.md) | qBittorrent Nova search plugins |
+| [`security/nova-plugin-sandbox.md`](security/nova-plugin-sandbox.md) | Linux Bubblewrap and Windows AppContainer/Job Object plugin sandbox |
 | [`product/features/integrations.md`](product/features/integrations.md) | External metadata providers and services |
 | [`product/features/download-priority.md`](product/features/download-priority.md) | Playback-aware ordering and bandwidth |
 | [`product/features/backup.md`](product/features/backup.md) | Backup and restore |

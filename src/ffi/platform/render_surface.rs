@@ -367,6 +367,7 @@ impl Drop for X11Surface {
 mod tests {
     use super::*;
     use raw_window_handle::{HandleError, RawWindowHandle, WaylandWindowHandle, WindowHandle};
+    use std::ffi::c_void;
     use std::ptr::NonNull;
 
     struct FakeWaylandWindow;

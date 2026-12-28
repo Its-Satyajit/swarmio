@@ -533,10 +533,28 @@ impl SearchPluginManager {
         self.paths.work_dir.join(format!("{prefix}-{id}"))
     }
 
-    fn workspace<'a>(&'a self, workdir: &'a Path) -> Workspace<'a> {
+    /// Persistent, application-owned home for one plugin sandbox identity.
+    /// Each plugin gets its own directory so one plugin cannot read or write
+    /// another plugin's caches. `identity` is either a validated Nova engine
+    /// name or the literal `runtime` for runtime-wide Nova commands.
+    fn plugin_home(&self, identity: &str) -> PathBuf {
+        let dir = self.paths.plugin_home.join(identity);
+        for sub in [".local/share", ".cache", "AppData/Roaming", "AppData/Local"] {
+            let _ = std::fs::create_dir_all(dir.join(sub));
+        }
+        dir
+    }
+
+    fn workspace<'a>(
+        &'a self,
+        workdir: &'a Path,
+        home: &'a Path,
+        identity: &'a str,
+    ) -> Workspace<'a> {
         Workspace {
             workdir,
-            home: &self.paths.plugin_home,
+            home,
+            identity,
         }
     }
 
@@ -547,13 +565,14 @@ impl SearchPluginManager {
             return self.plugins.clone();
         };
         let workdir = self.work_subdir("caps", now_unix() as u64);
+        let home = self.plugin_home("runtime");
         let limits = Limits::new(self.control_timeout);
         let names_outcome = nova::run_nova(
             &python.path,
             &self.paths.nova_dir,
             "nova2.py",
             &["--capabilities".into(), "--names".into()],
-            self.workspace(&workdir),
+            self.workspace(&workdir, &home, "runtime"),
             limits,
             None,
         );
@@ -565,7 +584,7 @@ impl SearchPluginManager {
             &self.paths.nova_dir,
             "nova2.py",
             &["--capabilities".into()],
-            self.workspace(&workdir),
+            self.workspace(&workdir, &home, "runtime"),
             limits,
             None,
         );
@@ -606,6 +625,7 @@ impl SearchPluginManager {
     /// show the user *why* a plugin failed to load.
     fn diagnose_import(&self, python: &PythonRuntime, engine: &str) -> String {
         let workdir = self.work_subdir("diag", now_unix() as u64);
+        let home = self.plugin_home(engine);
         let code = "import sys, importlib; sys.path.append(sys.argv[1]); \
                     module = importlib.import_module('engines.' + sys.argv[2]); \
                     getattr(module, sys.argv[2])";
@@ -617,7 +637,7 @@ impl SearchPluginManager {
             &python.path,
             code,
             &args,
-            self.workspace(&workdir),
+            self.workspace(&workdir, &home, engine),
             &[self.paths.nova_dir.as_path()],
             Limits::new(self.control_timeout),
             None,
@@ -739,13 +759,14 @@ impl SearchPluginManager {
         // Nova's own import check: `--capabilities --names` lists exactly the
         // engines Nova's `import_engine()` could import.
         let workdir = self.work_subdir("install", now_unix() as u64);
+        let home = self.plugin_home("runtime");
         let limits = Limits::new(self.control_timeout);
         let names_outcome = nova::run_nova(
             &python.path,
             &self.paths.nova_dir,
             "nova2.py",
             &["--capabilities".into(), "--names".into()],
-            self.workspace(&workdir),
+            self.workspace(&workdir, &home, "runtime"),
             limits,
             None,
         );
@@ -774,7 +795,7 @@ impl SearchPluginManager {
             &self.paths.nova_dir,
             "nova2.py",
             &["--capabilities".into()],
-            self.workspace(&workdir),
+            self.workspace(&workdir, &home, "runtime"),
             limits,
             None,
         );
@@ -1154,7 +1175,7 @@ impl SearchPluginManager {
                     let done_tx = done_tx.clone();
                     let python = python.path.clone();
                     let nova_dir = nova_dir.clone();
-                    let plugin_home = plugin_home.clone();
+                    let plugin_home_root = plugin_home.clone();
                     let workdir = work_root.join(format!("search-{request_id}-{engine}"));
                     let query = query.clone();
                     let category = category.clone();
@@ -1163,6 +1184,10 @@ impl SearchPluginManager {
                     let engine_timeout = engine_timeouts.get(&engine).copied().unwrap_or(timeout);
                     in_flight += 1;
                     std::thread::spawn(move || {
+                        let engine_home = plugin_home_root.join(&engine);
+                        for sub in [".local/share", ".cache", "AppData/Roaming", "AppData/Local"] {
+                            let _ = std::fs::create_dir_all(engine_home.join(sub));
+                        }
                         let outcome = nova::run_nova(
                             &python,
                             &nova_dir,
@@ -1170,7 +1195,8 @@ impl SearchPluginManager {
                             &[engine.clone(), category.clone(), query.clone()],
                             Workspace {
                                 workdir: &workdir,
-                                home: &plugin_home,
+                                home: &engine_home,
+                                identity: engine.as_str(),
                             },
                             Limits::new(engine_timeout),
                             Some(cancel.as_ref()),
@@ -1322,13 +1348,22 @@ impl SearchPluginManager {
             .map(|(category, query)| {
                 let python = python.path.clone();
                 let nova_dir = self.paths.nova_dir.clone();
-                let plugin_home = self.paths.plugin_home.clone();
+                let plugin_home_root = self.paths.plugin_home.clone();
                 let work_root = self.paths.work_dir.clone();
                 let engine = engine.to_owned();
                 let engine_name = name.clone();
                 let timeout = self.search_timeout;
                 std::thread::spawn(move || {
                     let workdir = work_root.join(format!("test-{engine}-{category}"));
+                    let engine_home = plugin_home_root.join(&engine);
+                    for sub in [
+                        ".local/share",
+                        ".cache",
+                        "AppData/Roaming",
+                        "AppData/Local",
+                    ] {
+                        let _ = std::fs::create_dir_all(engine_home.join(sub));
+                    }
                     let outcome = nova::run_nova(
                         &python,
                         &nova_dir,
@@ -1336,7 +1371,8 @@ impl SearchPluginManager {
                         &[engine.clone(), category.clone(), query.clone()],
                         Workspace {
                             workdir: &workdir,
-                            home: &plugin_home,
+                            home: &engine_home,
+                            identity: engine.as_str(),
                         },
                         Limits::new(timeout),
                         None,
@@ -1422,12 +1458,13 @@ impl SearchPluginManager {
             return Err(format!("no installed plugin named '{engine}'"));
         }
         let workdir = self.work_subdir("dl", now_unix() as u64);
+        let home = self.plugin_home(engine);
         let outcome = nova::run_nova(
             &python.path,
             &self.paths.nova_dir,
             "nova2dl.py",
             &[engine.to_owned(), link.to_owned()],
-            self.workspace(&workdir),
+            self.workspace(&workdir, &home, engine),
             Limits::new(self.download_timeout),
             None,
         )?;

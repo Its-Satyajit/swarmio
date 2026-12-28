@@ -126,38 +126,53 @@ What the app does:
   is diagnostics; only the exception summary of a traceback reaches the UI,
   and errors stay per engine.
 
-- **Bubblewrap sandbox (Linux)**. Every plugin run (`nova2.py`, `nova2dl.py`,
-  the import check) is started through `bwrap` when it is installed and usable.
-  The sandbox has a read-only root (`--ro-bind / /`), private `/tmp`, a new
+- **Linux Bubblewrap sandbox** (`src/ffi/sandbox/linux.rs`). Every plugin run
+  (`nova2.py`, `nova2dl.py`, the import check) is started through `bwrap`. The
+  sandbox has a read-only root (`--ro-bind / /`), private `/tmp`, a new
   PID/IPC/UTS/cgroup namespace, all capabilities dropped, `--die-with-parent`
   and `--new-session`; the user's real home is covered by an empty tmpfs.
   Writable binds exist only for the per-run workdir and the plugin home, and
   the Nova runtime (plus a pyenv/venv Python prefix when it lives under the
   hidden home) is re-bound read-only. Network stays shared because search
-  plugins fetch sites. `bwrap` is probed once at first use; if it is missing
-  or unprivileged user namespaces are disabled, the plugin runs unsandboxed
-  (the previous behaviour) and a warning is logged. Set
-  `SWARMIO_DISABLE_BWRAP_SANDBOX=1` to force that fallback.
+  plugins fetch sites. If `bwrap` is missing or unprivileged user namespaces
+  are disabled, plugin execution is refused (fail closed). The explicit
+  `SWARMIO_DISABLE_BWRAP_SANDBOX=1` override is the only way to run
+  unsandboxed; it is off by default and logs a warning.
+- **Windows AppContainer + Job Object sandbox**
+  (`src/ffi/sandbox/windows*.rs`). Every plugin process runs in a per-plugin
+  AppContainer (deterministic profile name, `internetClient` only), with
+  read/execute ACLs on the Python runtime and Nova sources and modify ACLs on
+  its own persistent home and per-run work directory. A Job Object with
+  `KILL_ON_JOB_CLOSE`, process-count and committed-memory limits contains the
+  whole process tree; timeout or cancellation terminates the job. Any sandbox
+  initialization failure refuses the launch — there is no unsandboxed
+  fallback.
+- **Per-plugin homes.** Plugin caches live under
+  `<data_dir>/search/plugin-home/<identity>` (one directory per engine, plus
+  `runtime` for runtime-wide Nova commands), so plugins cannot read or write
+  each other's caches.
 
 What it does **not** do - do not read the above as a complete boundary:
 
 - **Linux sandbox limits.** The bubblewrap layer confines filesystem writes
   and hides the user's home, but the sandbox still shares the network and runs
-  as the user inside its own namespaces; it is not a VM. On systems where
-  `bwrap` is missing or user namespaces are disabled, a plugin still runs as
-  your user: it can read any file you can read, make arbitrary network
-  requests, write to files your user can write, and consume CPU/disk within
-  the limits above.
+  as the user inside its own namespaces; it is not a VM.
+- **Windows sandbox limits.** AppContainer is not equivalent to Linux
+  mount/PID/IPC namespaces: there is no read-only root filesystem, and access
+  is governed by explicit ACLs plus Windows' default AppContainer security
+  model. Loopback and private-network access are blocked; host firewall policy
+  can still deny outbound traffic. See
+  [`docs/security/nova-plugin-sandbox.md`](../../security/nova-plugin-sandbox.md)
+  for the full model and limits.
 - OS-level isolation on other platforms:
 
   | Platform | Mechanism | Status |
   |---|---|---|
-  | Linux | bubblewrap (`bwrap`: read-only root, private `/tmp`, PID/IPC/UTS/cgroup namespaces, no capabilities) | Implemented, auto-fallback when `bwrap` is unusable |
+  | Linux | bubblewrap (`bwrap`: read-only root, private `/tmp`, PID/IPC/UTS/cgroup namespaces, no capabilities) | Implemented, fail-closed (`SWARMIO_DISABLE_BWRAP_SANDBOX=1` explicit override) |
+  | Windows | AppContainer (per-plugin SID, explicit ACLs, `internetClient` only) + Job Object (kill-on-close, process/memory limits) | Implemented, fail-closed |
   | macOS | `sandbox-exec` profiles (deprecated but functional), App Sandbox | Not implemented |
-  | Windows | AppContainer/LowBox, Job Objects for stricter limits | Not implemented |
 
-  Until such a layer exists on macOS/Windows, the only real protection there
-  is installing plugins you trust.
+  On macOS plugins still run as your user; only install plugins you trust.
 
 ## Engine reliability scoring
 

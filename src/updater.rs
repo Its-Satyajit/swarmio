@@ -331,7 +331,7 @@ fn validate_executable(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         if &magic[..2] != b"MZ" {
-            return Err("downloaded Windows archive did not contain an executable".to_string());
+            return Err("downloaded Windows archive did not contain an executable".to_owned());
         }
     }
     Ok(())

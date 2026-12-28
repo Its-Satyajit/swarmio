@@ -40,7 +40,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libmpv-dev mpv ffmpeg pkg-config libssl-dev libsqlite3-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev
+            libxkbcommon-dev libxkbcommon-x11-dev bubblewrap
 
       # The search-plugin runtime needs CPython 3.13+ (Nova 3 pins it).
       - uses: actions/setup-python@v7
@@ -110,6 +110,13 @@ jobs:
       - run: cargo check --locked --all-targets --all-features
 
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+      # AppContainer + Job Object sandbox security tests (fail-closed, identity,
+      # filesystem ACLs, network capabilities, process tree and limits).
+      - name: Windows sandbox security tests
+        env:
+          RUST_TEST_THREADS: 1
+        run: cargo test --locked --all-features --test sandbox_windows
 
       # Same serialisation as Linux: GPUI test windows and libmpv instances
       # share the runner's software graphics stack.
