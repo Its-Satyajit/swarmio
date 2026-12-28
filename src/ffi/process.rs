@@ -21,7 +21,7 @@ pub fn kill_process_tree(pid: u32) {
     // until the children finish on their own. `/T` kills the whole tree.
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut command = std::process::Command::new("taskkill");
+    let mut command = Command::new("taskkill");
     command
         .args(["/F", "/T", "/PID", &pid.to_string()])
         .stdin(std::process::Stdio::null())

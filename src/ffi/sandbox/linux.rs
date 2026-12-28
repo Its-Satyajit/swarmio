@@ -4,9 +4,9 @@
 //! namespaces, no capabilities, no access to the user's real home directory,
 //! and writable binds only for the per-run workdir and the plugin home.
 //! Network stays shared because search plugins fetch sites. When `bwrap` is
-//! missing or refuses to start, or `SWARMIO_DISABLE_BWRAP_SANDBOX` is set,
-//! the caller falls back to a plain process (the documented pre-sandbox
-//! behaviour).
+//! missing or refuses to start, the caller refuses to launch the plugin (fail
+//! closed); `SWARMIO_DISABLE_BWRAP_SANDBOX` is the explicit user override that
+//! allows a plain process.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -176,39 +176,7 @@ pub fn sandboxed_command(
     Some(command)
 }
 
-/// Copy the Nova runtime and fetched plugin engines into the per-run working
-/// directory so plugins that (incorrectly) write logs or icons next to their
-/// own source file can do so inside the disposable workspace instead of
-/// failing with EROFS on the read-only sandbox bind. Changes never touch the
-/// persistent runtime directory.
-pub fn stage_runtime_dir(nova_dir: &Path, workdir: &Path) -> Result<PathBuf, String> {
-    fn copy_tree(src: &Path, dst: &Path) -> Result<(), String> {
-        std::fs::create_dir_all(dst)
-            .map_err(|e| format!("cannot create staged runtime {}: {e}", dst.display()))?;
-        let entries = std::fs::read_dir(src)
-            .map_err(|e| format!("cannot read runtime directory {}: {e}", src.display()))?;
-        for entry in entries {
-            let entry = entry.map_err(|e| format!("cannot read runtime entry: {e}"))?;
-            let source = entry.path();
-            let target = dst.join(entry.file_name());
-            let file_type = entry
-                .file_type()
-                .map_err(|e| format!("cannot stat runtime entry {}: {e}", source.display()))?;
-            if file_type.is_dir() {
-                copy_tree(&source, &target)?;
-            } else if file_type.is_file() {
-                std::fs::copy(&source, &target)
-                    .map_err(|e| format!("cannot stage runtime file {}: {e}", source.display()))?;
-            }
-        }
-        Ok(())
-    }
-    std::fs::create_dir_all(workdir)
-        .map_err(|e| format!("cannot create working directory {}: {e}", workdir.display()))?;
-    let staged = workdir.join("nova3");
-    copy_tree(nova_dir, &staged)?;
-    Ok(staged)
-}
+pub use super::stage_runtime_dir;
 
 #[cfg(test)]
 mod tests {
@@ -244,6 +212,7 @@ mod tests {
             Workspace {
                 workdir: &work,
                 home: &home,
+                identity: "test",
             },
             &[],
             Limits::new(Duration::from_secs(15)),
@@ -275,6 +244,7 @@ mod tests {
                 Workspace {
                     workdir: &work,
                     home: &home,
+                    identity: "test",
                 },
                 &[],
                 Limits::new(Duration::from_secs(15)),

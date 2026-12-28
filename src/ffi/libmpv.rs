@@ -92,7 +92,7 @@ mod dll {
         if proc.is_null() {
             None
         } else {
-            Some(proc as *const c_void)
+            Some(proc.cast_const())
         }
     }
 }
