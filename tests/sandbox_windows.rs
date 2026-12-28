@@ -1,16 +1,8 @@
-#![cfg(windows)]
-//! Windows AppContainer + Job Object sandbox security tests.
-//!
-//! These tests compile `src/ffi/sandbox/windows/probe_helper.rs` into a small
-//! dependency-free helper executable and run it inside the real production
-//! sandbox launcher. The helper reports the AppContainer token facts Windows
-//! actually granted and performs filesystem / process-tree actions from a list.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    missing_docs,
     clippy::print_stdout,
     clippy::print_stderr,
     clippy::too_many_lines,
@@ -18,8 +10,16 @@
     clippy::doc_markdown,
     clippy::items_after_statements,
     clippy::cast_possible_truncation,
-    clippy::used_underscore_binding
-)]
+    clippy::used_underscore_binding,
+    clippy::needless_raw_string_hashes
+)] // same lint posture as the other integration test harnesses
+#![cfg(windows)]
+//! Windows `AppContainer` + Job Object sandbox security tests.
+//!
+//! These tests compile `src/ffi/sandbox/windows/probe_helper.rs` into a small
+//! dependency-free helper executable and run it inside the real production
+//! sandbox launcher. The helper reports the `AppContainer` token facts Windows
+//! actually granted and performs filesystem / process-tree actions from a list.
 
 use std::ffi::OsString;
 use std::fs;
