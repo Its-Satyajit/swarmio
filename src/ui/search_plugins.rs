@@ -75,7 +75,7 @@ fn render_reliability(
         .id(id.clone())
         .role(Role::Label)
         .accessibility_id(id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .flex()
         .flex_col()
         .gap(px(4.0))
@@ -131,7 +131,7 @@ fn render_reliability(
     };
     let trusted = score.trusted();
     let trust_label = if trusted {
-        "Trusted".to_string()
+        "Trusted".to_owned()
     } else {
         format!(
             "Learning {}/{}",
@@ -286,7 +286,7 @@ fn render_reliability(
                 .role(Role::Group)
                 .aria_label(details_aria)
                 .accessibility_id(details_id)
-                .debug_selector(move || details_debug.clone())
+                .debug_selector(move || details_debug)
                 .flex()
                 .flex_col()
                 .gap(px(4.0))
@@ -322,7 +322,7 @@ fn render_plugin_test(engine: &str, test: &PluginTestState) -> AnyElement {
         .id(id.clone())
         .role(Role::Status)
         .accessibility_id(id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .flex()
         .flex_col()
         .gap(px(4.0))
@@ -455,7 +455,7 @@ fn render_plugin_test(engine: &str, test: &PluginTestState) -> AnyElement {
                 .role(Role::Label)
                 .aria_label(text.clone())
                 .accessibility_id(row_id)
-                .debug_selector(move || row_debug.clone())
+                .debug_selector(move || row_debug)
                 .text_xs()
                 .font_family(theme::FONT_MONO)
                 .text_color(rgb(color))
@@ -476,7 +476,7 @@ fn selection_checkbox(engine: &str, name: &str, checked: bool) -> gpui::Stateful
         .aria_label(format!("Select {name}"))
         .aria_toggled(Toggled::from(checked))
         .accessibility_id(id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .flex()
         .items_center()
         .justify_center()
@@ -514,6 +514,7 @@ pub enum PluginsFilter {
 }
 
 impl PluginsFilter {
+    #[must_use]
     pub fn matches(self, plugin: &crate::search::InstalledPlugin) -> bool {
         match self {
             Self::All => true,
@@ -522,6 +523,7 @@ impl PluginsFilter {
         }
     }
 
+    #[must_use]
     pub fn tabs() -> &'static [(Self, &'static str, &'static str)] {
         &[
             (Self::All, "plugins.filter.all", "All"),
@@ -530,6 +532,7 @@ impl PluginsFilter {
         ]
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Self::All => "all",
@@ -549,6 +552,7 @@ pub enum PluginsSort {
 }
 
 impl PluginsSort {
+    #[must_use]
     pub fn options() -> &'static [(Self, &'static str, &'static str)] {
         &[
             (Self::Name, "plugins.sort.name", "Name"),
@@ -598,10 +602,10 @@ fn sort_plugins(
 fn plugins_scroll(content: impl IntoElement) -> AnyElement {
     div()
         .id("plugins.screen")
-        .role(gpui::Role::Group)
+        .role(Role::Group)
         .aria_label("Plugins")
         .accessibility_id("plugins.screen")
-        .debug_selector(|| "plugins.screen".to_string())
+        .debug_selector(|| "plugins.screen".to_owned())
         .size_full()
         .overflow_y_scroll()
         .restrict_scroll_to_axis()
@@ -637,7 +641,7 @@ fn setup_step(id: &'static str, number: &'static str, text: &'static str) -> Any
         .role(Role::Label)
         .aria_label(aria)
         .accessibility_id(id)
-        .debug_selector(move || id.to_string())
+        .debug_selector(move || id.to_owned())
         .flex()
         .items_start()
         .gap_2()
@@ -665,7 +669,7 @@ fn setup_steps_panel() -> AnyElement {
         .role(Role::Group)
         .aria_label("Set up search in 3 steps")
         .accessibility_id("plugins.setup_steps")
-        .debug_selector(|| "plugins.setup_steps".to_string())
+        .debug_selector(|| "plugins.setup_steps".to_owned())
         .flex()
         .flex_col()
         .gap_2()
@@ -721,8 +725,8 @@ fn plugin_action_button(
         .id(id.clone())
         .role(Role::Button)
         .aria_label(label)
-        .accessibility_id(id.clone())
-        .debug_selector(move || debug_id.clone())
+        .accessibility_id(id)
+        .debug_selector(move || debug_id)
         .flex()
         .items_center()
         .justify_center()
@@ -893,7 +897,7 @@ impl AppView {
                     content.child(
                         div()
                             .id("plugins.runtime_error")
-                            .role(gpui::Role::Status)
+                            .role(Role::Status)
                             .aria_label(PYTHON_SETUP_TITLE)
                             .accessibility_id("plugins.runtime_error")
                             .flex()
@@ -979,10 +983,10 @@ impl AppView {
         content = content.child(
             div()
                 .id("plugins.trust_warning")
-                .role(gpui::Role::Status)
+                .role(Role::Status)
                 .aria_label("Third-party code warning")
                 .accessibility_id("plugins.trust_warning")
-                .debug_selector(|| "plugins.trust_warning".to_string())
+                .debug_selector(|| "plugins.trust_warning".to_owned())
                 .flex()
                 .items_start()
                 .gap_3()
@@ -1022,7 +1026,7 @@ impl AppView {
         content = content.child(
             div()
                 .id("plugins.install_panel")
-                .role(gpui::Role::Group)
+                .role(Role::Group)
                 .aria_label("Install a plugin")
                 .accessibility_id("plugins.install_panel")
                 .flex()
@@ -1067,7 +1071,7 @@ impl AppView {
                         .w_full()
                         .child(
                             div()
-                                .when(compact, |el| el.w_full())
+                                .when(compact, Styled::w_full)
                                 .when(!compact, |el| el.flex_1().min_w_0())
                                 .child(self.plugin_url_input.clone()),
                         )
@@ -1091,8 +1095,8 @@ impl AppView {
                                             return;
                                         }
                                         let input =
-                                            view.plugin_url_input.read(cx).text().to_string();
-                                        view.request_plugin_install_urls(input, cx);
+                                            view.plugin_url_input.read(cx).text().to_owned();
+                                        view.request_plugin_install_urls(&input, cx);
                                     })),
                                 )
                                 .child(
@@ -1130,10 +1134,10 @@ impl AppView {
             }
             let mut panel = div()
                 .id("plugins.progress")
-                .role(gpui::Role::Status)
+                .role(Role::Status)
                 .aria_label(aria)
                 .accessibility_id("plugins.progress")
-                .debug_selector(|| "plugins.progress".to_string())
+                .debug_selector(|| "plugins.progress".to_owned())
                 .flex()
                 .flex_col()
                 .gap_2()
@@ -1198,10 +1202,10 @@ impl AppView {
             content = content.child(
                 div()
                     .id("plugins.message")
-                    .role(gpui::Role::Status)
+                    .role(Role::Status)
                     .aria_label(text.clone())
                     .accessibility_id("plugins.message")
-                    .debug_selector(|| "plugins.message".to_string())
+                    .debug_selector(|| "plugins.message".to_owned())
                     .w_full()
                     .text_sm()
                     .text_color(rgb(if is_error {
@@ -1390,7 +1394,7 @@ impl AppView {
                 .iter()
                 .all(|engine| self.plugins_selected.contains(engine));
         let selection_label = if selected_count == 0 {
-            "No plugins selected".to_string()
+            "No plugins selected".to_owned()
         } else if selected_count > selected_visible {
             format!(
                 "{selected_count} plugin{} selected ({} outside current results)",
@@ -1414,14 +1418,14 @@ impl AppView {
         let select_all_targets = filtered_engines.clone();
         let enable_engines = selected_engines.clone();
         let disable_engines = selected_engines.clone();
-        let remove_engines = selected_engines.clone();
-        let remove_names = selected_names.clone();
+        let remove_engines = selected_engines;
+        let remove_names = selected_names;
         let selection_bar = div()
             .id("plugins.selection_bar")
             .role(Role::Group)
             .aria_label("Bulk plugin actions")
             .accessibility_id("plugins.selection_bar")
-            .debug_selector(|| "plugins.selection_bar".to_string())
+            .debug_selector(|| "plugins.selection_bar".to_owned())
             .flex()
             .when(compact, |el| el.flex_col().items_start().gap_3())
             .when(!compact, |el| el.items_center().justify_between())
@@ -1480,7 +1484,7 @@ impl AppView {
                             .role(Role::Label)
                             .aria_label(selection_label.clone())
                             .accessibility_id("plugins.selection_count")
-                            .debug_selector(|| "plugins.selection_count".to_string())
+                            .debug_selector(|| "plugins.selection_count".to_owned())
                             .text_xs()
                             .text_color(rgb(theme::text_muted()))
                             .child(selection_label),
@@ -1561,7 +1565,7 @@ impl AppView {
             content = content.child(
                 div()
                     .id("plugins.no_matches")
-                    .role(gpui::Role::Group)
+                    .role(Role::Group)
                     .aria_label("No matching plugins")
                     .accessibility_id("plugins.no_matches")
                     .flex()
@@ -1615,7 +1619,7 @@ impl AppView {
                     .role(Role::Group)
                     .aria_label("Installed plugins")
                     .accessibility_id("plugins.list")
-                    .debug_selector(|| "plugins.list".to_string())
+                    .debug_selector(|| "plugins.list".to_owned())
                     .flex()
                     .flex_col()
                     .gap(px(8.0))
@@ -1643,7 +1647,7 @@ impl AppView {
             .role(Role::Status)
             .aria_label(aria)
             .accessibility_id(id)
-            .debug_selector(move || debug_id.clone())
+            .debug_selector(move || debug_id)
             .flex()
             .items_center()
             .gap(px(4.0))
@@ -1742,10 +1746,10 @@ impl AppView {
         let updated_aria = format!("Last updated {updated_date}");
         let updated_row = div()
             .id(updated_id.clone())
-            .role(gpui::Role::Label)
+            .role(Role::Label)
             .aria_label(updated_aria)
             .accessibility_id(updated_id)
-            .debug_selector(move || updated_debug.clone())
+            .debug_selector(move || updated_debug)
             .flex()
             .items_center()
             .gap_1()
@@ -1769,10 +1773,10 @@ impl AppView {
         let installed_debug = installed_id.clone();
         let installed_row = div()
             .id(installed_id.clone())
-            .role(gpui::Role::Label)
+            .role(Role::Label)
             .aria_label(format!("Installed {installed_date}"))
             .accessibility_id(installed_id)
-            .debug_selector(move || installed_debug.clone())
+            .debug_selector(move || installed_debug)
             .flex()
             .items_center()
             .gap_1()
@@ -1799,14 +1803,14 @@ impl AppView {
         let source_debug = source_id.clone();
         let source_aria = match &plugin.source_url {
             Some(url) => format!("Update source: {url}"),
-            None => "Installed from a local file with no update source".to_string(),
+            None => "Installed from a local file with no update source".to_owned(),
         };
         let source_row = div()
             .id(source_id.clone())
-            .role(gpui::Role::Label)
+            .role(Role::Label)
             .aria_label(source_aria)
             .accessibility_id(source_id)
-            .debug_selector(move || source_debug.clone())
+            .debug_selector(move || source_debug)
             .flex()
             .items_center()
             .gap_1()
@@ -1869,10 +1873,10 @@ impl AppView {
                     let debug_id = id.clone();
                     div()
                         .id(id.clone())
-                        .role(gpui::Role::Label)
+                        .role(Role::Label)
                         .aria_label(category.clone())
                         .accessibility_id(id)
-                        .debug_selector(move || debug_id.clone())
+                        .debug_selector(move || debug_id)
                         .px(px(6.0))
                         .py(px(1.0))
                         .rounded(px(theme::RADIUS_SM))
@@ -1969,8 +1973,7 @@ impl AppView {
                 .search_plugins()
                 .iter()
                 .find(|p| p.engine == engine_toggle)
-                .map(|p| !p.enabled)
-                .unwrap_or(true);
+                .is_none_or(|p| !p.enabled);
             view.coordinator.execute(Command::SearchSetPluginEnabled {
                 engine: engine_toggle.clone(),
                 enabled,
@@ -1993,7 +1996,7 @@ impl AppView {
                 .accessibility_id(format!("plugins.{}.details_toggle", plugin.engine))
                 .debug_selector({
                     let id = format!("plugins.{}.details_toggle", plugin.engine);
-                    move || id.clone()
+                    move || id
                 })
                 .flex()
                 .items_center()
@@ -2180,7 +2183,7 @@ impl AppView {
             .items_center()
             .gap(px(12.0))
             .w_full()
-            .when(compact, |el| el.flex_wrap())
+            .when(compact, Styled::flex_wrap)
             .child(checkbox)
             .child(provider_icon)
             .child(info)
@@ -2192,7 +2195,7 @@ impl AppView {
                 state_fg,
                 state_icon,
             ))
-            .when_some(trust_pill, |el, pill| el.child(pill))
+            .when_some(trust_pill, ParentElement::child)
             .child(enabled_switch)
             .child(details_toggle)
             .child(remove_action);
@@ -2217,7 +2220,7 @@ impl AppView {
                     .flex()
                     .flex_col()
                     .items_end()
-                    .when(compact, |el| el.items_start())
+                    .when(compact, Styled::items_start)
                     .flex_none()
                     .child(details_actions),
             );
@@ -2227,7 +2230,7 @@ impl AppView {
             .role(Role::ListItem)
             .aria_label(plugin.name.clone())
             .accessibility_id(accessibility_id)
-            .debug_selector(move || debug_id.clone())
+            .debug_selector(move || debug_id)
             .flex()
             .flex_col()
             .gap(px(10.0))
@@ -2262,8 +2265,8 @@ mod tests {
 
     fn installed(engine: &str, name: &str, updated_at: i64) -> crate::search::InstalledPlugin {
         crate::search::InstalledPlugin {
-            engine: engine.to_string(),
-            name: name.to_string(),
+            engine: engine.to_owned(),
+            name: name.to_owned(),
             site_url: String::new(),
             categories: Vec::new(),
             version: None,
@@ -2284,8 +2287,8 @@ mod tests {
             installed("gamma", "Gamma", 20),
         ];
         let mut reliability = HashMap::new();
-        reliability.insert("beta".to_string(), score(0.9, 5));
-        reliability.insert("gamma".to_string(), score(0.4, 5));
+        reliability.insert("beta".to_owned(), score(0.9, 5));
+        reliability.insert("gamma".to_owned(), score(0.4, 5));
 
         sort_plugins(&mut plugins, PluginsSort::Name, &reliability);
         assert_eq!(
@@ -2319,10 +2322,10 @@ mod tests {
     #[test]
     fn best_reliability_prefers_the_all_category_and_ignores_untried_rows() {
         let rows = vec![
-            ("engine".to_string(), "movies".to_string(), score(0.9, 9)),
-            ("engine".to_string(), "all".to_string(), score(0.6, 2)),
-            ("engine".to_string(), "tv".to_string(), score(0.0, 0)),
-            ("other".to_string(), "anime".to_string(), score(0.0, 0)),
+            ("engine".to_owned(), "movies".to_owned(), score(0.9, 9)),
+            ("engine".to_owned(), "all".to_owned(), score(0.6, 2)),
+            ("engine".to_owned(), "tv".to_owned(), score(0.0, 0)),
+            ("other".to_owned(), "anime".to_owned(), score(0.0, 0)),
         ];
         let best = best_reliability(rows);
         assert_eq!(best["engine"].score, 0.6, "the all-category row wins");
@@ -2335,8 +2338,8 @@ mod tests {
     #[test]
     fn best_reliability_falls_back_to_the_most_sampled_category() {
         let rows = vec![
-            ("engine".to_string(), "movies".to_string(), score(0.4, 2)),
-            ("engine".to_string(), "tv".to_string(), score(0.8, 7)),
+            ("engine".to_owned(), "movies".to_owned(), score(0.4, 2)),
+            ("engine".to_owned(), "tv".to_owned(), score(0.8, 7)),
         ];
         let best = best_reliability(rows);
         assert_eq!(best["engine"].score, 0.8);

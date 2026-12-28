@@ -65,7 +65,7 @@ impl AppView {
                             .role(gpui::Role::Heading)
                             .aria_label("Home")
                             .accessibility_id("home.heading")
-                            .debug_selector(|| "home.heading".to_string())
+                            .debug_selector(|| "home.heading".to_owned())
                             .text_size(px(theme::TYPE_PAGE_TITLE))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::text()))
@@ -77,7 +77,7 @@ impl AppView {
                             .role(gpui::Role::Group)
                             .aria_label("Home introduction")
                             .accessibility_id("home.subtitle")
-                            .debug_selector(|| "home.subtitle".to_string())
+                            .debug_selector(|| "home.subtitle".to_owned())
                             .text_sm()
                             .text_color(rgb(theme::text_muted()))
                             .child(if has_content {
@@ -183,7 +183,7 @@ impl AppView {
                     .min_w_0()
                     // The block fills its stretched column so the hero card can
                     // grow to the Active downloads rail height.
-                    .when(two_columns, |el| el.h_full())
+                    .when(two_columns, Styled::h_full)
                     .child(components::section_heading(
                         "home.section.continue",
                         "Continue watching",
@@ -227,7 +227,7 @@ impl AppView {
                     .flex_shrink_0()
                     // In the two-column layout the rail stretches to the hero's
                     // height, so both columns end on the same line.
-                    .when(two_columns, |el| el.h_full())
+                    .when(two_columns, Styled::h_full)
                     .child(components::section_heading(
                         "home.section.downloading",
                         "Active downloads",
@@ -249,7 +249,7 @@ impl AppView {
                             .flex()
                             .flex_col()
                             .w_full()
-                            .when(two_columns, |el| el.flex_1())
+                            .when(two_columns, Styled::flex_1)
                             .rounded(px(theme::RADIUS_LG))
                             .overflow_hidden()
                             .bg(rgba(theme::control_glass()))
@@ -481,7 +481,7 @@ impl AppView {
             .role(gpui::Role::Label)
             .aria_label("CONTINUE WATCHING")
             .accessibility_id("home.hero.badge")
-            .debug_selector(|| "home.hero.badge".to_string())
+            .debug_selector(|| "home.hero.badge".to_owned())
             .px(px(8.0))
             .py(px(3.0))
             .rounded(px(theme::RADIUS_SM))
@@ -504,7 +504,7 @@ impl AppView {
             .role(gpui::Role::Group)
             .aria_label("Continue watching")
             .accessibility_id("home.continue_hero")
-            .debug_selector(|| "home.continue_hero".to_string())
+            .debug_selector(|| "home.continue_hero".to_owned())
             .relative()
             .w_full()
             .flex_shrink_0()
@@ -582,7 +582,7 @@ impl AppView {
                                     .role(gpui::Role::Heading)
                                     .aria_label(hero_title.clone())
                                     .accessibility_id("home.hero.title")
-                                    .debug_selector(|| "home.hero.title".to_string())
+                                    .debug_selector(|| "home.hero.title".to_owned())
                                     .text_size(px(if compact {
                                         theme::TYPE_SECTION_TITLE
                                     } else {
@@ -601,7 +601,7 @@ impl AppView {
                                         .role(gpui::Role::Label)
                                         .aria_label(aria)
                                         .accessibility_id("home.hero.file")
-                                        .debug_selector(|| "home.hero.file".to_string())
+                                        .debug_selector(|| "home.hero.file".to_owned())
                                         .text_size(px(theme::TYPE_LABEL))
                                         .font_family(theme::FONT_MONO)
                                         .text_color(rgb(theme::text_muted()))
@@ -630,7 +630,7 @@ impl AppView {
                                             .role(gpui::Role::Label)
                                             .aria_label(played_aria)
                                             .accessibility_id("home.hero.last_played")
-                                            .debug_selector(|| "home.hero.last_played".to_string())
+                                            .debug_selector(|| "home.hero.last_played".to_owned())
                                             .text_size(px(theme::TYPE_LABEL))
                                             .font_family(theme::FONT_MONO)
                                             .font_features(theme::tabular_numbers())
@@ -671,7 +671,7 @@ impl AppView {
             let action = self.media_item_action(&item);
             let item_id = item.id.clone();
             let restore_id = item.id.clone();
-            let mut meta = vec![item.category.label().to_string()];
+            let mut meta = vec![item.category.label().to_owned()];
             if let Some(year) = item.year {
                 meta.push(year.to_string());
             }
@@ -807,7 +807,7 @@ impl AppView {
             .role(gpui::Role::Group)
             .aria_label("Featured in your library")
             .accessibility_id("home.featured_hero")
-            .debug_selector(|| "home.featured_hero".to_string())
+            .debug_selector(|| "home.featured_hero".to_owned())
             .relative()
             .w_full()
             .flex_shrink_0()
@@ -927,7 +927,7 @@ impl AppView {
             .accessibility_id(format!("home.history.{}.card", entry.id))
             .debug_selector({
                 let id = format!("home.history.{}.card", entry.id);
-                move || id.clone()
+                move || id
             })
             .w(px(TILE_WIDTH))
             .flex()
@@ -992,7 +992,7 @@ impl AppView {
                                 .role(gpui::Role::Label)
                                 .aria_label(aria)
                                 .accessibility_id(file_id)
-                                .debug_selector(move || file_debug.clone())
+                                .debug_selector(move || file_debug)
                                 .text_size(px(theme::TYPE_CAPTION))
                                 .font_family(theme::FONT_MONO)
                                 .text_color(rgb(theme::text_muted()))
@@ -1015,7 +1015,7 @@ impl AppView {
                             .role(gpui::Role::Label)
                             .aria_label(aria)
                             .accessibility_id(played_id)
-                            .debug_selector(move || played_debug.clone())
+                            .debug_selector(move || played_debug)
                             .text_size(px(theme::TYPE_CAPTION))
                             .font_family(theme::FONT_MONO)
                             .font_features(theme::tabular_numbers())
@@ -1057,7 +1057,7 @@ impl AppView {
             .then(|| "Cleaned · re-download".into());
         let item_id = item.id.clone();
         let restore_id = item.id.clone();
-        let mut meta = vec![item.category.label().to_string()];
+        let mut meta = vec![item.category.label().to_owned()];
         if let Some(year) = item.year {
             meta.push(year.to_string());
         }
@@ -1208,8 +1208,7 @@ impl AppView {
         };
         let selected_name = t
             .selected_file_entry()
-            .map(|f| f.relative_path.clone())
-            .unwrap_or_else(|| t.name.clone());
+            .map_or_else(|| t.name.clone(), |f| f.relative_path.clone());
         let primary = file_index.map(|fi| {
             components::card_primary_action(
                 format!("home.library.{}.play", t.id),
@@ -1254,7 +1253,7 @@ impl AppView {
             t.name.clone(),
             format!("{} · {}", selected_name, format_bytes(t.stats.total_bytes)),
             badge,
-            thumbnail_state.clone(),
+            thumbnail_state,
             if compact { 150.0 } else { 168.0 },
             if compact { 225.0 } else { 252.0 },
             None,
@@ -1293,7 +1292,7 @@ impl AppView {
             entry.name.clone(),
             format_bytes(entry.total_bytes),
             "Local",
-            thumbnail_state.clone(),
+            thumbnail_state,
             if compact { 150.0 } else { 168.0 },
             if compact { 225.0 } else { 252.0 },
             None,
@@ -1351,7 +1350,7 @@ impl AppView {
         let (title, file) =
             crate::ui::history::history_display_title(entry, item.map(|i| i.title.as_str()));
         if let Some(item) = item {
-            let mut parts = vec![item.category.label().to_string()];
+            let mut parts = vec![item.category.label().to_owned()];
             if let Some(year) = item.year {
                 parts.push(year.to_string());
             }
@@ -1597,7 +1596,7 @@ fn home_scroll(content: impl IntoElement) -> AnyElement {
         .role(gpui::Role::Group)
         .aria_label("Home")
         .accessibility_id("home.screen")
-        .debug_selector(|| "home.screen".to_string())
+        .debug_selector(|| "home.screen".to_owned())
         .size_full()
         .overflow_y_scroll()
         .restrict_scroll_to_axis()
@@ -1611,7 +1610,7 @@ fn horizontal_shelf(id: &'static str, cards: Vec<AnyElement>) -> AnyElement {
         .role(gpui::Role::Group)
         .aria_label("Media shelf")
         .accessibility_id(id)
-        .debug_selector(move || id.to_string())
+        .debug_selector(move || id.to_owned())
         .flex()
         .flex_row()
         .flex_wrap()

@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 mod common;
 
 use common::{Seeder, create_torrent_fixture, generate_video};
@@ -48,14 +76,14 @@ fn active_download_pause_stops_progress_and_resume_completes() {
     );
     let seeder = Seeder::start(&source_dir, fixture.torrent_bytes.clone(), true);
     let download_dir = tmp.path().join("dl");
-    let manager = TorrentManager::new(SessionConfig::local_test(
+    let manager = TorrentManager::new(&SessionConfig::local_test(
         download_dir.clone(),
         Some(([127, 0, 0, 1], 0).into()),
     ))
     .unwrap();
     let added = manager
         .add_torrent_blocking(
-            &TorrentInput::TorrentFile(fixture.torrent_path.clone()),
+            &TorrentInput::TorrentFile(fixture.torrent_path),
             &download_dir,
             AddTorrentParams {
                 initial_peers: Some(vec![seeder.addr]),
@@ -77,8 +105,7 @@ fn active_download_pause_stops_progress_and_resume_completes() {
         || {
             manager
                 .stats(&id)
-                .map(|s| s.progress_bytes > 0 && s.progress_bytes < s.total_bytes)
-                .unwrap_or(false)
+                .is_some_and(|s| s.progress_bytes > 0 && s.progress_bytes < s.total_bytes)
         },
         Duration::from_secs(10),
         "partial progress before active pause",
@@ -89,8 +116,7 @@ fn active_download_pause_stops_progress_and_resume_completes() {
         || {
             manager
                 .status_and_stats(&id)
-                .map(|(status, stats)| status == TorrentStatus::Paused && !stats.finished)
-                .unwrap_or(false)
+                .is_some_and(|(status, stats)| status == TorrentStatus::Paused && !stats.finished)
         },
         Duration::from_secs(5),
         "paused status while incomplete",
@@ -108,7 +134,7 @@ fn active_download_pause_stops_progress_and_resume_completes() {
 
     manager.start_download(&id).unwrap();
     wait_until(
-        || manager.stats(&id).map(|s| s.finished).unwrap_or(false),
+        || manager.stats(&id).is_some_and(|s| s.finished),
         Duration::from_secs(20),
         "download completion after resume",
     );
@@ -143,7 +169,7 @@ fn metadata_inspection_file_selection_and_download() {
     let seeder = Seeder::start(&fixture_dir, fixture.torrent_bytes.clone(), true);
     // Metadata resolution from local .torrent.
     let download_dir = tmp.path().join("downloads");
-    let manager = TorrentManager::new(SessionConfig::local_test(
+    let manager = TorrentManager::new(&SessionConfig::local_test(
         download_dir.clone(),
         Some(([127, 0, 0, 1], 0).into()),
     ))
@@ -200,7 +226,7 @@ fn metadata_inspection_file_selection_and_download() {
     manager.start_download(&id).unwrap();
 
     wait_until(
-        || manager.stats(&id).map(|s| s.finished).unwrap_or(false),
+        || manager.stats(&id).is_some_and(|s| s.finished),
         Duration::from_secs(15),
         "video download completion",
     );
@@ -247,14 +273,14 @@ fn metadata_inspection_file_selection_and_download() {
     assert!(downloaded.exists(), "removal must preserve downloaded data");
 
     // Adding again and removing with delete_files=true removes data.
-    let manager2 = TorrentManager::new(SessionConfig::local_test(
+    let manager2 = TorrentManager::new(&SessionConfig::local_test(
         download_dir.clone(),
         Some(([127, 0, 0, 1], 0).into()),
     ))
     .unwrap();
     let added2 = manager2
         .add_torrent_blocking(
-            &TorrentInput::TorrentFile(torrent_path.clone()),
+            &TorrentInput::TorrentFile(torrent_path),
             &download_dir,
             AddTorrentParams {
                 initial_peers: Some(vec![seeder.addr]),
@@ -285,7 +311,7 @@ fn magnet_metadata_resolves_from_local_peer() {
     let input = parse_torrent_input(&fixture.magnet).unwrap();
     assert!(matches!(input, TorrentInput::Magnet(_)));
     let manager =
-        TorrentManager::new(SessionConfig::local_test(tmp.path().join("dl"), None)).unwrap();
+        TorrentManager::new(&SessionConfig::local_test(tmp.path().join("dl"), None)).unwrap();
     let added = manager
         .add_torrent_blocking(
             &input,
@@ -310,10 +336,10 @@ fn invalid_and_malformed_torrent_inputs_fail_cleanly() {
     let bad = tmp.path().join("bad.torrent");
     std::fs::write(&bad, b"not a bencoded torrent").unwrap();
     let manager =
-        TorrentManager::new(SessionConfig::local_test(tmp.path().join("dl"), None)).unwrap();
+        TorrentManager::new(&SessionConfig::local_test(tmp.path().join("dl"), None)).unwrap();
     let err = manager
         .add_torrent_blocking(
-            &TorrentInput::TorrentFile(bad.clone()),
+            &TorrentInput::TorrentFile(bad),
             &tmp.path().join("dl"),
             AddTorrentParams {
                 metadata_timeout: Duration::from_secs(2),
@@ -359,7 +385,7 @@ fn remote_http_torrent_url_is_fetched_with_size_limit() {
     let input = parse_torrent_input(&url).unwrap();
     assert!(matches!(input, TorrentInput::Url(_)));
     let session =
-        TorrentSession::new(SessionConfig::local_test(tmp.path().join("dl"), None)).unwrap();
+        TorrentSession::new(&SessionConfig::local_test(tmp.path().join("dl"), None)).unwrap();
     let added = session
         .block_on(session.add_paused(
             &input,
@@ -393,7 +419,7 @@ fn malformed_piece_is_not_considered_complete() {
     std::fs::write(download_dir.join("integrity.mp4"), &corrupted).unwrap();
 
     let manager =
-        TorrentManager::new(SessionConfig::local_test(download_dir.clone(), None)).unwrap();
+        TorrentManager::new(&SessionConfig::local_test(download_dir.clone(), None)).unwrap();
     let added = manager
         .add_torrent_blocking(
             &TorrentInput::TorrentFile(tmp.path().join("i.torrent")),
@@ -419,7 +445,7 @@ fn resolve_events_report_metadata_and_failures() {
     generate_video(&source_dir, "event.mp4", "mp4", 1.0, None);
     let fixture = create_torrent_fixture(&source_dir, &tmp.path().join("e.torrent"), None);
     let manager =
-        TorrentManager::new(SessionConfig::local_test(tmp.path().join("dl"), None)).unwrap();
+        TorrentManager::new(&SessionConfig::local_test(tmp.path().join("dl"), None)).unwrap();
     let (tx, rx) = std::sync::mpsc::channel::<AppEvent>();
     manager.spawn_resolve(
         "req-1".into(),
@@ -470,7 +496,7 @@ fn resolve_events_report_metadata_and_failures() {
             } = event
             && request_id == "req-2"
         {
-            assert!(!error.is_empty());
+            assert_ne!(error, "");
             failed = true;
             break;
         }
@@ -494,7 +520,7 @@ fn incomplete_download_recovers_after_restart() {
     let download_dir = tmp.path().join("dl");
 
     let id = {
-        let manager = TorrentManager::new(SessionConfig::local_test(
+        let manager = TorrentManager::new(&SessionConfig::local_test(
             download_dir.clone(),
             Some(([127, 0, 0, 1], 0).into()),
         ))
@@ -514,15 +540,14 @@ fn incomplete_download_recovers_after_restart() {
                 },
             )
             .unwrap();
-        let id = added.info_hash.clone();
+        let id = added.info_hash;
         manager.select_file(&id, 0).unwrap();
         manager.start_download(&id).unwrap();
         wait_until(
             || {
                 manager
                     .stats(&id)
-                    .map(|s| s.progress_bytes > 0 && s.progress_bytes < s.total_bytes)
-                    .unwrap_or(false)
+                    .is_some_and(|s| s.progress_bytes > 0 && s.progress_bytes < s.total_bytes)
             },
             Duration::from_secs(10),
             "partial progress before restart",
@@ -532,14 +557,14 @@ fn incomplete_download_recovers_after_restart() {
     };
 
     // New "process": new session over the same download directory.
-    let manager2 = TorrentManager::new(SessionConfig::local_test(
+    let manager2 = TorrentManager::new(&SessionConfig::local_test(
         download_dir.clone(),
         Some(([127, 0, 0, 1], 0).into()),
     ))
     .unwrap();
     let added2 = manager2
         .add_torrent_blocking(
-            &TorrentInput::TorrentFile(fixture.torrent_path.clone()),
+            &TorrentInput::TorrentFile(fixture.torrent_path),
             &download_dir,
             AddTorrentParams {
                 initial_peers: Some(vec![seeder.addr]),
@@ -553,7 +578,7 @@ fn incomplete_download_recovers_after_restart() {
     manager2.select_file(&id, 0).unwrap();
     manager2.start_download(&id).unwrap();
     wait_until(
-        || manager2.stats(&id).map(|s| s.finished).unwrap_or(false),
+        || manager2.stats(&id).is_some_and(|s| s.finished),
         Duration::from_secs(20),
         "recovered download completion",
     );
@@ -582,7 +607,7 @@ fn adding_torrent_preserves_existing_unselected_files() {
     std::fs::write(&existing, &marker).unwrap();
 
     let manager =
-        TorrentManager::new(SessionConfig::local_test(download_dir.clone(), None)).unwrap();
+        TorrentManager::new(&SessionConfig::local_test(download_dir.clone(), None)).unwrap();
     let added = manager
         .add_torrent_blocking(
             &TorrentInput::TorrentFile(fixture.torrent_path.clone()),
@@ -616,7 +641,7 @@ fn invalid_torrent_path_fails_without_creating_files_or_leaking_handle() {
     let download_dir = tmp.path().join("downloads");
     std::fs::create_dir_all(&download_dir).unwrap();
     let manager =
-        TorrentManager::new(SessionConfig::local_test(download_dir.clone(), None)).unwrap();
+        TorrentManager::new(&SessionConfig::local_test(download_dir.clone(), None)).unwrap();
     let result = manager.add_torrent_blocking(
         &TorrentInput::TorrentFile(fixture.torrent_path.clone()),
         &download_dir,
@@ -651,7 +676,7 @@ fn readonly_download_directory_reports_error() {
     perms.set_mode(0o555);
     std::fs::set_permissions(&ro_dir, perms).unwrap();
 
-    let manager = TorrentManager::new(SessionConfig::local_test(ro_dir.clone(), None)).unwrap();
+    let manager = TorrentManager::new(&SessionConfig::local_test(ro_dir.clone(), None)).unwrap();
     let result = manager.add_torrent_blocking(
         &TorrentInput::TorrentFile(fixture.torrent_path),
         &ro_dir,
@@ -680,8 +705,7 @@ fn nix_is_root() -> bool {
         .output()
         .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim() == "0")
-        .unwrap_or(false)
+        .is_some_and(|s| s.trim() == "0")
 }
 
 #[test]
@@ -709,9 +733,9 @@ fn multiple_selected_files_download_and_unselected_stay_absent() {
 
     let torrent_path = tmp.path().join("multi.torrent");
     let fixture = create_torrent_fixture(&source_dir, &torrent_path, Some(4 * 1024));
-    let seeder = Seeder::start(&source_dir, fixture.torrent_bytes.clone(), true);
+    let seeder = Seeder::start(&source_dir, fixture.torrent_bytes, true);
     let download_dir = tmp.path().join("downloads");
-    let manager = TorrentManager::new(SessionConfig::local_test(
+    let manager = TorrentManager::new(&SessionConfig::local_test(
         download_dir.clone(),
         Some(([127, 0, 0, 1], 0).into()),
     ))
@@ -758,7 +782,7 @@ fn multiple_selected_files_download_and_unselected_stay_absent() {
     manager.start_download(&id).unwrap();
 
     wait_until(
-        || manager.stats(&id).map(|s| s.finished).unwrap_or(false),
+        || manager.stats(&id).is_some_and(|s| s.finished),
         Duration::from_secs(20),
         "multi-file download completion",
     );
@@ -812,10 +836,10 @@ fn resuming_a_torrent_that_someone_else_made_live_is_not_an_error() {
     );
     let download_dir = tmp.path().join("dl");
     let manager =
-        TorrentManager::new(SessionConfig::local_test(download_dir.clone(), None)).unwrap();
+        TorrentManager::new(&SessionConfig::local_test(download_dir.clone(), None)).unwrap();
     let added = manager
         .add_torrent_blocking(
-            &TorrentInput::TorrentFile(fixture.torrent_path.clone()),
+            &TorrentInput::TorrentFile(fixture.torrent_path),
             &download_dir,
             AddTorrentParams {
                 disable_trackers: true,

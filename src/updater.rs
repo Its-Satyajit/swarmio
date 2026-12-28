@@ -37,7 +37,7 @@ fn api_url() -> String {
     std::env::var("SWARMIO_UPDATE_API_URL")
         .ok()
         .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| UPDATE_API_URL.to_string())
+        .unwrap_or_else(|| UPDATE_API_URL.to_owned())
 }
 
 fn user_agent() -> String {
@@ -46,6 +46,7 @@ fn user_agent() -> String {
 
 /// True when `latest` is a strictly newer dotted numeric version than
 /// `current`. Leading `v` is ignored; non-numeric suffixes are ignored.
+#[must_use]
 pub fn is_newer_version(latest: &str, current: &str) -> bool {
     let parse = |value: &str| -> Vec<u64> {
         value
@@ -54,7 +55,7 @@ pub fn is_newer_version(latest: &str, current: &str) -> bool {
             .split('.')
             .map(|part| {
                 part.chars()
-                    .take_while(|ch| ch.is_ascii_digit())
+                    .take_while(char::is_ascii_digit)
                     .collect::<String>()
                     .parse::<u64>()
                     .unwrap_or(0)
@@ -101,8 +102,8 @@ pub fn parse_latest_release(body: &str, current: &str) -> Result<Option<UpdateRe
     let tag = value
         .get("tag_name")
         .and_then(|v| v.as_str())
-        .ok_or_else(|| "release response has no tag_name".to_string())?;
-    let version = tag.trim_start_matches(['v', 'V']).to_string();
+        .ok_or_else(|| "release response has no tag_name".to_owned())?;
+    let version = tag.trim_start_matches(['v', 'V']).to_owned();
     if !is_newer_version(&version, current) {
         return Ok(None);
     }
@@ -110,13 +111,13 @@ pub fn parse_latest_release(body: &str, current: &str) -> Result<Option<UpdateRe
         .get("html_url")
         .and_then(|v| v.as_str())
         .unwrap_or("")
-        .to_string();
+        .to_owned();
     let notes = value
         .get("body")
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|body| !body.is_empty())
-        .map(str::to_string);
+        .map(str::to_owned);
     let assets = value
         .get("assets")
         .and_then(|v| v.as_array())
@@ -131,7 +132,7 @@ pub fn parse_latest_release(body: &str, current: &str) -> Result<Option<UpdateRe
         let Some(url) = asset
             .get("browser_download_url")
             .and_then(|v| v.as_str())
-            .map(str::to_string)
+            .map(str::to_owned)
         else {
             continue;
         };
@@ -141,7 +142,7 @@ pub fn parse_latest_release(body: &str, current: &str) -> Result<Option<UpdateRe
         {
             checksum_url = Some(url);
         } else if matches_platform_asset(name) {
-            selected = Some((name.to_string(), url));
+            selected = Some((name.to_owned(), url));
         }
     }
     let Some((asset_name, asset_url)) = selected else {
@@ -153,7 +154,7 @@ pub fn parse_latest_release(body: &str, current: &str) -> Result<Option<UpdateRe
     };
     Ok(Some(UpdateRelease {
         version,
-        tag: tag.to_string(),
+        tag: tag.to_owned(),
         html_url,
         asset_name,
         asset_url,
@@ -162,7 +163,7 @@ pub fn parse_latest_release(body: &str, current: &str) -> Result<Option<UpdateRe
     }))
 }
 
-fn block_on<F: std::future::Future>(future: F) -> Result<F::Output, String> {
+fn block_on<F: Future>(future: F) -> Result<F::Output, String> {
     let runtime = tokio::runtime::Runtime::new().map_err(|e| format!("runtime: {e}"))?;
     Ok(runtime.block_on(future))
 }
@@ -220,7 +221,7 @@ fn expected_checksum(checksums: &str, asset_name: &str) -> Option<String> {
 }
 
 fn download_bytes(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
-    let url = url.to_string();
+    let url = url.to_owned();
     let client = client.clone();
     block_on(async move {
         let response = client
@@ -250,7 +251,7 @@ pub fn download_and_stage(data_dir: &Path, release: &UpdateRelease) -> Result<()
     let archive = download_bytes(&client, &release.asset_url)?;
     if let Some(checksum_url) = &release.checksum_url {
         let text = String::from_utf8(download_bytes(&client, checksum_url)?)
-            .map_err(|_| "checksum file is not UTF-8".to_string())?;
+            .map_err(|_| "checksum file is not UTF-8".to_owned())?;
         let Some(expected) = expected_checksum(&text, &release.asset_name) else {
             return Err(format!(
                 "checksum file has no entry for {}",
@@ -286,7 +287,10 @@ pub fn download_and_stage(data_dir: &Path, release: &UpdateRelease) -> Result<()
     let _ = std::fs::remove_file(&staged_path);
     if release.asset_name.ends_with(".tar.gz") {
         extract_tar_gz(&archive_path, executable_name, &staged_path)?;
-    } else if release.asset_name.ends_with(".zip") {
+    } else if Path::new(&release.asset_name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+    {
         extract_zip(&archive_path, executable_name, &staged_path)?;
     } else {
         return Err(format!(
@@ -297,7 +301,7 @@ pub fn download_and_stage(data_dir: &Path, release: &UpdateRelease) -> Result<()
     validate_executable(&staged_path)?;
     let pending = PendingUpdate {
         version: release.version.clone(),
-        executable: executable_name.to_string(),
+        executable: executable_name.to_owned(),
     };
     let pending_path = updates_dir.join("pending.json");
     std::fs::write(
@@ -316,12 +320,12 @@ fn validate_executable(path: &Path) -> Result<(), String> {
         .read(&mut magic)
         .map_err(|e| format!("read staged executable: {e}"))?;
     if read < 2 {
-        return Err("staged executable is empty or truncated".to_string());
+        return Err("staged executable is empty or truncated".to_owned());
     }
     #[cfg(target_os = "linux")]
     {
         if magic != [0x7f, b'E', b'L', b'F'] {
-            return Err("downloaded Linux archive did not contain an ELF executable".to_string());
+            return Err("downloaded Linux archive did not contain an ELF executable".to_owned());
         }
     }
     #[cfg(target_os = "windows")]
@@ -430,6 +434,7 @@ fn write_staged(path: &Path, contents: &[u8]) -> Result<(), String> {
 }
 
 /// Version of a staged update waiting for the next launch, if any.
+#[must_use]
 pub fn staged_version(data_dir: &Path) -> Option<String> {
     let pending_path = data_dir.join("updates").join("pending.json");
     let bytes = std::fs::read(&pending_path).ok()?;
@@ -466,11 +471,11 @@ pub fn apply_staged_update_and_relaunch(data_dir: &Path) -> Result<bool, String>
     let current = std::env::current_exe().map_err(|e| format!("current executable: {e}"))?;
     let dir = current
         .parent()
-        .ok_or_else(|| "current executable has no directory".to_string())?;
+        .ok_or_else(|| "current executable has no directory".to_owned())?;
     let file_name = current
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or_else(|| "current executable has no file name".to_string())?;
+        .ok_or_else(|| "current executable has no file name".to_owned())?;
     let temp = dir.join(format!("{file_name}.update-new"));
     let old = dir.join(format!("{file_name}.old"));
     let _ = std::fs::remove_file(&old);
@@ -584,11 +589,11 @@ mod tests {
         header[..name.len()].copy_from_slice(name.as_bytes());
         let octal = format!("{:07o}\0", 0o755);
         header[100..108].copy_from_slice(octal.as_bytes());
-        let size_text = format!("{:011o}\0", size);
+        let size_text = format!("{size:011o}\0");
         header[124..136].copy_from_slice(size_text.as_bytes());
         header[156] = b'0';
-        let sum: u32 = header.iter().map(|byte| *byte as u32).sum();
-        let checksum = format!("{:06o}\0 ", sum);
+        let sum: u32 = header.iter().map(|byte| u32::from(*byte)).sum();
+        let checksum = format!("{sum:06o}\0 ");
         header[148..156].copy_from_slice(checksum.as_bytes());
         header
     }

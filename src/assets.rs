@@ -97,7 +97,10 @@ mod tests {
                 .starts_with(b"<svg")
         );
         assert!(assets.load("icons/old.svg").unwrap().is_none());
-        assert!(!assets.list("").unwrap().is_empty());
-        assert!(!assets.list("icons/lucide").unwrap().is_empty());
+        assert_ne!(assets.list("").unwrap(), [] as [SharedString; 0]);
+        assert_ne!(
+            assets.list("icons/lucide").unwrap(),
+            [] as [SharedString; 0]
+        );
     }
 }

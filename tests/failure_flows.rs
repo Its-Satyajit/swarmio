@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 mod common;
 
 use common::{Seeder, create_torrent_fixture, generate_large_video, generate_video};
@@ -55,9 +83,11 @@ fn removing_torrent_during_playback_stops_cleanly_and_keeps_files() {
         {
             break (view.id.clone(), file.file_index, file.relative_path.clone());
         }
-        if Instant::now() > deadline {
-            panic!("torrent never resolved: {:?}", coordinator.state().torrents);
-        }
+        assert!(
+            Instant::now() <= deadline,
+            "torrent never resolved: {:?}",
+            coordinator.state().torrents
+        );
         std::thread::sleep(Duration::from_millis(25));
     };
 
@@ -77,13 +107,12 @@ fn removing_torrent_during_playback_stops_cleanly_and_keeps_files() {
         {
             break;
         }
-        if Instant::now() > deadline {
-            panic!(
-                "playback never started: player={:?} torrents={:?}",
-                coordinator.state().player,
-                coordinator.state().torrents
-            );
-        }
+        assert!(
+            Instant::now() <= deadline,
+            "playback never started: player={:?} torrents={:?}",
+            coordinator.state().player,
+            coordinator.state().torrents
+        );
         std::thread::sleep(Duration::from_millis(30));
     }
 
@@ -131,7 +160,7 @@ fn removing_torrent_during_playback_stops_cleanly_and_keeps_files() {
 fn no_peers_metadata_resolution_times_out_cleanly() {
     let tmp = tempfile::tempdir().unwrap();
     let download_dir = tmp.path().join("dl");
-    let manager = TorrentManager::new(SessionConfig::local_test(
+    let manager = TorrentManager::new(&SessionConfig::local_test(
         download_dir.clone(),
         Some(([127, 0, 0, 1], 0).into()),
     ))
@@ -139,7 +168,7 @@ fn no_peers_metadata_resolution_times_out_cleanly() {
     let magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=NoPeers&tr=http://127.0.0.1:1/announce";
     let started = Instant::now();
     let result = manager.add_torrent_blocking(
-        &TorrentInput::Magnet(magnet.to_string()),
+        &TorrentInput::Magnet(magnet.to_owned()),
         &download_dir,
         AddTorrentParams {
             disable_trackers: false,
@@ -179,7 +208,7 @@ fn interrupted_download_without_graceful_pause_recovers() {
     let download_dir = tmp.path().join("dl");
 
     {
-        let manager = TorrentManager::new(SessionConfig::local_test(
+        let manager = TorrentManager::new(&SessionConfig::local_test(
             download_dir.clone(),
             Some(([127, 0, 0, 1], 0).into()),
         ))
@@ -199,15 +228,14 @@ fn interrupted_download_without_graceful_pause_recovers() {
                 },
             )
             .unwrap();
-        let id = added.info_hash.clone();
+        let id = added.info_hash;
         manager.select_file(&id, 0).unwrap();
         manager.start_download(&id).unwrap();
         wait_until(
             || {
                 manager
                     .stats(&id)
-                    .map(|s| s.progress_bytes > 0 && s.progress_bytes < s.total_bytes)
-                    .unwrap_or(false)
+                    .is_some_and(|s| s.progress_bytes > 0 && s.progress_bytes < s.total_bytes)
             },
             Duration::from_secs(10),
             "partial progress before abrupt drop",
@@ -215,14 +243,14 @@ fn interrupted_download_without_graceful_pause_recovers() {
         // Drop without pausing or calling shutdown, like a terminated process.
     }
 
-    let manager = TorrentManager::new(SessionConfig::local_test(
+    let manager = TorrentManager::new(&SessionConfig::local_test(
         download_dir.clone(),
         Some(([127, 0, 0, 1], 0).into()),
     ))
     .unwrap();
     let added = manager
         .add_torrent_blocking(
-            &TorrentInput::TorrentFile(fixture.torrent_path.clone()),
+            &TorrentInput::TorrentFile(fixture.torrent_path),
             &download_dir,
             AddTorrentParams {
                 initial_peers: Some(vec![seeder.addr]),
@@ -232,11 +260,11 @@ fn interrupted_download_without_graceful_pause_recovers() {
             },
         )
         .unwrap();
-    let id = added.info_hash.clone();
+    let id = added.info_hash;
     manager.select_file(&id, 0).unwrap();
     manager.start_download(&id).unwrap();
     wait_until(
-        || manager.stats(&id).map(|s| s.finished).unwrap_or(false),
+        || manager.stats(&id).is_some_and(|s| s.finished),
         Duration::from_secs(20),
         "download completion after abrupt drop",
     );
@@ -261,13 +289,13 @@ fn blocked_output_path_reports_storage_error_cleanly() {
     // Occupy the output path with a directory before the torrent is added.
     std::fs::create_dir(download_dir.join("blocked.mp4")).unwrap();
 
-    let manager = TorrentManager::new(SessionConfig::local_test(
+    let manager = TorrentManager::new(&SessionConfig::local_test(
         download_dir.clone(),
         Some(([127, 0, 0, 1], 0).into()),
     ))
     .unwrap();
     let add_result = manager.add_torrent_blocking(
-        &TorrentInput::TorrentFile(fixture.torrent_path.clone()),
+        &TorrentInput::TorrentFile(fixture.torrent_path),
         &download_dir,
         AddTorrentParams {
             initial_peers: Some(vec![seeder.addr]),
@@ -279,10 +307,10 @@ fn blocked_output_path_reports_storage_error_cleanly() {
     match add_result {
         Err(e) => {
             // Storage error surfaced as a normal error, no panic.
-            assert!(!e.to_string().is_empty());
+            assert_ne!(e.to_string(), "");
         }
         Ok(added) => {
-            let id = added.info_hash.clone();
+            let id = added.info_hash;
             manager.select_file(&id, 0).unwrap();
             manager.start_download(&id).unwrap();
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -294,7 +322,7 @@ fn blocked_output_path_reports_storage_error_cleanly() {
                     break;
                 }
                 assert!(
-                    !manager.stats(&id).map(|s| s.finished).unwrap_or(false),
+                    !manager.stats(&id).is_some_and(|s| s.finished),
                     "blocked output path must not report completion"
                 );
                 if Instant::now() > deadline {
@@ -394,9 +422,11 @@ fn resume_recovers_failed_torrent_with_errored_handle() {
             if view.status == TorrentStatus::Completed {
                 break;
             }
-            if view.status == TorrentStatus::Failed {
-                panic!("resume did not recover: {:?}", view.error);
-            }
+            assert!(
+                view.status != TorrentStatus::Failed,
+                "resume did not recover: {:?}",
+                view.error
+            );
         }
         assert!(Instant::now() < deadline, "resume did not complete");
         std::thread::sleep(Duration::from_millis(25));

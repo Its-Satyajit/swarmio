@@ -2524,10 +2524,10 @@ fn dynamic(
     description: &str,
 ) -> Option<ComponentMetadata> {
     Some(ComponentMetadata {
-        id: id.to_string(),
-        component_type: component_type.to_string(),
+        id: id.to_owned(),
+        component_type: component_type.to_owned(),
         screen,
-        description: description.to_string(),
+        description: description.to_owned(),
         shortcut: None,
     })
 }
@@ -2541,17 +2541,18 @@ fn split_prefix_between<'a>(id: &'a str, prefix: &str, middle: &str) -> Option<(
 }
 
 /// Look up metadata for a stable component ID, including dynamic list rows.
+#[must_use]
 pub fn lookup(id: &str) -> Option<ComponentMetadata> {
     if let Some(spec) = STATIC_COMPONENTS.iter().find(|spec| spec.id == id) {
         return Some(ComponentMetadata {
-            id: spec.id.to_string(),
-            component_type: spec.component_type.to_string(),
+            id: spec.id.to_owned(),
+            component_type: spec.component_type.to_owned(),
             screen: spec.screen,
-            description: spec.description.to_string(),
+            description: spec.description.to_owned(),
             shortcut: spec.shortcut,
         });
     }
-    let id = id.to_string();
+    let id = id.to_owned();
     if suffix_after(&id, "home.torrent.", ".details").is_some() {
         dynamic(&id, "button", "home", "Open torrent details")
     } else if suffix_after(&id, "home.torrent.", ".pause").is_some() {
@@ -3069,8 +3070,8 @@ mod tests {
         let mut ids = HashSet::new();
         for spec in STATIC_COMPONENTS {
             assert!(ids.insert(spec.id), "duplicate component id {}", spec.id);
-            assert!(!spec.component_type.is_empty());
-            assert!(!spec.description.is_empty());
+            assert_ne!(spec.component_type, "");
+            assert_ne!(spec.description, "");
         }
         assert!(lookup("add_video.submit").is_some());
         assert!(lookup("shell.add_video").is_some());

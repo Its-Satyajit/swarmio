@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 //! Compatibility tests for qBittorrent Nova 3 search plugins.
 //!
 //! Every case runs through the vendored upstream runtime (`assets/nova3/`,
@@ -64,9 +92,9 @@ impl Harness {
         let cancel = Arc::new(AtomicBool::new(false));
         self.manager.search(
             SearchRequest {
-                query: query.to_string(),
-                category: category.to_string(),
-                engines: engines.iter().map(|e| e.to_string()).collect(),
+                query: query.to_owned(),
+                category: category.to_owned(),
+                engines: engines.iter().map(ToString::to_string).collect(),
             },
             1,
             cancel,
@@ -101,9 +129,9 @@ impl Harness {
         let cancel = Arc::new(AtomicBool::new(false));
         self.manager.search(
             SearchRequest {
-                query: query.to_string(),
-                category: "all".to_string(),
-                engines: engines.iter().map(|e| e.to_string()).collect(),
+                query: query.to_owned(),
+                category: "all".to_owned(),
+                engines: engines.iter().map(ToString::to_string).collect(),
             },
             1,
             cancel,
@@ -139,7 +167,7 @@ fn serve(routes: Vec<(&'static str, &'static str, Vec<u8>)>) -> SocketAddr {
             let mut buffer = [0u8; 2048];
             let read = stream.read(&mut buffer).unwrap_or(0);
             let request = String::from_utf8_lossy(&buffer[..read]);
-            let path = request.split_whitespace().nth(1).unwrap_or("/").to_string();
+            let path = request.split_whitespace().nth(1).unwrap_or("/").to_owned();
             let found = routes
                 .iter()
                 .find(|(route, _, _)| *route == path)
@@ -170,7 +198,7 @@ fn serve_mutable(initial: Vec<u8>) -> (SocketAddr, Arc<Mutex<Option<Vec<u8>>>>) 
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind local test server");
     let addr = listener.local_addr().unwrap();
     let body = Arc::new(Mutex::new(Some(initial)));
-    let shared = body.clone();
+    let shared = Arc::clone(&body);
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
@@ -270,7 +298,7 @@ fn multiple_categories_are_declared_and_filter_searches() {
     let plugin = &h.manager.plugins()[0];
     assert_eq!(
         plugin.categories,
-        vec!["movies".to_string(), "music".to_string(), "tv".to_string()]
+        vec!["movies".to_owned(), "music".to_owned(), "tv".to_owned()]
     );
 
     // The plugin runs for the categories it declares ...
@@ -533,12 +561,15 @@ fn disabled_plugins_do_not_run_and_can_be_removed() {
         category: "all".into(),
         engines: Vec::new(),
     };
-    assert!(h.manager.resolve_engines(&request).is_empty());
+    assert_eq!(
+        h.manager.resolve_engines(&request),
+        [] as [(String, String); 0]
+    );
     h.manager.set_enabled("minimal", true).unwrap();
     assert_eq!(h.manager.resolve_engines(&request).len(), 1);
 
     h.manager.remove("minimal").unwrap();
-    assert!(h.manager.plugins().is_empty());
+    assert_eq!(h.manager.plugins(), []);
     assert!(
         !h.data_dir()
             .join("search/nova3/engines/minimal.py")
@@ -546,7 +577,7 @@ fn disabled_plugins_do_not_run_and_can_be_removed() {
     );
     // The database row is gone too, so a fresh manager does not resurrect it.
     let reloaded = SearchPluginManager::new(&h.data_dir(), None);
-    assert!(reloaded.plugins().is_empty());
+    assert_eq!(reloaded.plugins(), []);
 }
 
 #[test]
@@ -592,7 +623,7 @@ fn slow_plugin_times_out_without_blocking_the_search() {
     h.install("slow.py");
     let started = Instant::now();
     let (results, reports, cancelled) = h.search("q", "all", &["slow"]);
-    assert!(results.is_empty());
+    assert_eq!(results, [] as [swarmio::search::SearchResult; 0]);
     assert!(!cancelled);
     assert!(
         reports[0]
@@ -626,7 +657,7 @@ fn running_search_can_be_cancelled() {
             engines: vec!["slow".into()],
         },
         7,
-        cancel.clone(),
+        Arc::clone(&cancel),
         tx,
     );
     std::thread::sleep(Duration::from_millis(400));
@@ -645,7 +676,7 @@ fn running_search_can_be_cancelled() {
             ..
         } => {
             assert_eq!(request_id, 7);
-            assert!(results.is_empty());
+            assert_eq!(results, [] as [swarmio::search::SearchResult; 0]);
             assert!(cancelled, "cancellation is reported to the UI");
         }
         other => panic!("unexpected event: {other:?}"),
@@ -725,7 +756,7 @@ fn multi_threaded_plugin_with_many_workers_runs_under_memory_cap() {
 fn real_community_plugins_smoke() {
     let dir = std::env::var("SWARMIO_REAL_PLUGIN_DIR")
         .expect("set SWARMIO_REAL_PLUGIN_DIR to a folder of qBittorrent plugin .py files");
-    let query = std::env::var("SWARMIO_REAL_PLUGIN_QUERY").unwrap_or_else(|_| "ubuntu".to_string());
+    let query = std::env::var("SWARMIO_REAL_PLUGIN_QUERY").unwrap_or_else(|_| "ubuntu".to_owned());
     let mut h = Harness::new();
     let mut installed = Vec::new();
     for entry in std::fs::read_dir(&dir).unwrap() {
@@ -749,9 +780,7 @@ fn real_community_plugins_smoke() {
             }
         }
     }
-    if installed.is_empty() {
-        panic!("no community plugin installed");
-    }
+    assert!(!installed.is_empty(), "no community plugin installed");
     h.manager.set_timeouts(
         Duration::from_secs(25),
         Duration::from_secs(25),
@@ -1024,7 +1053,7 @@ fn update_all_from_sources_summarizes_updates_local_skips_and_failures() {
     *body_b.lock().unwrap() = None;
 
     let summary = h.manager.update_all_from_sources();
-    assert_eq!(summary.updated, vec!["Minimal Test Engine".to_string()]);
+    assert_eq!(summary.updated, vec!["Minimal Test Engine".to_owned()]);
     assert_eq!(summary.up_to_date, 0);
     assert_eq!(summary.skipped_local, 1);
     assert_eq!(summary.failed.len(), 1);
@@ -1050,7 +1079,7 @@ fn update_all_from_sources_summarizes_updates_local_skips_and_failures() {
     );
 
     let second = h.manager.update_all_from_sources();
-    assert!(second.updated.is_empty());
+    assert_eq!(second.updated, [] as [String; 0]);
     assert_eq!(second.up_to_date, 1);
     assert_eq!(second.failed.len(), 1);
     assert_eq!(second.skipped_local, 1);
@@ -1099,7 +1128,7 @@ fn coordinator_auto_updates_on_startup_and_manual_command_updates() {
 
     *body.lock().unwrap() = Some(minimal_with_version("1.2"));
     coordinator.execute(Command::SearchUpdatePlugin {
-        engine: "minimal".to_string(),
+        engine: "minimal".to_owned(),
     });
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
@@ -1145,7 +1174,7 @@ fn coordinator_installs_multiple_plugin_urls_and_reports_partial_failures() {
         urls: vec![
             minimal_url.clone(),
             discover_url.clone(),
-            "ftp://example.org/bad.py".to_string(),
+            "ftp://example.org/bad.py".to_owned(),
         ],
     });
     let progress = coordinator
@@ -1304,7 +1333,7 @@ fn auto_disable_requires_five_failed_samples_and_persists_disable() {
     let disabled = h.manager.auto_disable_unreliable_plugins();
     assert_eq!(disabled.len(), 1);
     assert_eq!(disabled[0].engine, "minimal");
-    assert_eq!(disabled[0].categories, vec!["all".to_string()]);
+    assert_eq!(disabled[0].categories, vec!["all".to_owned()]);
     assert_eq!(disabled[0].samples, 5);
     assert_eq!(disabled[0].successes, 0);
     assert_eq!(disabled[0].failures, 5);
@@ -1398,7 +1427,7 @@ fn auto_disable_protects_plugins_with_a_healthy_supported_category() {
     assert!(disabled[0].success_rate < 0.30);
     let mut categories = disabled[0].categories.clone();
     categories.sort();
-    assert_eq!(categories, vec!["movies".to_string(), "tv".to_string()]);
+    assert_eq!(categories, vec!["movies".to_owned(), "tv".to_owned()]);
     assert!(!h.manager.plugins()[0].enabled);
 }
 
@@ -1437,10 +1466,10 @@ fn coordinator_auto_disables_unreliable_plugin_after_search() {
     }
 
     coordinator.execute(Command::SearchSetQuery {
-        query: "matrix".to_string(),
+        query: "matrix".to_owned(),
     });
     coordinator.execute(Command::SearchSetCategory {
-        category: "all".to_string(),
+        category: "all".to_owned(),
     });
     for attempt in 1..=5 {
         coordinator.execute(Command::SearchRun);
@@ -1535,10 +1564,10 @@ fn coordinator_does_not_auto_disable_when_setting_is_off() {
     }
 
     coordinator.execute(Command::SearchSetQuery {
-        query: "matrix".to_string(),
+        query: "matrix".to_owned(),
     });
     coordinator.execute(Command::SearchSetCategory {
-        category: "all".to_string(),
+        category: "all".to_owned(),
     });
     for attempt in 1..=5 {
         coordinator.execute(Command::SearchRun);
@@ -1678,7 +1707,10 @@ class nonvideo:
     .unwrap();
     h.manager.install_file(&plugin, None).unwrap();
     let report = h.manager.test_plugin("nonvideo").expect("test runs");
-    assert!(report.categories.is_empty());
+    assert_eq!(
+        report.categories,
+        [] as [swarmio::search::PluginTestCategoryResult; 0]
+    );
     assert!(
         report
             .summary()
@@ -1713,7 +1745,7 @@ fn coordinator_plugin_test_reports_video_categories() {
         std::thread::sleep(Duration::from_millis(25));
     }
     coordinator.execute(Command::SearchTestPlugin {
-        engine: "discover".to_string(),
+        engine: "discover".to_owned(),
     });
     let state = coordinator
         .state()
@@ -1754,7 +1786,7 @@ fn coordinator_skips_auto_disable_for_cancelled_search() {
     let download_dir = tmp.path().join("downloads");
     {
         let db = Arc::new(Database::open(&data_dir.join("library.sqlite3")).unwrap());
-        let mut manager = SearchPluginManager::new(&data_dir, Some(db.clone()));
+        let mut manager = SearchPluginManager::new(&data_dir, Some(Arc::clone(&db)));
         manager.install_file(&fixture("boom.py"), None).unwrap();
         db.save_engine_reliability(&SavedReliability {
             engine: "boom".into(),
@@ -1847,9 +1879,9 @@ fn coordinator_bulk_plugin_actions_enable_disable_and_remove() {
     assert_eq!(
         enabled,
         vec![
-            ("discover".to_string(), true),
-            ("minimal".to_string(), false),
-            ("multcat".to_string(), false),
+            ("discover".to_owned(), true),
+            ("minimal".to_owned(), false),
+            ("multcat".to_owned(), false),
         ]
     );
     let message = coordinator.state().search.plugin_message.clone().unwrap();

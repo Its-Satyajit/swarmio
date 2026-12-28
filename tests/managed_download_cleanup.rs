@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 //! Ownership and filesystem safety tests for managed download cleanup.
 //! Every test uses temporary directories and an isolated database.
 
@@ -35,7 +63,7 @@ fn claim_file(
     drop(file);
     let canonical_root = std::fs::canonicalize(root).unwrap();
     let canonical_file = std::fs::canonicalize(&absolute).unwrap();
-    let tracker = DatabaseFileTracker::new(Some(db.clone()));
+    let tracker = DatabaseFileTracker::new(Some(Arc::clone(&db)));
     tracker.record_created(
         info_hash,
         file_index,
@@ -82,13 +110,19 @@ fn pre_existing_and_unowned_files_are_never_claimed_or_deleted() {
     std::fs::write(&path, b"user data").unwrap();
 
     // A pre-existing file yields no ownership record; cleanup has nothing to act on.
-    assert!(db.list_managed_downloads().unwrap().is_empty());
+    assert_eq!(
+        db.list_managed_downloads().unwrap(),
+        [] as [swarmio::persistence::managed_downloads::ManagedDownloadRecord; 0]
+    );
     assert!(path.exists());
 
     // Local media has no managed record at all.
     let local = tmp.path().join("LocalClip.mp4");
     std::fs::write(&local, b"local").unwrap();
-    assert!(db.list_managed_downloads().unwrap().is_empty());
+    assert_eq!(
+        db.list_managed_downloads().unwrap(),
+        [] as [swarmio::persistence::managed_downloads::ManagedDownloadRecord; 0]
+    );
     assert!(local.exists());
 }
 
@@ -104,7 +138,7 @@ fn path_traversal_outside_managed_root_is_refused() {
     let fine = claim_file(&db, &root, "inside.mkv", "hash-b", 0);
     let mut record = record_for(&db, "hash-b");
     // Forge a record that tries to escape the managed root.
-    record.relative_path = "../outside.mkv".to_string();
+    record.relative_path = "../outside.mkv".to_owned();
     record.managed_file_path = outside.to_string_lossy().to_string();
     assert!(matches!(
         delete_owned_file(&record),
@@ -151,7 +185,7 @@ fn symlink_cannot_redirect_cleanup() {
     let _real = claim_file(&db, &root, "real.mkv", "hash-d", 0);
     let mut record = record_for(&db, "hash-d");
     // A trustworthy-looking record whose path is now a symlink.
-    record.relative_path = "link.mkv".to_string();
+    record.relative_path = "link.mkv".to_owned();
     record.managed_file_path = link.to_string_lossy().to_string();
     assert!(matches!(
         delete_owned_file(&record),
@@ -176,7 +210,7 @@ fn symlinked_parent_directory_is_refused() {
 
     let inside = claim_file(&db, &root, "safe.mkv", "hash-e", 0);
     let mut record = record_for(&db, "hash-e");
-    record.relative_path = "linked/Movie.mkv".to_string();
+    record.relative_path = "linked/Movie.mkv".to_owned();
     record.managed_file_path = root.join("linked/Movie.mkv").to_string_lossy().to_string();
     assert!(matches!(
         delete_owned_file(&record),
@@ -268,7 +302,7 @@ fn keep_downloaded_files_defaults_off_and_persists_across_restart() {
     {
         let db = Arc::new(Database::open(&db_path).unwrap());
         assert!(db.schema_version().unwrap() >= 11);
-        let library = LibraryManager::new(Some(db.clone()));
+        let library = LibraryManager::new(Some(db));
         let settings = library.load_settings();
         assert_eq!(settings, AppSettings::default());
         assert!(!settings.keep_downloaded_files, "default must be OFF");

@@ -41,6 +41,7 @@ const PENDING_DB: &str = "library.sqlite3.pending-restore";
 
 /// Install a restored database that could not replace the live one during
 /// `restore_backup`. Returns true when a pending database was installed.
+#[must_use]
 pub fn apply_pending_restore(data_dir: &Path) -> bool {
     let pending = data_dir.join(PENDING_DB);
     if !pending.is_file() {
@@ -79,6 +80,7 @@ pub struct BackupManifest {
 
 impl BackupManifest {
     /// Total bytes of the archive entries recorded in the manifest.
+    #[must_use]
     pub fn entry_count(&self) -> usize {
         self.entries.len()
     }
@@ -155,7 +157,7 @@ pub fn create_backup(
 
     let mut entries: Vec<BackupEntry> = Vec::new();
     entries.push(BackupEntry {
-        archive_name: DATABASE_ENTRY.to_string(),
+        archive_name: DATABASE_ENTRY.to_owned(),
         source: snapshot_path.clone(),
     });
     let engines = engines_dir(data_dir);
@@ -221,15 +223,12 @@ fn generate_backup_archive(
         let plugins: Vec<String> = entries
             .iter()
             .filter_map(|entry| entry.archive_name.strip_prefix(PLUGINS_PREFIX))
-            .map(|name| name.trim_end_matches(".py").to_string())
+            .map(|name| name.trim_end_matches(".py").to_owned())
             .collect();
         let counts = BackupCounts {
-            torrents: db.list_torrents().map(|rows| rows.len()).unwrap_or(0),
-            media_items: db.load_media_items().map(|rows| rows.len()).unwrap_or(0),
-            history: db
-                .list_history(usize::MAX)
-                .map(|rows| rows.len())
-                .unwrap_or(0),
+            torrents: db.list_torrents().map_or(0, |rows| rows.len()),
+            media_items: db.load_media_items().map_or(0, |rows| rows.len()),
+            history: db.list_history(usize::MAX).map_or(0, |rows| rows.len()),
             plugins: plugins.len(),
             artwork_files: entries
                 .iter()
@@ -242,8 +241,8 @@ fn generate_backup_archive(
         };
         let manifest = BackupManifest {
             format: BACKUP_FORMAT,
-            app: BACKUP_APP.to_string(),
-            app_version: env!("CARGO_PKG_VERSION").to_string(),
+            app: BACKUP_APP.to_owned(),
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
             schema_version: db.schema_version().unwrap_or(0),
             created_at: now_unix(),
             download_dir: download_dir.to_string_lossy().to_string(),
@@ -278,7 +277,7 @@ fn read_manifest<R: Read + std::io::Seek>(
 ) -> Result<BackupManifest, String> {
     let mut file = archive
         .by_name(MANIFEST_ENTRY)
-        .map_err(|_| "this is not a Swarmio backup (no manifest)".to_string())?;
+        .map_err(|_| "this is not a Swarmio backup (no manifest)".to_owned())?;
     let mut json = String::new();
     file.read_to_string(&mut json)
         .map_err(|error| format!("cannot read the manifest: {error}"))?;
@@ -347,10 +346,7 @@ pub fn restore_backup(path: &Path, data_dir: &Path) -> Result<BackupManifest, St
         let mut entry = archive
             .by_index(index)
             .map_err(|error| format!("cannot read archive entry {index}: {error}"))?;
-        let entry_name = entry
-            .name()
-            .map(|name| name.to_string())
-            .unwrap_or_default();
+        let entry_name = entry.name().map_or_default(|name| name.to_string());
         let Some(relative) = entry.enclosed_name() else {
             let _ = fs::remove_dir_all(&staging);
             return Err(format!(
@@ -376,7 +372,7 @@ pub fn restore_backup(path: &Path, data_dir: &Path) -> Result<BackupManifest, St
     let restored_db = staging.join(DATABASE_ENTRY);
     if !restored_db.is_file() {
         let _ = fs::remove_dir_all(&staging);
-        return Err("the backup does not contain a library database".to_string());
+        return Err("the backup does not contain a library database".to_owned());
     }
 
     // Swap the database first: a failure afterwards leaves a valid, if partly
@@ -441,6 +437,7 @@ fn apply_directory(source: &Path, target: &Path, extension: Option<&str>) -> Res
 }
 
 /// Default file name suggested by the save dialog.
+#[must_use]
 pub fn suggested_file_name() -> String {
     let stamp = chrono_like_stamp(now_unix());
     format!("swarmio-{stamp}.{BACKUP_EXTENSION}")
@@ -512,15 +509,12 @@ mod tests {
     }
 
     fn zip_names(path: &Path) -> Vec<String> {
-        let file = std::fs::File::open(path).unwrap();
+        let file = fs::File::open(path).unwrap();
         let mut archive = ZipArchive::new(std::io::BufReader::new(file)).unwrap();
         (0..archive.len())
             .map(|index| {
                 let entry = archive.by_index(index).unwrap();
-                entry
-                    .name()
-                    .map(|name| name.to_string())
-                    .unwrap_or_default()
+                entry.name().map_or_default(|name| name.to_string())
             })
             .collect()
     }
@@ -533,7 +527,7 @@ mod tests {
         let backup = tmp.path().join("snapshot.swarmiobackup");
         let manifest = create_backup(&data, Path::new("/downloads"), &db, &backup).unwrap();
         assert_eq!(manifest.format, BACKUP_FORMAT);
-        assert_eq!(manifest.plugins, vec!["demo".to_string()]);
+        assert_eq!(manifest.plugins, vec!["demo".to_owned()]);
         assert_eq!(manifest.counts.plugins, 1);
         assert_eq!(manifest.counts.artwork_files, 1);
         assert_eq!(manifest.counts.torrent_state_files, 1);
@@ -548,7 +542,7 @@ mod tests {
             "torrent-state/session.json",
         ] {
             assert!(
-                names.contains(&expected.to_string()),
+                names.contains(&expected.to_owned()),
                 "missing {expected}: {names:?}"
             );
         }
@@ -669,11 +663,11 @@ mod tests {
     fn newer_schema_version_is_rejected() {
         let manifest = BackupManifest {
             format: BACKUP_FORMAT,
-            app: BACKUP_APP.to_string(),
-            app_version: "9.9.9".to_string(),
+            app: BACKUP_APP.to_owned(),
+            app_version: "9.9.9".to_owned(),
             schema_version: crate::persistence::migrations::LATEST_VERSION + 1,
             created_at: 0,
-            download_dir: "/tmp".to_string(),
+            download_dir: "/tmp".to_owned(),
             counts: BackupCounts::default(),
             plugins: Vec::new(),
             entries: Vec::new(),

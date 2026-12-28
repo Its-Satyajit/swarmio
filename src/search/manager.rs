@@ -90,7 +90,7 @@ impl InstalledPlugin {
             categories: saved
                 .categories
                 .split_whitespace()
-                .map(|c| c.to_string())
+                .map(str::to_owned)
                 .collect(),
             version: saved.version.clone(),
             author: saved.author.clone(),
@@ -113,17 +113,20 @@ pub enum PluginUpdateOutcome {
 }
 
 impl PluginUpdateOutcome {
+    #[must_use]
     pub fn plugin(&self) -> &InstalledPlugin {
         match self {
             Self::Updated(plugin) | Self::UpToDate(plugin) => plugin,
         }
     }
 
+    #[must_use]
     pub fn updated(&self) -> bool {
         matches!(self, Self::Updated(_))
     }
 
     /// User-facing one-line result for a single-plugin update action.
+    #[must_use]
     pub fn message(&self) -> String {
         match self {
             Self::Updated(plugin) => match plugin.version.as_deref() {
@@ -148,21 +151,24 @@ pub struct PluginUpdateSummary {
 }
 
 impl PluginUpdateSummary {
+    #[must_use]
     pub fn checked(&self) -> usize {
         self.updated.len() + self.up_to_date + self.failed.len()
     }
 
+    #[must_use]
     pub fn has_failures(&self) -> bool {
         !self.failed.is_empty()
     }
 
     /// User-facing summary for a manual check or an automatic update pass.
+    #[must_use]
     pub fn message(&self) -> String {
         if self.checked() == 0 {
             return if self.skipped_local > 0 {
-                "No URL-installed plugins to update".to_string()
+                "No URL-installed plugins to update".to_owned()
             } else {
-                "No plugins installed to update".to_string()
+                "No plugins installed to update".to_owned()
             };
         }
         let mut parts = Vec::new();
@@ -203,6 +209,7 @@ pub const PLUGIN_TEST_ALL_QUERY: &str = "matrix";
 
 /// Categories and queries to test a plugin with: its declared video-related
 /// categories only, or `all` when it declares no categories at all.
+#[must_use]
 pub fn plugin_test_queries(categories: &[String]) -> Vec<(String, String)> {
     let mut queries: Vec<(String, String)> = PLUGIN_TEST_CATEGORIES
         .iter()
@@ -210,7 +217,7 @@ pub fn plugin_test_queries(categories: &[String]) -> Vec<(String, String)> {
         .map(|(category, query)| (category.to_string(), query.to_string()))
         .collect();
     if queries.is_empty() && categories.is_empty() {
-        queries.push(("all".to_string(), PLUGIN_TEST_ALL_QUERY.to_string()));
+        queries.push(("all".to_owned(), PLUGIN_TEST_ALL_QUERY.to_owned()));
     }
     queries
 }
@@ -227,6 +234,7 @@ pub struct PluginTestCategoryResult {
 }
 
 impl PluginTestCategoryResult {
+    #[must_use]
     pub fn passed(&self) -> bool {
         self.error.is_none()
     }
@@ -241,6 +249,7 @@ pub struct PluginTestReport {
 }
 
 impl PluginTestReport {
+    #[must_use]
     pub fn passed_count(&self) -> usize {
         self.categories
             .iter()
@@ -248,15 +257,16 @@ impl PluginTestReport {
             .count()
     }
 
+    #[must_use]
     pub fn all_passed(&self) -> bool {
-        !self.categories.is_empty() && self.categories.iter().all(|result| result.passed())
+        !self.categories.is_empty() && self.categories.iter().all(PluginTestCategoryResult::passed)
     }
 
     /// One-line summary for state and accessibility labels.
+    #[must_use]
     pub fn summary(&self) -> String {
         if self.categories.is_empty() {
-            return "No video-related categories declared (only anime, movies, TV and music are tested)"
-                .to_string();
+            return "No video-related categories declared (only anime, movies, TV and music are tested)".to_owned();
         }
         let parts = self
             .categories
@@ -311,6 +321,7 @@ pub struct SearchPaths {
 }
 
 impl SearchPaths {
+    #[must_use]
     pub fn new(data_dir: &Path) -> Self {
         let root = data_dir.join("search");
         let nova_dir = root.join("nova3");
@@ -341,6 +352,7 @@ pub struct AutoDisabledPlugin {
 
 impl AutoDisabledPlugin {
     /// One-line summary for notifications and plugin status messages.
+    #[must_use]
     pub fn summary(&self) -> String {
         format!(
             "{} ({}: {}/{} succeeded)",
@@ -355,7 +367,7 @@ impl AutoDisabledPlugin {
 pub struct SearchPluginManager {
     paths: SearchPaths,
     db: Option<Arc<Database>>,
-    python: std::result::Result<PythonRuntime, String>,
+    python: Result<PythonRuntime, String>,
     runtime_error: Option<String>,
     plugins: Vec<InstalledPlugin>,
     search_timeout: Duration,
@@ -388,8 +400,7 @@ impl SearchPluginManager {
         let reliability = db
             .as_ref()
             .and_then(|db| db.load_engine_reliability().ok())
-            .map(reliability_map)
-            .unwrap_or_default();
+            .map_or_default(reliability_map);
         let mut manager = Self {
             paths,
             db,
@@ -419,14 +430,16 @@ impl SearchPluginManager {
         self.max_concurrent_engines = max_concurrent.max(1);
     }
 
+    #[must_use]
     pub fn paths(&self) -> &SearchPaths {
         &self.paths
     }
 
-    pub fn python(&self) -> std::result::Result<&PythonRuntime, &str> {
-        self.python.as_ref().map_err(|e| e.as_str())
+    pub fn python(&self) -> Result<&PythonRuntime, &str> {
+        self.python.as_ref().map_err(String::as_str)
     }
 
+    #[must_use]
     pub fn runtime_error(&self) -> Option<&str> {
         self.runtime_error.as_deref()
     }
@@ -434,7 +447,7 @@ impl SearchPluginManager {
     /// Re-detect the Python runtime after the user installed or changed it.
     /// Returns the runtime description (`Python 3.x.y`) or the error message.
     /// Does not run any plugin code; the caller can trigger a normal refresh.
-    pub fn recheck_python(&mut self) -> std::result::Result<String, String> {
+    pub fn recheck_python(&mut self) -> Result<String, String> {
         if self.runtime_error.is_none() {
             self.python = nova::detect_python();
         }
@@ -444,6 +457,7 @@ impl SearchPluginManager {
         }
     }
 
+    #[must_use]
     pub fn plugins(&self) -> &[InstalledPlugin] {
         &self.plugins
     }
@@ -502,7 +516,7 @@ impl SearchPluginManager {
                 if let Some(stem) = path.file_stem().and_then(|s| s.to_str())
                     && validate_engine_name(stem).is_ok()
                 {
-                    engines.push(stem.to_string());
+                    engines.push(stem.to_owned());
                 }
             }
         }
@@ -512,8 +526,7 @@ impl SearchPluginManager {
 
     fn header_of(&self, engine: &str) -> crate::search::plugin::PluginHeader {
         std::fs::read_to_string(self.paths.engines_dir.join(format!("{engine}.py")))
-            .map(|source| parse_header(&source))
-            .unwrap_or_default()
+            .map_or_default(|source| parse_header(&source))
     }
 
     fn work_subdir(&self, prefix: &str, id: u64) -> PathBuf {
@@ -546,8 +559,7 @@ impl SearchPluginManager {
         );
         let names: Vec<String> = names_outcome
             .as_ref()
-            .map(|o| parse_engine_names(&o.stdout))
-            .unwrap_or_default();
+            .map_or_default(|o| parse_engine_names(&o.stdout));
         let caps_outcome = nova::run_nova(
             &python.path,
             &self.paths.nova_dir,
@@ -559,8 +571,7 @@ impl SearchPluginManager {
         );
         let capabilities: HashMap<String, EngineCapability> = caps_outcome
             .as_ref()
-            .map(|o| parse_capabilities(&o.stdout))
-            .unwrap_or_default()
+            .map_or_default(|o| parse_capabilities(&o.stdout))
             .into_iter()
             .map(|cap| (cap.engine.clone(), cap))
             .collect();
@@ -573,10 +584,10 @@ impl SearchPluginManager {
                 plugin.last_error = None;
                 if let Some(cap) = capabilities.get(&plugin.engine) {
                     if !cap.name.is_empty() {
-                        plugin.name = cap.name.clone();
+                        plugin.name.clone_from(&cap.name);
                     }
-                    plugin.site_url = cap.url.clone();
-                    plugin.categories = cap.categories.clone();
+                    plugin.site_url.clone_from(&cap.url);
+                    plugin.categories.clone_from(&cap.categories);
                 }
             } else {
                 plugin.last_error = Some(self.diagnose_import(&python, &plugin.engine));
@@ -600,13 +611,14 @@ impl SearchPluginManager {
                     getattr(module, sys.argv[2])";
         let args = vec![
             self.paths.nova_dir.to_string_lossy().to_string(),
-            engine.to_string(),
+            engine.to_owned(),
         ];
         let outcome = nova::run_python_code(
             &python.path,
             code,
             &args,
             self.workspace(&workdir),
+            &[self.paths.nova_dir.as_path()],
             Limits::new(self.control_timeout),
             None,
         );
@@ -623,7 +635,7 @@ impl SearchPluginManager {
                     error_tail(text)
                 }
             }
-            Ok(_) => "Nova could not import the plugin".to_string(),
+            Ok(_) => "Nova could not import the plugin".to_owned(),
             Err(error) => error,
         }
     }
@@ -657,7 +669,7 @@ impl SearchPluginManager {
         &mut self,
         source_path: &Path,
         source_url: Option<String>,
-    ) -> std::result::Result<InstalledPlugin, String> {
+    ) -> Result<InstalledPlugin, String> {
         let python = self
             .python
             .clone()
@@ -665,21 +677,31 @@ impl SearchPluginManager {
         let file_name = source_path
             .file_name()
             .and_then(|name| name.to_str())
-            .ok_or_else(|| "plugin path has no file name".to_string())?;
+            .ok_or_else(|| "plugin path has no file name".to_owned())?;
         let lower = file_name.to_ascii_lowercase();
-        if lower.ends_with(".zip") || lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+        if Path::new(&lower)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+            || lower.ends_with(".tar.gz")
+            || Path::new(&lower)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("tgz"))
+        {
             return Err(
                 "packaged plugin archives are not supported: extract the archive and install the \
                  .py plugin file inside it"
                     .into(),
             );
         }
-        if !lower.ends_with(".py") {
+        if !Path::new(&lower)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("py"))
+        {
             return Err(format!(
                 "'{file_name}' is not a qBittorrent search plugin: expected a .py file"
             ));
         }
-        let engine = file_name.trim_end_matches(".py").to_string();
+        let engine = file_name.trim_end_matches(".py").to_owned();
         validate_engine_name(&engine)?;
         let metadata = std::fs::metadata(source_path)
             .map_err(|e| format!("cannot read {}: {e}", source_path.display()))?;
@@ -708,7 +730,7 @@ impl SearchPluginManager {
         header: crate::search::plugin::PluginHeader,
         source_url: Option<String>,
         python: &PythonRuntime,
-    ) -> std::result::Result<InstalledPlugin, String> {
+    ) -> Result<InstalledPlugin, String> {
         let target = self.paths.engines_dir.join(format!("{engine}.py"));
         let previous = std::fs::read(&target).ok();
         std::fs::write(&target, source)
@@ -727,14 +749,11 @@ impl SearchPluginManager {
             limits,
             None,
         );
-        let importable = names_outcome
-            .as_ref()
-            .map(|outcome| {
-                parse_engine_names(&outcome.stdout)
-                    .iter()
-                    .any(|name| name == engine)
-            })
-            .unwrap_or(false);
+        let importable = names_outcome.as_ref().is_ok_and(|outcome| {
+            parse_engine_names(&outcome.stdout)
+                .iter()
+                .any(|name| name == engine)
+        });
         if !importable {
             let error = self.diagnose_import(python, engine);
             let _ = std::fs::remove_dir_all(&workdir);
@@ -767,28 +786,24 @@ impl SearchPluginManager {
         });
         let existing = self.plugins.iter().find(|p| p.engine == engine).cloned();
         let now = now_unix();
-        let installed_at = existing.as_ref().map(|p| p.installed_at).unwrap_or(now);
+        let installed_at = existing.as_ref().map_or(now, |p| p.installed_at);
         let updated_at = if existing.is_some() {
             now
         } else {
             installed_at
         };
         let plugin = InstalledPlugin {
-            engine: engine.to_string(),
+            engine: engine.to_owned(),
             name: capability
                 .as_ref()
                 .filter(|cap| !cap.name.is_empty())
-                .map(|cap| cap.name.clone())
-                .unwrap_or_else(|| engine.to_string()),
-            site_url: capability
-                .as_ref()
-                .map(|cap| cap.url.clone())
-                .unwrap_or_default(),
-            categories: capability.map(|cap| cap.categories).unwrap_or_default(),
+                .map_or_else(|| engine.to_owned(), |cap| cap.name.clone()),
+            site_url: capability.as_ref().map_or_default(|cap| cap.url.clone()),
+            categories: capability.map_or_default(|cap| cap.categories),
             version: header.version,
             author: header.author,
             source_url: source_url.or_else(|| existing.as_ref().and_then(|p| p.source_url.clone())),
-            enabled: existing.as_ref().map(|p| p.enabled).unwrap_or(true),
+            enabled: existing.as_ref().is_none_or(|p| p.enabled),
             installed_at,
             updated_at,
             last_error: None,
@@ -800,7 +815,7 @@ impl SearchPluginManager {
     /// Download a plugin source from an HTTP(S) URL and install it.
     ///
     /// Fetching never executes anything; installation runs the pod.
-    pub fn install_url(&mut self, url: &str) -> std::result::Result<InstalledPlugin, String> {
+    pub fn install_url(&mut self, url: &str) -> Result<InstalledPlugin, String> {
         let parsed = url::Url::parse(url.trim()).map_err(|e| format!("invalid plugin URL: {e}"))?;
         if !matches!(parsed.scheme(), "http" | "https") {
             return Err(format!(
@@ -813,15 +828,18 @@ impl SearchPluginManager {
             .path_segments()
             .and_then(|mut segments| segments.next_back())
             .filter(|name| !name.is_empty())
-            .ok_or_else(|| "plugin URL has no file name".to_string())?;
+            .ok_or_else(|| "plugin URL has no file name".to_owned())?;
         let decoded = crate::search::results::percent_decode(file_name);
         let lower = decoded.to_ascii_lowercase();
-        if !lower.ends_with(".py") {
+        if !Path::new(&lower)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("py"))
+        {
             return Err(format!(
                 "'{decoded}' is not a qBittorrent search plugin: expected a .py file"
             ));
         }
-        let engine = decoded.trim_end_matches(".py").to_string();
+        let engine = decoded.trim_end_matches(".py").to_owned();
         validate_engine_name(&engine)?;
         let header = parse_header(&String::from_utf8_lossy(&bytes));
         let python = self
@@ -832,17 +850,14 @@ impl SearchPluginManager {
             &engine,
             &bytes,
             header,
-            Some(url.trim().to_string()),
+            Some(url.trim().to_owned()),
             &python,
         )
     }
 
     /// Re-fetch one installed plugin from its saved `source_url` and install
     /// it when the bytes changed. Local-file plugins have no source URL.
-    pub fn update_plugin(
-        &mut self,
-        engine: &str,
-    ) -> std::result::Result<PluginUpdateOutcome, String> {
+    pub fn update_plugin(&mut self, engine: &str) -> Result<PluginUpdateOutcome, String> {
         validate_engine_name(engine)?;
         let plugin = self
             .plugins
@@ -879,7 +894,7 @@ impl SearchPluginManager {
             engine,
             &bytes,
             header,
-            Some(source_url.trim().to_string()),
+            Some(source_url.trim().to_owned()),
             &python,
         )?;
         log("search", format!("plugin updated engine={engine}"));
@@ -920,7 +935,7 @@ impl SearchPluginManager {
         summary
     }
 
-    pub fn remove(&mut self, engine: &str) -> std::result::Result<(), String> {
+    pub fn remove(&mut self, engine: &str) -> Result<(), String> {
         validate_engine_name(engine)?;
         let path = self.paths.engines_dir.join(format!("{engine}.py"));
         if path.exists() {
@@ -939,6 +954,7 @@ impl SearchPluginManager {
     }
 
     /// Every known `(engine, category)` score, sorted, for the debug snapshot.
+    #[must_use]
     pub fn reliability_snapshot(&self) -> Vec<(String, String, Reliability)> {
         let Ok(scores) = self.reliability.lock() else {
             return Vec::new();
@@ -954,7 +970,7 @@ impl SearchPluginManager {
     /// Seed an engine's score (tests and tuning).
     pub fn set_engine_reliability(&mut self, engine: &str, category: &str, score: Reliability) {
         if let Ok(mut scores) = self.reliability.lock() {
-            scores.insert((engine.to_string(), category.to_string()), score);
+            scores.insert((engine.to_owned(), category.to_owned()), score);
         }
     }
 
@@ -983,8 +999,7 @@ impl SearchPluginManager {
         let scores = self
             .reliability
             .lock()
-            .map(|scores| scores.clone())
-            .unwrap_or_default();
+            .map_or_default(|scores| scores.clone());
         let candidates: Vec<AutoDisabledPlugin> = self
             .plugins
             .iter()
@@ -1011,7 +1026,7 @@ impl SearchPluginManager {
         disabled
     }
 
-    pub fn set_enabled(&mut self, engine: &str, enabled: bool) -> std::result::Result<(), String> {
+    pub fn set_enabled(&mut self, engine: &str, enabled: bool) -> Result<(), String> {
         let Some(plugin) = self.plugins.iter_mut().find(|p| p.engine == engine) else {
             return Err(format!("no installed plugin named '{engine}'"));
         };
@@ -1023,6 +1038,7 @@ impl SearchPluginManager {
     }
 
     /// Engines that should run for a request, with display names.
+    #[must_use]
     pub fn resolve_engines(&self, request: &SearchRequest) -> Vec<(String, String)> {
         self.plugins
             .iter()
@@ -1074,7 +1090,7 @@ impl SearchPluginManager {
         let timeout = self.search_timeout;
         let max_concurrent = self.max_concurrent_engines.max(1);
         let query = request.query.clone();
-        let category = request.category.clone();
+        let category = request.category;
 
         // Reliability steers the queue: engines that have proven reliable for
         // this category start first, and every fifth search the weakest engine
@@ -1082,8 +1098,7 @@ impl SearchPluginManager {
         let scores = self
             .reliability
             .lock()
-            .map(|scores| scores.clone())
-            .unwrap_or_default();
+            .map_or_default(|scores| scores.clone());
         engines.sort_by(|a, b| {
             let left = reliability_lookup(&scores, &a.0, &category).ordering_key();
             let right = reliability_lookup(&scores, &b.0, &category).ordering_key();
@@ -1107,10 +1122,10 @@ impl SearchPluginManager {
                 )
             })
             .collect();
-        let reliability = self.reliability.clone();
+        let reliability = Arc::clone(&self.reliability);
         let reliability_db = self.db.clone();
         let total = engines.len();
-        let single_result_history = self.single_result_history.clone();
+        let single_result_history = Arc::clone(&self.single_result_history);
 
         std::thread::spawn(move || {
             let started = Instant::now();
@@ -1143,8 +1158,8 @@ impl SearchPluginManager {
                     let workdir = work_root.join(format!("search-{request_id}-{engine}"));
                     let query = query.clone();
                     let category = category.clone();
-                    let cancel = cancel.clone();
-                    let single_result_history = single_result_history.clone();
+                    let cancel = Arc::clone(&cancel);
+                    let single_result_history = Arc::clone(&single_result_history);
                     let engine_timeout = engine_timeouts.get(&engine).copied().unwrap_or(timeout);
                     in_flight += 1;
                     std::thread::spawn(move || {
@@ -1283,7 +1298,7 @@ impl SearchPluginManager {
     /// Test an installed plugin with the predefined video-category queries.
     /// Runs one Nova process per tested category in parallel and does not
     /// record reliability outcomes, so a manual test never affects training.
-    pub fn test_plugin(&self, engine: &str) -> std::result::Result<PluginTestReport, String> {
+    pub fn test_plugin(&self, engine: &str) -> Result<PluginTestReport, String> {
         let plugin = self
             .plugins
             .iter()
@@ -1297,7 +1312,7 @@ impl SearchPluginManager {
         let name = plugin.name.clone();
         if queries.is_empty() {
             return Ok(PluginTestReport {
-                engine: engine.to_string(),
+                engine: engine.to_owned(),
                 name,
                 categories: Vec::new(),
             });
@@ -1309,7 +1324,7 @@ impl SearchPluginManager {
                 let nova_dir = self.paths.nova_dir.clone();
                 let plugin_home = self.paths.plugin_home.clone();
                 let work_root = self.paths.work_dir.clone();
-                let engine = engine.to_string();
+                let engine = engine.to_owned();
                 let engine_name = name.clone();
                 let timeout = self.search_timeout;
                 std::thread::spawn(move || {
@@ -1372,12 +1387,12 @@ impl SearchPluginManager {
         let mut results = Vec::with_capacity(handles.len());
         for handle in handles {
             let result = handle.join().unwrap_or_else(|_| PluginTestCategoryResult {
-                category: "unknown".to_string(),
+                category: "unknown".to_owned(),
                 query: String::new(),
                 result_count: 0,
                 malformed: 0,
                 elapsed_ms: 0,
-                error: Some("plugin test worker panicked".to_string()),
+                error: Some("plugin test worker panicked".to_owned()),
             });
             results.push(result);
         }
@@ -1388,7 +1403,7 @@ impl SearchPluginManager {
                 .unwrap_or(usize::MAX)
         });
         Ok(PluginTestReport {
-            engine: engine.to_string(),
+            engine: engine.to_owned(),
             name,
             categories: results,
         })
@@ -1398,11 +1413,7 @@ impl SearchPluginManager {
     /// `nova2dl.py <engine> <link>` runs the plugin's `download_torrent()`
     /// when it defines one, otherwise Nova's `helpers.download_file()`.
     /// Returns the path of a validated `.torrent` file inside our data dir.
-    pub fn download_torrent(
-        &self,
-        engine: &str,
-        link: &str,
-    ) -> std::result::Result<PathBuf, String> {
+    pub fn download_torrent(&self, engine: &str, link: &str) -> Result<PathBuf, String> {
         let python = self
             .python
             .clone()
@@ -1415,7 +1426,7 @@ impl SearchPluginManager {
             &python.path,
             &self.paths.nova_dir,
             "nova2dl.py",
-            &[engine.to_string(), link.to_string()],
+            &[engine.to_owned(), link.to_owned()],
             self.workspace(&workdir),
             Limits::new(self.download_timeout),
             None,
@@ -1441,12 +1452,12 @@ impl SearchPluginManager {
             .lines()
             .rev()
             .find(|line| !line.trim().is_empty())
-            .ok_or_else(|| "the plugin download handler printed nothing".to_string())?
+            .ok_or_else(|| "the plugin download handler printed nothing".to_owned())?
             .trim();
         let path_text = line
             .split_whitespace()
             .next()
-            .ok_or_else(|| "the plugin download handler printed no file path".to_string())?;
+            .ok_or_else(|| "the plugin download handler printed no file path".to_owned())?;
         let downloaded = PathBuf::from(path_text);
         if !downloaded.is_file() {
             cleanup(&workdir);
@@ -1500,7 +1511,7 @@ fn evaluate_auto_disable(
     if !plugin.enabled || plugin.last_error.is_some() {
         return None;
     }
-    let mut relevant = vec!["all".to_string()];
+    let mut relevant = vec!["all".to_owned()];
     for category in &plugin.categories {
         if category != "all" && !relevant.contains(category) {
             relevant.push(category.clone());
@@ -1559,18 +1570,13 @@ fn is_suspicious_single_result(
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase();
-    let repeated = history
-        .lock()
-        .ok()
-        .map(|mut map| {
-            let previous = map.insert(engine.to_string(), (normalized_query.clone(), key.clone()));
-            previous.is_some_and(|(prev_query, prev_key)| {
-                prev_key == key && prev_query != normalized_query
-            })
-        })
-        .unwrap_or(false);
+    let repeated = history.lock().is_ok_and(|mut map| {
+        let previous = map.insert(engine.to_owned(), (normalized_query.clone(), key.clone()));
+        previous
+            .is_some_and(|(prev_query, prev_key)| prev_key == key && prev_query != normalized_query)
+    });
     if repeated {
-        return Some("returned the same single result for a different query".to_string());
+        return Some("returned the same single result for a different query".to_owned());
     }
     None
 }
@@ -1583,8 +1589,8 @@ fn reliability_lookup(
     category: &str,
 ) -> Reliability {
     scores
-        .get(&(engine.to_string(), category.to_string()))
-        .or_else(|| scores.get(&(engine.to_string(), "all".to_string())))
+        .get(&(engine.to_owned(), category.to_owned()))
+        .or_else(|| scores.get(&(engine.to_owned(), "all".to_owned())))
         .copied()
         .unwrap_or_else(Reliability::neutral)
 }
@@ -1602,7 +1608,7 @@ fn record_reliability(
             return;
         };
         let entry = guard
-            .entry((engine.to_string(), category.to_string()))
+            .entry((engine.to_owned(), category.to_owned()))
             .or_insert_with(Reliability::neutral);
         entry.record(outcome);
         *entry
@@ -1623,8 +1629,8 @@ fn record_reliability(
         return;
     };
     let row = SavedReliability {
-        engine: engine.to_string(),
-        category: category.to_string(),
+        engine: engine.to_owned(),
+        category: category.to_owned(),
         score: updated.score,
         samples: updated.samples,
         latency_ms: updated.latency_ms,
@@ -1671,6 +1677,7 @@ fn log_engine_report(engine: &str, engine_name: &str, report: &EngineReport) {
     }
 }
 
+#[must_use]
 pub fn looks_like_torrent(bytes: &[u8]) -> bool {
     if bytes.len() < 16 || bytes[0] != b'd' || bytes[bytes.len() - 1] != b'e' {
         return false;
@@ -1697,13 +1704,13 @@ fn error_tail(text: &str) -> String {
     let last = text
         .lines()
         .rev()
-        .map(|line| line.trim())
+        .map(str::trim)
         .find(|line| !line.is_empty())
         .unwrap_or("");
     if last.chars().count() > 300 {
         format!("{}…", last.chars().take(300).collect::<String>())
     } else {
-        last.to_string()
+        last.to_owned()
     }
 }
 
@@ -1713,7 +1720,7 @@ fn error_tail(text: &str) -> String {
 /// reachable address (racing all DNS results), because some networks drop
 /// packets to one CDN address while another address for the same hostname
 /// works. Transient network errors and 429/5xx responses are retried.
-fn fetch_url(url: &url::Url, limit: u64) -> std::result::Result<Vec<u8>, String> {
+fn fetch_url(url: &url::Url, limit: u64) -> Result<Vec<u8>, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -1738,7 +1745,7 @@ fn fetch_url(url: &url::Url, limit: u64) -> std::result::Result<Vec<u8>, String>
 async fn fetch_plugin_following_redirects(
     url: &url::Url,
     limit: u64,
-) -> std::result::Result<Vec<u8>, (String, bool)> {
+) -> Result<Vec<u8>, (String, bool)> {
     let mut current = url.clone();
     for redirects in 0..=5 {
         let response = fetch_plugin_hop(&current).await?;
@@ -1819,15 +1826,13 @@ async fn fetch_plugin_following_redirects(
     Err(("cannot fetch plugin: too many redirects".into(), false))
 }
 
-async fn fetch_plugin_hop(
-    url: &url::Url,
-) -> std::result::Result<reqwest::Response, (String, bool)> {
+async fn fetch_plugin_hop(url: &url::Url) -> Result<reqwest::Response, (String, bool)> {
     let host = url
         .host_str()
-        .ok_or_else(|| ("cannot fetch plugin: URL has no host".to_string(), false))?;
+        .ok_or_else(|| ("cannot fetch plugin: URL has no host".to_owned(), false))?;
     let port = url
         .port_or_known_default()
-        .ok_or_else(|| ("cannot fetch plugin: URL has no port".to_string(), false))?;
+        .ok_or_else(|| ("cannot fetch plugin: URL has no port".to_owned(), false))?;
     let mut builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::none())
@@ -1851,12 +1856,12 @@ async fn fetch_plugin_hop(
 async fn first_reachable_address(
     host: &str,
     port: u16,
-) -> std::result::Result<std::net::SocketAddr, (String, bool)> {
+) -> Result<std::net::SocketAddr, (String, bool)> {
     let mut addresses: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host, port))
         .await
         .map_err(|e| (format!("cannot resolve {host}: {e}"), true))?
         .collect();
-    addresses.sort_by_key(|address| if address.is_ipv4() { 0 } else { 1 });
+    addresses.sort_by_key(|address| i32::from(!address.is_ipv4()));
     addresses.dedup();
     if addresses.is_empty() {
         return Err((format!("cannot resolve {host}: no addresses"), true));
@@ -1877,13 +1882,7 @@ async fn first_reachable_address(
                 Err(_) => Err(format!("connect {address}: timed out")),
             }
         })
-            as std::pin::Pin<
-                Box<
-                    dyn std::future::Future<
-                            Output = std::result::Result<std::net::SocketAddr, String>,
-                        > + Send,
-                >,
-            >
+            as std::pin::Pin<Box<dyn Future<Output = Result<std::net::SocketAddr, String>> + Send>>
     });
     match futures::future::select_ok(attempts).await {
         Ok((address, _)) => Ok(address),
@@ -1897,16 +1896,16 @@ mod single_result_tests {
 
     fn result(name: &str, link: &str) -> SearchResult {
         SearchResult {
-            link: link.to_string(),
-            name: name.to_string(),
+            link: link.to_owned(),
+            name: name.to_owned(),
             size_bytes: 0,
             seeds: 0,
             leech: 0,
-            engine_url: "https://example.invalid".to_string(),
+            engine_url: "https://example.invalid".to_owned(),
             desc_link: None,
             pub_date: None,
-            engine: "demo".to_string(),
-            engine_name: "Demo".to_string(),
+            engine: "demo".to_owned(),
+            engine_name: "Demo".to_owned(),
             extra_sources: Vec::new(),
         }
     }

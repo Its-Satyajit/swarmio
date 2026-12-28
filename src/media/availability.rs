@@ -1,8 +1,8 @@
 //! Streaming availability capability (TMDB Watch Providers, data by
-//! JustWatch). Separate from metadata lookup providers: this module only
+//! `JustWatch`). Separate from metadata lookup providers: this module only
 //! produces legal availability links for display, never playable sources.
 //!
-//! TMDB requires attributing the data source as JustWatch and linking to the
+//! TMDB requires attributing the data source as `JustWatch` and linking to the
 //! TMDB-provided watch page URL. See `docs/INTEGRATIONS.md`.
 
 use crate::media::external::{ExternalKind, ProviderFailure};
@@ -32,6 +32,7 @@ pub enum OfferType {
 }
 
 impl OfferType {
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             OfferType::Stream => "Stream",
@@ -60,6 +61,7 @@ pub struct AvailabilityInfo {
 }
 
 /// Validate and normalise a two-letter region/country code.
+#[must_use]
 pub fn normalize_region(input: &str) -> Option<String> {
     let region = input.trim().to_ascii_uppercase();
     (region.len() == 2 && region.chars().all(|c| c.is_ascii_alphabetic())).then_some(region)
@@ -77,6 +79,7 @@ pub fn watch_providers_path(kind: ExternalKind, tmdb_id: &str) -> Result<String,
     Ok(format!("{media}/{id}/watch/providers"))
 }
 
+#[must_use]
 pub fn cache_key(kind: ExternalKind, tmdb_id: &str) -> String {
     let media = match kind {
         ExternalKind::Movie => "movie",
@@ -93,7 +96,7 @@ fn http_url(value: Option<&Value>) -> Option<String> {
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
-        .map(str::to_string)
+        .map(str::to_owned)
 }
 
 fn logo_url(image_base: &str, path: Option<&str>) -> Option<String> {
@@ -158,7 +161,7 @@ pub fn parse_watch_providers(
                 continue;
             }
             offers.push(AvailabilityOffer {
-                provider_name: name.to_string(),
+                provider_name: name.to_owned(),
                 offer_type,
                 logo_url: logo_url(
                     image_base,

@@ -1,7 +1,35 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 //! Third-party metadata provider service: key storage, quota ledger, response
 //! cache, fallback order, secret redaction and coordinator wiring.
 //!
-//! One local mock HTTP server stands in for both TMDB and OMDb so the tests
+//! One local mock HTTP server stands in for both TMDB and `OMDb` so the tests
 //! never touch the network. No `SWARMIO_*` environment variables are set here
 //! (the env fallback is covered by `tests/external_metadata.rs`).
 
@@ -50,9 +78,9 @@ impl MockProviders {
             flaky_tmdb: AtomicUsize::new(0),
             flaky_tvmaze: AtomicUsize::new(0),
         });
-        let thread_counters = counters.clone();
+        let thread_counters = Arc::clone(&counters);
         let stop = Arc::new(AtomicBool::new(false));
-        let thread_stop = stop.clone();
+        let thread_stop = Arc::clone(&stop);
         let poster: Vec<u8> = {
             let img = image::RgbImage::from_fn(120, 180, |x, y| {
                 image::Rgb([((x * 3) % 256) as u8, ((y * 2) % 256) as u8, 90u8])
@@ -148,7 +176,7 @@ impl MockProviders {
                                     )
                                 }
                             }
-                            Some("Fallback Title") | Some("Rate Title") => {
+                            Some("Fallback Title" | "Rate Title") => {
                                 json_response("200 OK", r#"{"results":[]}"#)
                             }
                             _ => json_response(
@@ -500,13 +528,13 @@ fn query_params(query: &str) -> std::collections::HashMap<String, String> {
     query
         .split('&')
         .filter_map(|pair| pair.split_once('='))
-        .map(|(key, value)| (key.to_string(), value.replace('+', " ").replace("%20", " ")))
+        .map(|(key, value)| (key.to_owned(), value.replace('+', " ").replace("%20", " ")))
         .collect()
 }
 
 fn movie_query(title: &str, year: Option<u16>) -> ExternalQuery {
     ExternalQuery {
-        title: title.to_string(),
+        title: title.to_owned(),
         year,
         category: VideoCategory::Movie,
         format: VideoFormat::FeatureFilm,
@@ -666,7 +694,7 @@ fn provider_service_caches_falls_back_and_respects_quota_and_rate_limits() {
     // OMDb already cached the fallback response, so the lookup succeeds via it.
     assert_eq!(
         outcome.unwrap().map(|m| m.provider),
-        Some("omdb".to_string())
+        Some("omdb".to_owned())
     );
     assert_eq!(
         service.status(ProviderId::Tmdb).key_state,
@@ -680,7 +708,7 @@ fn provider_service_caches_falls_back_and_respects_quota_and_rate_limits() {
         "rejected key is not retried"
     );
     assert!(!format!("{:?}", service.statuses()).contains("bad-key"));
-    assert!(!format!("{:?}", service).contains("bad-key"));
+    assert!(!format!("{service:?}").contains("bad-key"));
 
     // Replacing the key clears the rejected state; a 429 cools down.
     service
@@ -828,8 +856,7 @@ fn coordinator_manages_provider_keys_and_excludes_them_from_backups() {
             .state()
             .notification
             .as_ref()
-            .map(|n| n.message.contains("coord-secret-key"))
-            .unwrap_or(false)
+            .is_some_and(|n| n.message.contains("coord-secret-key"))
     );
 
     // Backups never include provider keys.
@@ -878,7 +905,7 @@ fn tv_query(
     episode: Option<u32>,
 ) -> ExternalQuery {
     ExternalQuery {
-        title: title.to_string(),
+        title: title.to_owned(),
         year,
         category: VideoCategory::TvShow,
         format: VideoFormat::TvEpisode,
@@ -895,7 +922,7 @@ fn anime_query(
     format: VideoFormat,
 ) -> ExternalQuery {
     ExternalQuery {
-        title: title.to_string(),
+        title: title.to_owned(),
         year,
         category: VideoCategory::Anime,
         format,

@@ -1,7 +1,49 @@
+#![allow(
+    missing_docs, // application crate; user-facing docs live in docs/
+    clippy::missing_errors_doc, // error contracts are documented in docs/
+    clippy::too_many_lines, // UI render/setup functions are long by nature
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap,
+    clippy::cast_lossless,
+    clippy::cast_ptr_alignment, // media/render math and FFI pixel layouts
+    clippy::assigning_clones,
+    clippy::unused_self,
+    clippy::match_same_arms,
+    clippy::format_push_string,
+    clippy::similar_names,
+    clippy::struct_excessive_bools,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::items_after_statements,
+    clippy::unnecessary_wraps,
+    clippy::missing_panics_doc,
+    clippy::float_cmp,
+    clippy::fn_params_excessive_bools,
+    clippy::unnecessary_debug_formatting,
+    clippy::naive_bytecount,
+    clippy::map_unwrap_or,
+    clippy::format_collect,
+    clippy::implicit_hasher,
+    clippy::nonminimal_bool,
+    clippy::assertions_on_constants,
+    clippy::redundant_locals,
+    clippy::needless_borrow
+)]
 // Release builds are windowed apps on Windows: without this the packaged
 // binary opens a console window alongside the player. Debug builds keep the
 // console so `tracing`/panic output stays visible.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
 
 use gpui::{App, AppContext, Bounds, QuitMode, Size, WindowBounds, WindowOptions, px, size};
 use std::path::PathBuf;
@@ -38,10 +80,14 @@ fn main() {
     let paths = AppPaths::app_default();
     let log_path = paths.data_dir.join("app.log");
     if let Err(e) = logging::init(&log_path) {
-        eprintln!(
-            "Failed to initialize lifecycle log {}: {e}",
-            log_path.display()
-        );
+        {
+            use std::io::Write as _;
+            let _ = writeln!(
+                std::io::stderr(),
+                "Failed to initialize lifecycle log {}: {e}",
+                log_path.display()
+            );
+        }
     }
     let default_panic_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -67,11 +113,14 @@ fn main() {
             format!("could not install staged update: {error}"),
         ),
     }
-    let mut coordinator = match AppCoordinator::new(paths) {
+    let mut coordinator = match AppCoordinator::new(&paths) {
         Ok(coordinator) => coordinator,
         Err(e) => {
             logging::log("boot", format!("startup failed: {e}"));
-            eprintln!("Failed to start Swarmio: {e}");
+            {
+                use std::io::Write as _;
+                let _ = writeln!(std::io::stderr(), "Failed to start Swarmio: {e}");
+            }
             std::process::exit(1);
         }
     };
@@ -92,18 +141,20 @@ fn main() {
             theme::load_fonts(cx);
             register_keybindings(cx);
             let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
-            cx.open_window(
+            if let Err(error) = cx.open_window(
                 WindowOptions::default()
                     .window_bounds(Some(WindowBounds::Windowed(bounds)))
-                    .app_id(Some("swarmio".to_string()))
+                    .app_id(Some("swarmio".to_owned()))
                     .icon(window_icon()),
                 move |window, cx| {
                     cx.new(|cx| {
                         AppView::new(window, cx, coordinator, auto_open, start_debug_bridge)
                     })
                 },
-            )
-            .expect("failed to open main window");
+            ) {
+                logging::log("ui", format!("failed to open main window: {error}"));
+                return;
+            }
             cx.activate(true);
             logging::log("ui", "main window opened and activated");
         });
@@ -136,7 +187,7 @@ fn windowing_preference() -> Windowing {
     let explicit = std::env::var("SWARMIO_WINDOWING")
         .ok()
         .map(|v| v.trim().to_ascii_lowercase());
-    let flag = |name: &str| std::env::var(name).map(|v| v == "1").unwrap_or(false);
+    let flag = |name: &str| std::env::var(name).is_ok_and(|v| v == "1");
     match explicit.as_deref() {
         Some("wayland") => Windowing::WaylandOnly,
         Some("x11") => Windowing::X11Only,
@@ -148,19 +199,15 @@ fn windowing_preference() -> Windowing {
 }
 
 /// Choose the Linux windowing backend: native Wayland when the session offers
-/// it, otherwise X11. `select_backend` in gpui_linux checks the Wayland socket
+/// it, otherwise X11. `select_backend` in `gpui_linux` checks the Wayland socket
 /// first and falls through to `DISPLAY`, so allowing both modes gives native
 /// Wayland precedence and a working X11/XWayland fallback.
 fn build_application() -> gpui::Application {
     #[cfg(target_os = "linux")]
     {
         use gpui::WindowingModes;
-        let has_x11 = std::env::var("DISPLAY")
-            .map(|v| !v.trim().is_empty())
-            .unwrap_or(false);
-        let has_wayland = std::env::var("WAYLAND_DISPLAY")
-            .map(|v| !v.trim().is_empty())
-            .unwrap_or(false);
+        let has_x11 = std::env::var("DISPLAY").is_ok_and(|v| !v.trim().is_empty());
+        let has_wayland = std::env::var("WAYLAND_DISPLAY").is_ok_and(|v| !v.trim().is_empty());
         let preference = windowing_preference();
 
         // Only restrict to one backend when the user asked for it; otherwise

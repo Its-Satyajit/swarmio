@@ -18,6 +18,7 @@ pub mod screenshot;
 pub mod snapshot;
 
 /// Whether the local debug bridge should be exposed by this build.
+#[must_use]
 pub fn bridge_enabled() -> bool {
     #[cfg(debug_assertions)]
     {

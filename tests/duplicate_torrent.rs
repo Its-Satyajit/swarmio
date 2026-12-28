@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 //! Duplicate torrents (same infohash) must never create a second download.
 //!
 //! The engine answers a duplicate infohash with the handle it already manages,
@@ -100,7 +128,7 @@ fn duplicate_magnet_reuses_the_existing_torrent_and_its_folder() {
     let status_before = coord.state().torrent(&info_hash).unwrap().status;
     coord.execute(Command::AddTorrent {
         reference: fixture.torrent_path.to_string_lossy().to_string(),
-        download_dir: Some(download_b.clone()),
+        download_dir: Some(download_b),
     });
     assert_eq!(
         coord.state().torrents.len(),
@@ -148,7 +176,7 @@ fn engine_duplicate_reports_the_folder_the_files_live_in() {
     let fixture = create_torrent_fixture(&source, &tmp.path().join("movie.torrent"), None);
     let download_a = tmp.path().join("dl-a");
     let download_b = tmp.path().join("dl-b");
-    let manager = TorrentManager::new(SessionConfig::local_test(
+    let manager = TorrentManager::new(&SessionConfig::local_test(
         download_a.clone(),
         Some(([127, 0, 0, 1], 0).into()),
     ))
@@ -172,7 +200,7 @@ fn engine_duplicate_reports_the_folder_the_files_live_in() {
     // handle it already manages, which keeps writing to the first folder.
     let second = manager
         .add_torrent_blocking(
-            &TorrentInput::TorrentFile(fixture.torrent_path.clone()),
+            &TorrentInput::TorrentFile(fixture.torrent_path),
             &download_b,
             params(),
         )
@@ -203,7 +231,7 @@ fn a_magnet_for_an_unknown_torrent_still_adds_normally() {
     // fails fast (no DHT, sandboxed network) the failure event removes the
     // provisional row again, which says nothing about the reuse shortcut.
     coord.execute(Command::AddTorrent {
-        reference: fixture.magnet.clone(),
+        reference: fixture.magnet,
         download_dir: Some(download_dir),
     });
     assert_eq!(coord.state().torrents.len(), 1, "no provisional row added");
@@ -212,8 +240,11 @@ fn a_magnet_for_an_unknown_torrent_still_adds_normally() {
         view.status,
         swarmio::core::state::TorrentStatus::ResolvingMetadata
     );
-    assert!(view.files.is_empty());
-    assert!(view.info_hash.is_empty());
+    assert_eq!(
+        view.files,
+        [] as [swarmio::core::state::TorrentFileEntry; 0]
+    );
+    assert_eq!(view.info_hash, "");
     assert!(
         coord
             .state()

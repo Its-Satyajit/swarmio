@@ -26,7 +26,7 @@ pub enum AppEvent {
     TorrentResolveStarted {
         request_id: String,
         reference: String,
-        download_dir: std::path::PathBuf,
+        download_dir: PathBuf,
     },
     TorrentMetadataResolved {
         request_id: String,
@@ -34,7 +34,7 @@ pub enum AppEvent {
         info_hash: String,
         name: String,
         source_reference: String,
-        download_dir: std::path::PathBuf,
+        download_dir: PathBuf,
         files: Vec<TorrentFileEntry>,
         total_size: u64,
         added_at: i64,
@@ -59,12 +59,12 @@ pub enum AppEvent {
     ThumbnailReady {
         torrent_id: Option<String>,
         file_index: Option<usize>,
-        local_path: Option<std::path::PathBuf>,
+        local_path: Option<PathBuf>,
     },
     ThumbnailFailed {
         torrent_id: Option<String>,
         file_index: Option<usize>,
-        local_path: Option<std::path::PathBuf>,
+        local_path: Option<PathBuf>,
     },
     Notification {
         message: String,
@@ -110,7 +110,7 @@ pub enum AppEvent {
     /// A manual plugin self-test on the Plugins page finished.
     PluginTestFinished {
         engine: String,
-        outcome: std::result::Result<crate::search::PluginTestReport, String>,
+        outcome: Result<crate::search::PluginTestReport, String>,
     },
     /// A plugin management operation finished (install, remove, toggle,
     /// refresh). `ok == false` carries the reason. `op` identifies the
@@ -130,7 +130,7 @@ pub enum AppEvent {
     SearchHandoffReady {
         engine: String,
         engine_name: String,
-        torrent_path: std::path::PathBuf,
+        torrent_path: PathBuf,
         autoplay: bool,
     },
     /// A plugin download handler failed or produced an unusable file.
@@ -154,7 +154,7 @@ pub enum AppEvent {
         info_hash: String,
         artwork_id: String,
         file_index: Option<usize>,
-        outcome: std::result::Result<ArtworkResult, String>,
+        outcome: Result<ArtworkResult, String>,
     },
     /// An external subtitle file was retrieved through the torrent engine.
     SubtitleReady {
@@ -167,7 +167,7 @@ pub enum AppEvent {
     /// Optional external metadata lookup finished for a torrent.
     ExternalMetadataFinished {
         info_hash: String,
-        outcome: Box<std::result::Result<Option<crate::media::external::ExternalMatch>, String>>,
+        outcome: Box<Result<Option<crate::media::external::ExternalMatch>, String>>,
     },
     /// A provider key test requested from Settings finished.
     ProviderTestFinished {
@@ -177,7 +177,7 @@ pub enum AppEvent {
     /// Streaming availability lookup (TMDB Watch Providers) finished.
     AvailabilityFinished {
         item_id: String,
-        outcome: std::result::Result<Option<crate::media::availability::AvailabilityInfo>, String>,
+        outcome: Result<Option<crate::media::availability::AvailabilityInfo>, String>,
     },
     /// A media-item category correction / artwork selection was applied in a
     /// background step (kept for symmetry; currently handled synchronously).
@@ -225,6 +225,7 @@ pub struct ArtworkResult {
 }
 
 impl ArtworkResult {
+    #[must_use]
     pub fn to_payload(&self) -> ArtworkPayload {
         ArtworkPayload {
             display_path: self.display_path.clone(),
@@ -247,6 +248,7 @@ pub struct ArtworkPayload {
 }
 
 /// Convenience: category label used in notifications.
+#[must_use]
 pub fn category_notice(category: VideoCategory) -> String {
     format!("Category set to {}", category.label())
 }

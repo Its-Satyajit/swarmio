@@ -6,7 +6,7 @@
 //! and unrelated downloads are paused so they cannot compete. Nothing in this
 //! module pretends priority changes a running torrent's bandwidth.
 
-use super::*;
+use super::{AppCoordinator, TorrentStatus, log};
 
 /// What playback mode changed, so leaving it can undo exactly that and nothing
 /// the user chose themselves.
@@ -34,7 +34,7 @@ impl AppCoordinator {
 
     #[cfg(test)]
     pub(crate) fn set_prefetch_for_test(&mut self, torrent_id: &str, file_index: usize) {
-        self.playback_downloads.prefetch = Some((torrent_id.to_string(), file_index));
+        self.playback_downloads.prefetch = Some((torrent_id.to_owned(), file_index));
     }
 
     /// The torrents automatic management keeps downloading while playing.
@@ -73,8 +73,8 @@ impl AppCoordinator {
         log(
             "torrent",
             match cap {
-                Some(bps) => format!("session download cap = {} B/s", bps),
-                None => "session download cap = none".to_string(),
+                Some(bps) => format!("session download cap = {bps} B/s"),
+                None => "session download cap = none".to_owned(),
             },
         );
     }
@@ -85,7 +85,7 @@ impl AppCoordinator {
             self.apply_download_cap();
             return;
         }
-        let target = (torrent_id.to_string(), file_index);
+        let target = (torrent_id.to_owned(), file_index);
         if self.playback_downloads.playing.as_ref() == Some(&target) {
             // Same video: nothing to undo or redo.
             self.apply_download_cap();
@@ -130,7 +130,7 @@ impl AppCoordinator {
     pub(crate) fn refresh_automatic_downloads(&mut self) {
         if self.state.settings.auto_download_management {
             if let Some((torrent_id, file_index)) = self.playback_downloads.playing.clone() {
-                let target = (torrent_id.clone(), file_index);
+                let target = (torrent_id, file_index);
                 self.playback_downloads.playing = None;
                 self.playback_downloads_started(&target.0, target.1);
             } else {
@@ -198,8 +198,7 @@ impl AppCoordinator {
             let still_ours = self
                 .state
                 .torrent(&torrent_id)
-                .map(|view| view.priority == applied)
-                .unwrap_or(false);
+                .is_some_and(|view| view.priority == applied);
             if still_ours {
                 self.set_torrent_priority(&torrent_id, original);
             }
@@ -211,8 +210,7 @@ impl AppCoordinator {
             let still_paused = self
                 .state
                 .torrent(&torrent_id)
-                .map(|view| view.status == TorrentStatus::Paused)
-                .unwrap_or(false);
+                .is_some_and(|view| view.status == TorrentStatus::Paused);
             if still_paused {
                 self.resume_download(&torrent_id);
             }
@@ -231,7 +229,7 @@ impl AppCoordinator {
         }
         if let Some(view) = self.state.torrent(torrent_id) {
             self.playback_downloads.priorities.push((
-                torrent_id.to_string(),
+                torrent_id.to_owned(),
                 view.priority,
                 applied,
             ));
@@ -311,7 +309,7 @@ impl AppCoordinator {
         self.set_torrent_priority(&next_torrent, PREFETCH_PRIORITY);
         let status = self.state.torrent(&next_torrent).map(|view| view.status);
         match status {
-            Some(TorrentStatus::Paused) | Some(TorrentStatus::Queued) => {
+            Some(TorrentStatus::Paused | TorrentStatus::Queued) => {
                 if self.state.settings.resume_downloads_on_start {
                     self.resume_download(&next_torrent);
                 }
@@ -348,7 +346,7 @@ impl AppCoordinator {
         let position = videos.iter().position(|index| *index == file_index)?;
         videos
             .get(position + 1)
-            .map(|next| (torrent_id.to_string(), *next))
+            .map(|next| (torrent_id.to_owned(), *next))
     }
 }
 
@@ -360,7 +358,7 @@ const PREFETCH_PRIORITY: i64 = 0;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::state::{DownloadStats, TorrentFileEntry};
+    use crate::core::state::{DownloadStats, TorrentFileEntry, TorrentView};
 
     fn coordinator() -> (AppCoordinator, tempfile::TempDir) {
         let tmp = tempfile::tempdir().unwrap();
@@ -372,7 +370,7 @@ mod tests {
 
     fn torrent(id: &str, status: TorrentStatus, priority: i64, files: usize) -> TorrentView {
         TorrentView {
-            id: id.to_string(),
+            id: id.to_owned(),
             info_hash: format!("{id:0>40}"),
             name: format!("Torrent {id}"),
             source_reference: format!("magnet:?xt=urn:btih:{id:0>40}"),
@@ -429,7 +427,7 @@ mod tests {
             coordinator
                 .playback_downloads
                 .paused
-                .contains(&"b".to_string()),
+                .contains(&"b".to_owned()),
             "unrelated downloads are paused while a video plays"
         );
 
@@ -448,7 +446,7 @@ mod tests {
             !coordinator
                 .playback_downloads
                 .paused
-                .contains(&"b".to_string()),
+                .contains(&"b".to_owned()),
             "the pause bookkeeping is cleared"
         );
     }
@@ -494,7 +492,7 @@ mod tests {
 
         assert_eq!(
             coordinator.playback_downloads.prefetch,
-            Some(("pack".to_string(), 1)),
+            Some(("pack".to_owned(), 1)),
             "exactly the following episode is prefetched"
         );
         assert_eq!(coordinator.playback_download_targets().len(), 1);
@@ -548,7 +546,7 @@ mod tests {
             coordinator
                 .playback_downloads
                 .paused
-                .contains(&"b".to_string())
+                .contains(&"b".to_owned())
         );
 
         // The user resumes the paused torrent by hand mid-playback.
@@ -559,6 +557,6 @@ mod tests {
             TorrentStatus::Downloading,
             "a torrent the user resumed is left running"
         );
-        assert!(coordinator.playback_downloads.paused.is_empty());
+        assert_eq!(coordinator.playback_downloads.paused, [] as [String; 0]);
     }
 }

@@ -47,7 +47,7 @@ impl UpNext {
 
 pub(crate) fn format_speed(speed: f64) -> String {
     if (speed - speed.round()).abs() < 0.001 {
-        format!("{:.0}x", speed)
+        format!("{speed:.0}x")
     } else {
         format!("{speed}x")
     }
@@ -202,7 +202,7 @@ impl AppView {
             .and_then(|id| self.coordinator.state().torrent(id))
         {
             let fraction = torrent.stats.progress_fraction();
-            return if torrent.status == crate::core::state::TorrentStatus::Completed {
+            return if torrent.status == TorrentStatus::Completed {
                 1.0
             } else {
                 fraction
@@ -259,7 +259,7 @@ pub(crate) fn title_for_player(
     media_item: Option<&MediaItem>,
 ) -> (String, String, String) {
     let Some(item) = media_item else {
-        let title = source_label.unwrap_or("No media loaded").to_string();
+        let title = source_label.unwrap_or("No media loaded").to_owned();
         return (title.clone(), String::new(), title);
     };
     let title = if item.is_series() {
@@ -274,7 +274,7 @@ pub(crate) fn title_for_player(
     if let Some(year) = item.year {
         details.push(year.to_string());
     }
-    details.push(item.category.label().to_string());
+    details.push(item.category.label().to_owned());
     if let Some(resolution) = &item.resolution {
         details.push(resolution.clone());
     }
@@ -289,9 +289,9 @@ pub(crate) fn title_for_player(
 
 pub(crate) fn status_label_and_color(player: &crate::core::state::PlayerState) -> (String, u32) {
     match player.status {
-        PlaybackStatus::Buffering => ("Buffering...".to_string(), theme::player_progress_fill()),
-        PlaybackStatus::Opening => ("Opening...".to_string(), theme::player_progress_fill()),
-        PlaybackStatus::Seeking => ("Seeking...".to_string(), theme::player_progress_fill()),
+        PlaybackStatus::Buffering => ("Buffering...".to_owned(), theme::player_progress_fill()),
+        PlaybackStatus::Opening => ("Opening...".to_owned(), theme::player_progress_fill()),
+        PlaybackStatus::Seeking => ("Seeking...".to_owned(), theme::player_progress_fill()),
         PlaybackStatus::Failed => (
             format!(
                 "Playback failed: {}",
@@ -302,10 +302,10 @@ pub(crate) fn status_label_and_color(player: &crate::core::state::PlayerState) -
             ),
             theme::MEDIA_DANGER,
         ),
-        PlaybackStatus::Playing => ("Playing".to_string(), theme::player_text_muted()),
-        PlaybackStatus::Paused => ("Paused".to_string(), theme::player_text_muted()),
-        PlaybackStatus::Ended => ("Finished".to_string(), theme::player_text_muted()),
-        PlaybackStatus::Idle => ("No media loaded".to_string(), theme::player_text_muted()),
+        PlaybackStatus::Playing => ("Playing".to_owned(), theme::player_text_muted()),
+        PlaybackStatus::Paused => ("Paused".to_owned(), theme::player_text_muted()),
+        PlaybackStatus::Ended => ("Finished".to_owned(), theme::player_text_muted()),
+        PlaybackStatus::Idle => ("No media loaded".to_owned(), theme::player_text_muted()),
     }
 }
 
@@ -322,7 +322,7 @@ impl AppView {
         }
         let handle = cx.focus_handle().tab_index(tab_index).tab_stop(true);
         self.player_focus_handles
-            .insert(key.to_string(), handle.clone());
+            .insert(key.to_owned(), handle.clone());
         handle
     }
 
@@ -361,7 +361,7 @@ impl AppView {
     fn first_menu_focus_key(&mut self, menu: PlayerMenu) -> Option<String> {
         let player = &self.coordinator.state().player;
         match menu {
-            PlayerMenu::Subtitles => Some("player.menu.000.player.subtitle.off".to_string()),
+            PlayerMenu::Subtitles => Some("player.menu.000.player.subtitle.off".to_owned()),
             PlayerMenu::Audio => player
                 .audio_tracks
                 .first()
@@ -384,8 +384,8 @@ impl AppView {
                     "player.menu.{index:03}.player.settings.speed.{index}"
                 ))
             }
-            PlayerMenu::More => Some("player.menu.000.player.more.settings".to_string()),
-            PlayerMenu::Shortcuts => Some("player.menu.000.player.shortcuts.close".to_string()),
+            PlayerMenu::More => Some("player.menu.000.player.more.settings".to_owned()),
+            PlayerMenu::Shortcuts => Some("player.menu.000.player.shortcuts.close".to_owned()),
             PlayerMenu::Episodes => self.episode_context_cached().map(|context| {
                 format!(
                     "player.menu.{:03}.player.episode.{}",
@@ -526,7 +526,9 @@ impl AppView {
             return true;
         }
         let now = Instant::now();
-        let up_next = self.up_next.as_ref().expect("armed above");
+        let Some(up_next) = self.up_next.as_ref() else {
+            return false;
+        };
         if up_next.dismissed {
             return false;
         }
@@ -542,7 +544,9 @@ impl AppView {
         if now < up_next.deadline {
             return true;
         }
-        let up_next = self.up_next.take().expect("armed above");
+        let Some(up_next) = self.up_next.take() else {
+            return false;
+        };
         self.handle_command(
             Command::PlayTorrent {
                 torrent_id: up_next.torrent_id,
@@ -664,7 +668,7 @@ impl AppView {
                 cx,
             ),
             PlayerAction::PlayAdjacentEpisode { forward } => {
-                self.play_adjacent_episode(forward, cx)
+                self.play_adjacent_episode(forward, cx);
             }
             PlayerAction::ReplayPlayback => {
                 self.up_next = None;
@@ -839,7 +843,7 @@ impl AppView {
             .role(gpui::Role::Group)
             .aria_label("Player")
             .accessibility_id("player.screen")
-            .debug_selector(|| "player.screen".to_string())
+            .debug_selector(|| "player.screen".to_owned())
             .relative()
             .size_full()
             .overflow_hidden()
@@ -878,27 +882,25 @@ impl AppView {
         if let Some(card) = self.render_end_card(&title, &subtitle, viewport.width.as_f32(), cx) {
             root = root.child(card);
         }
-        if let Some(menu) = self.player_menu
-            && let Some(panel) = self.render_player_menu(
+        if let Some(menu) = self.player_menu {
+            let panel = self.render_player_menu(
                 menu,
                 &player,
                 media_item.as_ref(),
                 viewport.width.as_f32(),
                 window,
                 cx,
-            )
-        {
+            );
             root = root.child(panel);
         }
-        if self.player_diagnostics_open
-            && let Some(panel) = self.render_diagnostics(
+        if self.player_diagnostics_open {
+            let panel = self.render_diagnostics(
                 &player,
                 media_item.as_ref(),
                 streaming_torrent.as_ref(),
                 window,
                 cx,
-            )
-        {
+            );
             root = root.child(panel);
         }
 
@@ -909,7 +911,7 @@ impl AppView {
                 .role(gpui::Role::Status)
                 .aria_label(status_text.clone())
                 .accessibility_id("player.status")
-                .debug_selector(|| "player.status".to_string())
+                .debug_selector(|| "player.status".to_owned())
                 .absolute()
                 .top(px(1.0))
                 .left(px(1.0))

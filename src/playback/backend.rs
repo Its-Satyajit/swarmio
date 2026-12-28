@@ -1,3 +1,4 @@
+#![allow(unsafe_code)] // SAFETY: dedicated libmpv FFI wrapper module; every call documents its pointer/threading invariants.
 use crate::core::errors::{AppError, Result};
 use crate::playback::events::{EndFileReason, PlayerEvent, PropertyValue};
 use crate::playback::mpv_lib as sys;
@@ -116,9 +117,9 @@ impl Mpv {
 
             let (tx, event_rx) = mpsc::channel();
             let stop = Arc::new(AtomicBool::new(false));
-            let stop_thread = stop.clone();
+            let stop_thread = Arc::clone(&stop);
             let event_waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
-            let thread_waker = event_waker.clone();
+            let thread_waker = Arc::clone(&event_waker);
             let ctx_addr = ctx as usize;
             let event_thread = std::thread::Builder::new()
                 .name("swarmio-mpv-events".into())
@@ -243,6 +244,7 @@ impl Mpv {
         self.set_property_flag("pause", true)
     }
 
+    #[must_use]
     pub fn is_paused(&self) -> bool {
         self.get_property_flag("pause").unwrap_or(false)
     }
@@ -279,22 +281,27 @@ impl Mpv {
         self.set_mute(!muted)
     }
 
+    #[must_use]
     pub fn time_pos(&self) -> Option<f64> {
         self.get_property_double("time-pos")
     }
 
+    #[must_use]
     pub fn duration(&self) -> Option<f64> {
         self.get_property_double("duration")
     }
 
+    #[must_use]
     pub fn volume(&self) -> Option<f64> {
         self.get_property_double("volume")
     }
 
+    #[must_use]
     pub fn paused_for_cache(&self) -> bool {
         self.get_property_flag("paused-for-cache").unwrap_or(false)
     }
 
+    #[must_use]
     pub fn is_seeking(&self) -> bool {
         self.get_property_flag("seeking").unwrap_or(false)
     }
@@ -306,6 +313,7 @@ impl Mpv {
         }
     }
 
+    #[must_use]
     pub fn poll_events(&self) -> Vec<PlayerEvent> {
         let mut events = Vec::new();
         while let Ok(event) = self.event_rx.try_recv() {
@@ -352,13 +360,13 @@ impl Mpv {
 
     pub fn set_property_flag(&self, name: &str, value: bool) -> Result<()> {
         let c_name = CString::new(name).map_err(|e| AppError::Player(e.to_string()))?;
-        let mut flag: std::os::raw::c_int = if value { 1 } else { 0 };
+        let mut flag: std::os::raw::c_int = i32::from(value);
         let rc = unsafe {
             sys::mpv_set_property(
                 self.ctx,
                 c_name.as_ptr(),
                 sys::mpv_format_MPV_FORMAT_FLAG,
-                &mut flag as *mut _ as *mut c_void,
+                (&raw mut flag).cast::<c_void>(),
             )
         };
         self.check(rc, "set_property_flag")
@@ -372,12 +380,13 @@ impl Mpv {
                 self.ctx,
                 c_name.as_ptr(),
                 sys::mpv_format_MPV_FORMAT_DOUBLE,
-                &mut val as *mut _ as *mut c_void,
+                (&raw mut val).cast::<c_void>(),
             )
         };
         self.check(rc, "set_property_double")
     }
 
+    #[must_use]
     pub fn get_property_string(&self, name: &str) -> Option<String> {
         let c_name = CString::new(name).ok()?;
         let ptr = unsafe { sys::mpv_get_property_string(self.ctx, c_name.as_ptr()) };
@@ -387,10 +396,11 @@ impl Mpv {
         let value = unsafe { CStr::from_ptr(ptr) }
             .to_string_lossy()
             .into_owned();
-        unsafe { sys::mpv_free(ptr as *mut c_void) };
+        unsafe { sys::mpv_free(ptr.cast::<c_void>()) };
         Some(value)
     }
 
+    #[must_use]
     pub fn get_property_flag(&self, name: &str) -> Option<bool> {
         let c_name = CString::new(name).ok()?;
         let mut val: std::os::raw::c_int = 0;
@@ -399,12 +409,13 @@ impl Mpv {
                 self.ctx,
                 c_name.as_ptr(),
                 sys::mpv_format_MPV_FORMAT_FLAG,
-                &mut val as *mut _ as *mut c_void,
+                (&raw mut val).cast::<c_void>(),
             )
         };
         if rc < 0 { None } else { Some(val != 0) }
     }
 
+    #[must_use]
     pub fn get_property_double(&self, name: &str) -> Option<f64> {
         let c_name = CString::new(name).ok()?;
         let mut val: f64 = 0.0;
@@ -413,7 +424,7 @@ impl Mpv {
                 self.ctx,
                 c_name.as_ptr(),
                 sys::mpv_format_MPV_FORMAT_DOUBLE,
-                &mut val as *mut _ as *mut c_void,
+                (&raw mut val).cast::<c_void>(),
             )
         };
         if rc < 0 { None } else { Some(val) }
@@ -432,10 +443,12 @@ impl Mpv {
 
     // c_ulong is u32 on Windows and u64 on Linux, so the conversion only widens on Windows.
     #[allow(clippy::useless_conversion)]
+    #[must_use]
     pub fn client_api_version() -> u64 {
         u64::from(unsafe { sys::mpv_client_api_version() })
     }
 
+    #[must_use]
     pub fn raw_handle(&self) -> *mut sys::mpv_handle {
         self.ctx
     }

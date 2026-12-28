@@ -92,8 +92,8 @@ impl Database {
                     *file_index as i64,
                     relative_path,
                     *file_size as i64,
-                    *selected as i64,
-                    *is_video as i64
+                    i64::from(*selected),
+                    i64::from(*is_video)
                 ])?;
             }
         }

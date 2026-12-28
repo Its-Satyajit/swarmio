@@ -12,14 +12,17 @@ pub struct LibraryManager {
 }
 
 impl LibraryManager {
+    #[must_use]
     pub fn new(db: Option<Arc<Database>>) -> Self {
         Self { db }
     }
 
+    #[must_use]
     pub fn db(&self) -> Option<&Arc<Database>> {
         self.db.as_ref()
     }
 
+    #[must_use]
     pub fn load_settings(&self) -> AppSettings {
         self.load_settings_report().0
     }
@@ -28,6 +31,7 @@ impl LibraryManager {
     /// (currently a legacy/unknown default search category). Unsupported
     /// values are repaired to their safe default and reported to the caller so
     /// the UI can tell the user instead of silently switching to All.
+    #[must_use]
     pub fn load_settings_report(&self) -> (AppSettings, Vec<String>) {
         let mut settings = AppSettings::default();
         let mut issues = Vec::new();
@@ -72,7 +76,7 @@ impl LibraryManager {
                 settings.search_default_category = v;
             } else {
                 issues.push(crate::search::unsupported_default_category_message(&v));
-                settings.search_default_category = "all".to_string();
+                "all".clone_into(&mut settings.search_default_category);
                 if let Err(error) = db.set_setting("search_default_category", "all") {
                     issues.push(format!(
                         "Could not repair the saved default search category: {error}"
@@ -95,7 +99,7 @@ impl LibraryManager {
         if let Some(v) = get("preferred_subtitle_language")
             && !v.trim().is_empty()
         {
-            settings.preferred_subtitle_language = Some(v.trim().to_string());
+            settings.preferred_subtitle_language = Some(v.trim().to_owned());
         }
         if let Some(v) = get("external_metadata_enabled").and_then(|v| v.parse().ok()) {
             settings.external_metadata_enabled = v;
@@ -112,7 +116,7 @@ impl LibraryManager {
         if let Some(v) = get("video_extensions")
             && !v.trim().is_empty()
         {
-            settings.video_extensions = Some(v.trim().to_string());
+            settings.video_extensions = Some(v.trim().to_owned());
         }
         if let Some(v) = get("custom_audio_languages") {
             settings.custom_audio_languages = v;
@@ -233,8 +237,7 @@ impl LibraryManager {
             "download_folder_cap_gb",
             &settings
                 .download_folder_cap_gb
-                .map(|value| value.to_string())
-                .unwrap_or_default(),
+                .map_or_default(|value| value.to_string()),
         )?;
         Ok(())
     }
@@ -300,6 +303,7 @@ impl LibraryManager {
         db.remove_torrent(info_hash)
     }
 
+    #[must_use]
     pub fn saved_torrents(&self) -> Vec<SavedTorrent> {
         self.db
             .as_ref()
@@ -308,6 +312,7 @@ impl LibraryManager {
     }
 
     /// Whether this torrent is already stored (cheaper than `saved_torrents`).
+    #[must_use]
     pub fn has_torrent(&self, info_hash: &str) -> bool {
         self.db
             .as_ref()
@@ -315,6 +320,7 @@ impl LibraryManager {
             .unwrap_or(false)
     }
 
+    #[must_use]
     pub fn saved_torrent_files(
         &self,
         info_hash: &str,
@@ -372,6 +378,7 @@ impl LibraryManager {
         )
     }
 
+    #[must_use]
     pub fn history(&self, limit: usize) -> Vec<HistoryEntry> {
         self.db
             .as_ref()
@@ -393,6 +400,7 @@ impl LibraryManager {
         Ok(())
     }
 
+    #[must_use]
     pub fn history_for(&self, torrent_id: &str, file_index: usize) -> Option<HistoryEntry> {
         self.db
             .as_ref()
@@ -405,6 +413,7 @@ impl LibraryManager {
 }
 
 /// Statuses that indicate a download is eligible to run.
+#[must_use]
 pub fn should_resume(status: TorrentStatus) -> bool {
     matches!(status, TorrentStatus::Queued | TorrentStatus::Downloading)
 }
@@ -416,6 +425,7 @@ pub const FINISHED_MARGIN_SECS: f64 = 3.0;
 /// the beginning. A position at the very end means the item was finished, so
 /// replaying it starts over instead of dropping straight back at the credits.
 /// Unknown duration (streams that never reported one) keeps the old behaviour.
+#[must_use]
 pub fn resume_position(position: f64, duration: f64) -> Option<f64> {
     if position <= 0.5 {
         return None;

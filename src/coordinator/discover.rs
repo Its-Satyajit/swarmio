@@ -109,7 +109,7 @@ impl InspectionPool {
     }
 
     fn queued_len(&self) -> usize {
-        self.queue.lock().map(|queue| queue.len()).unwrap_or(0)
+        self.queue.lock().map_or(0, |queue| queue.len())
     }
 }
 
@@ -128,7 +128,7 @@ fn validate_subtitle_bytes(
     bytes: &[u8],
 ) -> Result<(), String> {
     if bytes.is_empty() {
-        return Err("subtitle file is empty".to_string());
+        return Err("subtitle file is empty".to_owned());
     }
     let text_format = matches!(
         format,
@@ -149,7 +149,7 @@ fn validate_subtitle_bytes(
         }
         let nuls = sample.iter().filter(|b| **b == 0).count();
         if nuls > sample.len() / 20 {
-            return Err("subtitle file is not valid text".to_string());
+            return Err("subtitle file is not valid text".to_owned());
         }
         if std::str::from_utf8(sample).is_err() {
             return Err("subtitle file is not valid text".into());
@@ -245,12 +245,12 @@ impl AppCoordinator {
         self.media_rules = rules;
         let enabled = self.state.settings.external_metadata_enabled;
         self.provider_service.set_enabled(enabled);
-        if !enabled {
+        if enabled {
+            self.pump_external_lookup();
+        } else {
             // Drop queued lookups; an in-flight result is ignored on arrival.
             self.external_queue.clear();
             self.external_inflight.clear();
-        } else {
-            self.pump_external_lookup();
         }
         self.refresh_provider_statuses();
     }
@@ -262,6 +262,7 @@ impl AppCoordinator {
     }
 
     /// Provider status snapshot for the Settings screen.
+    #[must_use]
     pub fn provider_statuses(&self) -> Vec<ProviderStatus> {
         self.state.providers.clone()
     }
@@ -271,7 +272,7 @@ impl AppCoordinator {
     pub fn set_provider_key(&mut self, provider: ProviderId, key: &str) -> bool {
         let saved = match self.provider_service.set_key(provider, key) {
             Ok(_) => {
-                crate::logging::log(
+                log(
                     "providers",
                     format!("key saved provider={}", provider.as_str()),
                 );
@@ -299,12 +300,12 @@ impl AppCoordinator {
     /// Test a provider key (typed key when given, else the configured key)
     /// without blocking the UI.
     pub fn test_provider_key(&mut self, provider: ProviderId, key: Option<String>) {
-        crate::logging::log(
+        log(
             "providers",
             format!("testing provider={}", provider.as_str()),
         );
         self.state.provider_testing = Some(provider);
-        let service = self.provider_service.clone();
+        let service = Arc::clone(&self.provider_service);
         let event_tx = self.event_tx.clone();
         self.manager.session().runtime_handle().spawn(async move {
             let result = service.test_key(provider, key.as_deref()).await;
@@ -323,11 +324,11 @@ impl AppCoordinator {
     pub fn handle_provider_test_finished(
         &mut self,
         provider: ProviderId,
-        result: crate::media::providers::ProviderTestResult,
+        result: &crate::media::providers::ProviderTestResult,
     ) {
         self.state.provider_testing = None;
         self.refresh_provider_statuses();
-        let notice = ProviderService::test_notice(provider, &result);
+        let notice = ProviderService::test_notice(provider, result);
         if result.ok {
             self.state.notify(notice);
         } else {
@@ -335,7 +336,7 @@ impl AppCoordinator {
         }
     }
 
-    /// Enable or disable a keyless provider (TVmaze, AniList). Keyed
+    /// Enable or disable a keyless provider (`TVmaze`, `AniList`). Keyed
     /// providers are enabled by saving a key.
     pub fn set_provider_enabled(&mut self, provider: ProviderId, enabled: bool) {
         match self
@@ -369,8 +370,7 @@ impl AppCoordinator {
             .providers
             .iter()
             .find(|status| status.provider == provider)
-            .map(|status| status.enabled)
-            .unwrap_or(false);
+            .is_some_and(|status| status.enabled);
         self.set_provider_enabled(provider, !current);
     }
 
@@ -378,7 +378,7 @@ impl AppCoordinator {
     /// capability lookup when it is enabled and the item has a TMDB match.
     pub fn open_media_details(&mut self, item_id: &str) {
         self.media_details_exit_deadline = None;
-        self.state.search.details_item = Some(item_id.to_string());
+        self.state.search.details_item = Some(item_id.to_owned());
         self.state.search.details_series_key = None;
         self.state.search.details_key = None;
         self.start_availability_lookup(item_id);
@@ -398,12 +398,14 @@ impl AppCoordinator {
         self.state.search.details_series_key = None;
     }
 
+    #[must_use]
     pub fn media_details_open(&self) -> bool {
         self.state.search.details_item.is_some()
             || self.state.search.details_series_key.is_some()
             || self.state.search.details_key.is_some()
     }
 
+    #[must_use]
     pub fn media_details_closing(&self) -> bool {
         self.media_details_exit_deadline.is_some()
     }
@@ -413,7 +415,7 @@ impl AppCoordinator {
     pub fn begin_close_media_details(&mut self) {
         if self.media_details_open() && self.media_details_exit_deadline.is_none() {
             self.media_details_exit_deadline =
-                Some(std::time::Instant::now() + std::time::Duration::from_millis(180));
+                Some(std::time::Instant::now() + Duration::from_millis(180));
         }
     }
 
@@ -435,7 +437,7 @@ impl AppCoordinator {
         }
         let region =
             availability::normalize_region(&self.state.settings.streaming_availability_region)
-                .unwrap_or_else(|| DEFAULT_REGION.to_string());
+                .unwrap_or_else(|| DEFAULT_REGION.to_owned());
         let Some(item) = self
             .state
             .media_items
@@ -460,16 +462,16 @@ impl AppCoordinator {
             return;
         }
         self.state.search.availability = AvailabilityState::Loading {
-            item_id: item_id.to_string(),
+            item_id: item_id.to_owned(),
             region: region.clone(),
         };
         log(
             "media",
             format!("availability lookup region={region} provider=tmdb"),
         );
-        let service = self.provider_service.clone();
+        let service = Arc::clone(&self.provider_service);
         let event_tx = self.event_tx.clone();
-        let item_id_owned = item_id.to_string();
+        let item_id_owned = item_id.to_owned();
         self.manager.session().runtime_handle().spawn(async move {
             let outcome = service.fetch_availability(kind, &tmdb_id, &region).await;
             let _ = event_tx.send(AppEvent::AvailabilityFinished {
@@ -482,7 +484,7 @@ impl AppCoordinator {
     pub(crate) fn handle_availability_finished(
         &mut self,
         item_id: &str,
-        outcome: std::result::Result<Option<crate::media::availability::AvailabilityInfo>, String>,
+        outcome: Result<Option<crate::media::availability::AvailabilityInfo>, String>,
     ) {
         use crate::core::state::AvailabilityState;
         use crate::media::availability::{self, DEFAULT_REGION};
@@ -492,16 +494,16 @@ impl AppCoordinator {
         }
         let region =
             availability::normalize_region(&self.state.settings.streaming_availability_region)
-                .unwrap_or_else(|| DEFAULT_REGION.to_string());
+                .unwrap_or_else(|| DEFAULT_REGION.to_owned());
         match outcome {
             Ok(info) => {
-                let offers = info.as_ref().map(|info| info.offers.len()).unwrap_or(0);
+                let offers = info.as_ref().map_or(0, |info| info.offers.len());
                 log(
                     "media",
                     format!("availability loaded region={region} offers={offers}"),
                 );
                 self.state.search.availability = AvailabilityState::Loaded {
-                    item_id: item_id.to_string(),
+                    item_id: item_id.to_owned(),
                     region,
                     info,
                 };
@@ -509,7 +511,7 @@ impl AppCoordinator {
             Err(message) => {
                 log("media", format!("availability unavailable: {message}"));
                 self.state.search.availability = AvailabilityState::Failed {
-                    item_id: item_id.to_string(),
+                    item_id: item_id.to_owned(),
                     region,
                     message,
                 };
@@ -517,9 +519,10 @@ impl AppCoordinator {
         }
     }
 
-    /// Whether a provider metadata lookup (TMDB, OMDb, TVMaze, AniList) is
+    /// Whether a provider metadata lookup (TMDB, `OMDb`, `TVMaze`, `AniList`) is
     /// still queued or running for this media item. Cleared by the provider
     /// result event whether it matched or not.
+    #[must_use]
     pub fn metadata_enrichment_in_flight(&self, item_id: &str) -> bool {
         let Some(item) = self
             .state
@@ -542,15 +545,18 @@ impl AppCoordinator {
         self.refresh_provider_statuses();
     }
 
+    #[must_use]
     pub fn media_items(&self) -> &[MediaItem] {
         &self.state.media_items
     }
 
+    #[must_use]
     pub fn media_item(&self, id: &str) -> Option<&MediaItem> {
         self.state.media_items.iter().find(|item| item.id == id)
     }
 
     /// Library content grouped into movies and TV/anime series.
+    #[must_use]
     pub fn media_library_view(&self) -> MediaLibraryView {
         group_media_items(
             &self.state.media_items,
@@ -562,7 +568,7 @@ impl AppCoordinator {
     /// have no poster, including items created before this fallback existed.
     fn backfill_missing_posters_from_thumbnails(&mut self) {
         let mut changed = Vec::new();
-        for item in self.state.media_items.iter_mut() {
+        for item in &mut self.state.media_items {
             if item.poster_path.is_some() || item.user_poster_path.is_some() {
                 continue;
             }
@@ -693,6 +699,7 @@ impl AppCoordinator {
     // Discover organization
     // ---------------------------------------------------------------------
 
+    #[must_use]
     pub fn discover_filters(&self) -> DiscoverFilters {
         DiscoverFilters {
             content_category: self.state.search.content_category.clone(),
@@ -717,6 +724,7 @@ impl AppCoordinator {
     ///
     /// Expensive (it clones every result and re-groups them), so renderers cache
     /// it - see [`Self::discover_summary_fingerprint`].
+    #[must_use]
     pub fn discover_summary(&self) -> DiscoverSummary {
         let filters = self.discover_filters();
         let posters = self.poster_lookup();
@@ -745,6 +753,7 @@ impl AppCoordinator {
     /// Cheap digest of everything `discover_summary` reads. Renderers keep the
     /// last summary and recompute only when this changes, which turns the
     /// per-frame cost of the Discover screen into a hash of the inputs.
+    #[must_use]
     pub fn discover_summary_fingerprint(&self) -> u64 {
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
@@ -760,7 +769,7 @@ impl AppCoordinator {
             result.extra_sources.len().hash(&mut hasher);
         }
         hasher.write_usize(search.inspections.len());
-        for (key, inspection) in search.inspections.iter() {
+        for (key, inspection) in &search.inspections {
             key.hash(&mut hasher);
             // Inspection contents are immutable behind their Arc, so the
             // pointer identifies the value; the discriminant distinguishes the
@@ -768,7 +777,7 @@ impl AppCoordinator {
             match inspection {
                 ResultInspection::Confirmed(inspection) | ResultInspection::NoVideo(inspection) => {
                     1u8.hash(&mut hasher);
-                    (std::sync::Arc::as_ptr(inspection) as usize).hash(&mut hasher);
+                    (Arc::as_ptr(inspection) as usize).hash(&mut hasher);
                 }
                 ResultInspection::Unavailable(message) => {
                     2u8.hash(&mut hasher);
@@ -802,6 +811,7 @@ impl AppCoordinator {
     /// Cheap hash of everything the library page's rows are built from:
     /// torrents, their progress and status, the play history that becomes local
     /// entries, and the derived media items.
+    #[must_use]
     pub fn library_view_fingerprint(&self) -> u64 {
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
@@ -834,6 +844,7 @@ impl AppCoordinator {
     /// Cheap digest of every torrent field the Downloads rows read. Caches
     /// that filter/sort the Downloads list compare this instead of cloning and
     /// sorting every torrent on each frame.
+    #[must_use]
     pub fn downloads_fingerprint(&self) -> u64 {
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
@@ -865,6 +876,7 @@ impl AppCoordinator {
         hasher.finish()
     }
 
+    #[must_use]
     pub fn media_items_fingerprint(&self) -> u64 {
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
@@ -897,19 +909,21 @@ impl AppCoordinator {
         if !valid {
             return;
         }
-        self.state.search.content_category = category.clone();
+        self.state.search.content_category.clone_from(&category);
         self.state.settings.search_content_category = category;
         if let Err(e) = self.library.save_settings(&self.state.settings) {
             log("media", format!("failed to persist search filters: {e}"));
         }
     }
 
-    pub(crate) fn set_search_sort(&mut self, sort: String) {
-        let Some(parsed) = SearchSort::parse(&sort) else {
+    pub(crate) fn set_search_sort(&mut self, sort: &str) {
+        let Some(parsed) = SearchSort::parse(sort) else {
             return;
         };
         self.state.search.sort = parsed;
-        self.state.settings.search_sort = parsed.as_str().to_string();
+        parsed
+            .as_str()
+            .clone_into(&mut self.state.settings.search_sort);
         if let Err(e) = self.library.save_settings(&self.state.settings) {
             log("media", format!("failed to persist search filters: {e}"));
         }
@@ -932,11 +946,11 @@ impl AppCoordinator {
         if let Some(cached) = self.inspections.get(info_hash) {
             return Some(cached.clone());
         }
-        let db = self.library.db()?.clone();
+        let db = Arc::clone(self.library.db()?);
         match db.load_inspection(info_hash, &self.media_rules) {
             Ok(Some(inspection)) => {
                 self.inspections
-                    .insert(info_hash.to_string(), inspection.clone());
+                    .insert(info_hash.to_owned(), inspection.clone());
                 Some(inspection)
             }
             Ok(None) => None,
@@ -973,7 +987,7 @@ impl AppCoordinator {
         self.state
             .search
             .inspections
-            .insert(key.to_string(), Self::state_for_inspection(inspection));
+            .insert(key.to_owned(), Self::state_for_inspection(inspection));
     }
 
     /// Queue inspection jobs for any newly arrived streamed results. Cached
@@ -1081,7 +1095,7 @@ impl AppCoordinator {
         );
         let pool = self.ensure_inspection_pool(request_id);
         pool.push_jobs(jobs);
-        self.spawn_inspection_workers(pool, job_count);
+        self.spawn_inspection_workers(&pool, job_count);
     }
 
     /// Reveal the next page of results and extend the inspection window to it.
@@ -1107,17 +1121,17 @@ impl AppCoordinator {
         if let Some(pool) = &self.inspect_pool
             && pool.request_id == request_id
         {
-            return pool.clone();
+            return Arc::clone(pool);
         }
         if let Some(old) = self.inspect_pool.take() {
             old.cancel();
         }
         let pool = Arc::new(InspectionPool::new(request_id));
-        self.inspect_pool = Some(pool.clone());
+        self.inspect_pool = Some(Arc::clone(&pool));
         pool
     }
 
-    fn spawn_inspection_workers(&self, pool: Arc<InspectionPool>, job_count: usize) {
+    fn spawn_inspection_workers(&self, pool: &Arc<InspectionPool>, job_count: usize) {
         if job_count == 0 {
             return;
         }
@@ -1127,7 +1141,7 @@ impl AppCoordinator {
         let to_spawn = pending.min(available);
         for _ in 0..to_spawn {
             pool.active_workers.fetch_add(1, Ordering::SeqCst);
-            let pool = pool.clone();
+            let pool = Arc::clone(pool);
             let tx = self.event_tx.clone();
             let session = self.manager.session().clone();
             let opts = self.inspect_options();
@@ -1177,12 +1191,14 @@ impl AppCoordinator {
     /// on a result that is still queued).
     pub(crate) fn inspect_result_now(&mut self, link: String, engine: String) {
         let key = organize::link_key(&link);
-        match self.state.search.inspections.get(&key) {
-            Some(ResultInspection::Confirmed(_))
-            | Some(ResultInspection::NoVideo(_))
-            | Some(ResultInspection::Resolving)
-            | Some(ResultInspection::Pending) => return,
-            _ => {}
+        if let Some(
+            ResultInspection::Confirmed(_)
+            | ResultInspection::NoVideo(_)
+            | ResultInspection::Resolving
+            | ResultInspection::Pending,
+        ) = self.state.search.inspections.get(&key)
+        {
+            return;
         }
         self.state
             .search
@@ -1197,7 +1213,7 @@ impl AppCoordinator {
             engine,
             priority: InspectJob::USER_PRIORITY,
         }]);
-        self.spawn_inspection_workers(pool, 1);
+        self.spawn_inspection_workers(&pool, 1);
     }
 
     /// Stop running inspection workers; queued results become unavailable.
@@ -1210,7 +1226,7 @@ impl AppCoordinator {
                 state,
                 ResultInspection::Resolving | ResultInspection::Pending
             ) {
-                *state = ResultInspection::Unavailable("cancelled".to_string());
+                *state = ResultInspection::Unavailable("cancelled".to_owned());
             }
         }
         if let Some(pending) = self.pending_open.take() {
@@ -1223,7 +1239,7 @@ impl AppCoordinator {
     pub(crate) fn handle_inspection_finished(
         &mut self,
         request_id: u64,
-        key: String,
+        key: &str,
         outcome: InspectionOutcome,
         prefetched_torrent: Option<PathBuf>,
     ) {
@@ -1231,11 +1247,11 @@ impl AppCoordinator {
             return;
         }
         if let Some(path) = prefetched_torrent {
-            self.prefetched_torrents.insert(key.clone(), path);
+            self.prefetched_torrents.insert(key.to_owned(), path);
         }
         let was_queued = matches!(
-            self.state.search.inspections.get(&key),
-            Some(ResultInspection::Resolving) | Some(ResultInspection::Pending)
+            self.state.search.inspections.get(key),
+            Some(ResultInspection::Resolving | ResultInspection::Pending)
         );
         if was_queued {
             self.state.search.inspect_done =
@@ -1254,7 +1270,7 @@ impl AppCoordinator {
                     ),
                 );
                 self.cache_inspection(&inspection);
-                self.insert_inspection_for_key(&key, &inspection);
+                self.insert_inspection_for_key(key, &inspection);
             }
             InspectionOutcome::NoVideo(inspection) => {
                 let inspection = *inspection;
@@ -1266,7 +1282,7 @@ impl AppCoordinator {
                     ),
                 );
                 self.cache_inspection(&inspection);
-                self.insert_inspection_for_key(&key, &inspection);
+                self.insert_inspection_for_key(key, &inspection);
             }
             InspectionOutcome::Unavailable(message) => {
                 log(
@@ -1276,19 +1292,19 @@ impl AppCoordinator {
                 self.state
                     .search
                     .inspections
-                    .insert(key.clone(), ResultInspection::Unavailable(message));
+                    .insert(key.to_owned(), ResultInspection::Unavailable(message));
             }
         }
         if let Some(pending) = self.pending_open.clone()
             && pending.key == key
         {
             self.pending_open = None;
-            match self.state.search.inspections.get(&key).cloned() {
+            match self.state.search.inspections.get(key).cloned() {
                 Some(ResultInspection::Confirmed(_)) => {
-                    self.complete_handoff(&pending.link, &pending.engine, pending.autoplay, &key)
+                    self.complete_handoff(&pending.link, &pending.engine, pending.autoplay, key);
                 }
                 Some(ResultInspection::NoVideo(_)) => {
-                    self.state.error("No supported video found in this torrent")
+                    self.state.error("No supported video found in this torrent");
                 }
                 Some(ResultInspection::Unavailable(message)) => self.state.error(format!(
                     "Could not check this torrent's contents: {message}"
@@ -1313,7 +1329,7 @@ impl AppCoordinator {
         let key = organize::link_key(&link);
         match self.state.search.inspections.get(&key).cloned() {
             Some(ResultInspection::Confirmed(_)) => {
-                self.complete_handoff(&link, &engine, autoplay, &key)
+                self.complete_handoff(&link, &engine, autoplay, &key);
             }
             Some(ResultInspection::NoVideo(_)) => {
                 self.state.error("No supported video found in this torrent");
@@ -1341,7 +1357,7 @@ impl AppCoordinator {
                 self.inspect_result_now(link, engine);
                 self.state.notify("Checking video contents…");
             }
-            Some(ResultInspection::Pending) | Some(ResultInspection::Resolving) => {
+            Some(ResultInspection::Pending | ResultInspection::Resolving) => {
                 self.pending_open = Some(PendingOpen {
                     link,
                     engine,
@@ -1359,13 +1375,12 @@ impl AppCoordinator {
             .plugins()
             .iter()
             .find(|plugin| plugin.engine == engine)
-            .map(|plugin| plugin.name.clone())
-            .unwrap_or_else(|| engine.to_string())
+            .map_or_else(|| engine.to_owned(), |plugin| plugin.name.clone())
     }
 
     /// Combine trackers from duplicate Discover sources for the same torrent.
     fn merged_discover_magnet(&self, link: &str) -> String {
-        let mut source_links: Vec<String> = vec![link.to_string()];
+        let mut source_links: Vec<String> = vec![link.to_owned()];
         if let Some(result) = self.state.search.results.iter().find(|result| {
             result.link == link
                 || result
@@ -1393,9 +1408,9 @@ impl AppCoordinator {
             }
         }
         if extra_trackers.is_empty() {
-            return link.to_string();
+            return link.to_owned();
         }
-        append_magnet_trackers(link, &extra_trackers).unwrap_or_else(|_| link.to_string())
+        append_magnet_trackers(link, &extra_trackers).unwrap_or_else(|_| link.to_owned())
     }
 
     pub(crate) fn complete_handoff(&mut self, link: &str, engine: &str, autoplay: bool, key: &str) {
@@ -1453,8 +1468,7 @@ impl AppCoordinator {
             .plugins()
             .iter()
             .find(|plugin| plugin.engine == engine)
-            .map(|plugin| plugin.name.clone())
-            .unwrap_or_else(|| engine.to_string());
+            .map_or_else(|| engine.to_owned(), |plugin| plugin.name.clone());
         self.state.search.handoff_pending = Some(engine_name.clone());
         log(
             "search",
@@ -1463,8 +1477,8 @@ impl AppCoordinator {
         let data_dir = self.search_data_dir.clone();
         let db = self.search_db.clone();
         let tx = self.event_tx.clone();
-        let engine_for_thread = engine.to_string();
-        let link = link.to_string();
+        let engine_for_thread = engine.to_owned();
+        let link = link.to_owned();
         std::thread::spawn(move || {
             let manager = SearchPluginManager::new(&data_dir, db);
             match manager.download_torrent(&engine_for_thread, &link) {
@@ -1666,7 +1680,7 @@ impl AppCoordinator {
                 .and_then(|file| extension_of(&file.path));
             self.artwork_inflight.insert(artwork_id.clone());
             let manager = self.manager.clone();
-            let torrent_id = torrent_id.to_string();
+            let torrent_id = torrent_id.to_owned();
             let hash_for_thread = hash.clone();
             let tx = self.event_tx.clone();
             let artwork_dir = self.artwork_dir.clone();
@@ -1697,7 +1711,7 @@ impl AppCoordinator {
         info_hash: &str,
         artwork_id: &str,
         file_index: Option<usize>,
-        outcome: std::result::Result<ArtworkResult, String>,
+        outcome: Result<ArtworkResult, String>,
     ) {
         self.artwork_inflight.remove(artwork_id);
         match outcome {
@@ -1916,14 +1930,14 @@ impl AppCoordinator {
             return;
         }
         self.external_active = true;
-        let service = self.provider_service.clone();
+        let service = Arc::clone(&self.provider_service);
         let tx = self.event_tx.clone();
         self.manager.session().runtime_handle().spawn(async move {
             let failure_hash = info_hash.clone();
             let mut guard =
                 FailureEventGuard::new(tx.clone(), move || AppEvent::ExternalMetadataFinished {
                     info_hash: failure_hash,
-                    outcome: Box::new(Err("Metadata lookup failed unexpectedly".to_string())),
+                    outcome: Box::new(Err("Metadata lookup failed unexpectedly".to_owned())),
                 });
             let outcome = service.lookup(&query).await;
             let _ = tx.send(AppEvent::ExternalMetadataFinished {
@@ -1937,7 +1951,7 @@ impl AppCoordinator {
     pub(crate) fn handle_external_metadata_finished(
         &mut self,
         info_hash: &str,
-        outcome: std::result::Result<Option<ExternalMatch>, String>,
+        outcome: Result<Option<ExternalMatch>, String>,
     ) {
         self.external_inflight.remove(info_hash);
         self.external_active = false;
@@ -1981,37 +1995,37 @@ impl AppCoordinator {
                     if !item.user_corrected {
                         if matched.kind == ExternalKind::Tv {
                             item.series_title = Some(matched.title.clone());
-                            supplied.push("series_title".to_string());
+                            supplied.push("series_title".to_owned());
                             if item.is_series() && item.category == VideoCategory::Unknown {
                                 item.category = VideoCategory::TvShow;
-                                supplied.push("category".to_string());
+                                supplied.push("category".to_owned());
                             }
                         } else {
-                            item.title = matched.title.clone();
-                            supplied.push("title".to_string());
+                            item.title.clone_from(&matched.title);
+                            supplied.push("title".to_owned());
                             if item.category == VideoCategory::Unknown {
                                 item.category = VideoCategory::Movie;
-                                supplied.push("category".to_string());
+                                supplied.push("category".to_owned());
                             }
                         }
                         if item.year.is_none() && matched.year.is_some() {
                             item.year = matched.year;
-                            supplied.push("year".to_string());
+                            supplied.push("year".to_owned());
                         }
                         if !matched.genres.is_empty() {
-                            item.genres = matched.genres.clone();
-                            supplied.push("genres".to_string());
+                            item.genres.clone_from(&matched.genres);
+                            supplied.push("genres".to_owned());
                         }
                         if matched.overview.is_some() {
-                            item.overview = matched.overview.clone();
-                            supplied.push("overview".to_string());
+                            item.overview.clone_from(&matched.overview);
+                            supplied.push("overview".to_owned());
                         }
                         if let Some(episode_title) = &matched.episode_title
                             && item.is_series()
                             && (query_episode.is_none() || query_episode == item.episode)
                         {
-                            item.title = episode_title.clone();
-                            supplied.push("episode_title".to_string());
+                            item.title.clone_from(episode_title);
+                            supplied.push("episode_title".to_owned());
                         }
                     }
                     item.external_provider = Some(matched.provider.clone());
@@ -2040,7 +2054,7 @@ impl AppCoordinator {
                             });
                         }
                         if !supplied.iter().any(|field| field == "poster") {
-                            supplied.push("poster".to_string());
+                            supplied.push("poster".to_owned());
                         }
                     }
                     if !(item.user_corrected && item.metadata_provenance.is_some()) {
@@ -2103,10 +2117,10 @@ impl AppCoordinator {
         if self.artwork_inflight.contains(artwork_id) {
             return;
         }
-        self.artwork_inflight.insert(artwork_id.to_string());
-        let hash = info_hash.to_string();
-        let artwork_id = artwork_id.to_string();
-        let url = url.to_string();
+        self.artwork_inflight.insert(artwork_id.to_owned());
+        let hash = info_hash.to_owned();
+        let artwork_id = artwork_id.to_owned();
+        let url = url.to_owned();
         let tx = self.event_tx.clone();
         let artwork_dir = self.artwork_dir.clone();
         let limits = ImageLimits::default();
@@ -2134,10 +2148,10 @@ impl AppCoordinator {
                     .map_err(|e| format!("poster download unreadable: {e}"))?;
                 Ok::<Vec<u8>, String>(bytes.to_vec())
             });
-            let outcome = (|| -> std::result::Result<ArtworkResult, String> {
+            let outcome = (|| -> Result<ArtworkResult, String> {
                 let bytes = fetched?;
                 if bytes.len() as u64 > limits.max_bytes {
-                    return Err("poster image is too large".to_string());
+                    return Err("poster image is too large".to_owned());
                 }
                 let ext = url
                     .rsplit('.')
@@ -2163,7 +2177,7 @@ impl AppCoordinator {
                     original_path,
                     width: processed.validated.width,
                     height: processed.validated.height,
-                    format: processed.validated.format.to_string(),
+                    format: processed.validated.format.to_owned(),
                     role: adjusted,
                     extension_mismatch: processed.validated.extension_mismatch,
                 })
@@ -2203,9 +2217,8 @@ impl AppCoordinator {
 
     pub(crate) fn set_media_poster_from_url(&mut self, item_id: &str, url: &str) {
         let url = url.trim();
-        let valid_url = url::Url::parse(url)
-            .ok()
-            .is_some_and(|parsed| matches!(parsed.scheme(), "http" | "https"));
+        let valid_url =
+            url::Url::parse(url).is_ok_and(|parsed| matches!(parsed.scheme(), "http" | "https"));
         if url.is_empty() || !valid_url {
             self.state.error("Enter a valid http(s) poster image URL");
             return;
@@ -2251,7 +2264,7 @@ impl AppCoordinator {
                 validated: false,
                 user_selected: true,
                 confidence: 1.0,
-                external_url: Some(url.to_string()),
+                external_url: Some(url.to_owned()),
             });
             item.updated_at = crate::core::state::now_unix();
         }
@@ -2305,7 +2318,7 @@ impl AppCoordinator {
             .filter(|other| other.info_hash == info_hash && other.id != item_id)
         {
             other.set_user_poster(artwork_id);
-            other.poster_path = poster_path.clone();
+            other.poster_path.clone_from(&poster_path);
             other.poster_torrent_file_index = poster_index;
         }
         let changed: Vec<MediaItem> = self
@@ -2366,18 +2379,20 @@ impl AppCoordinator {
             self.state.error("Media item not found");
             return;
         };
-        if !item.set_preferred_subtitle(subtitle_id.clone()) {
+        let preferred_id = subtitle_id.clone();
+        if !item.set_preferred_subtitle(subtitle_id) {
             self.state.error("Subtitle not found for this item");
             return;
         }
         let item = item.clone();
         self.persist_media_item(&item);
         for available in &mut self.state.player.available_subtitles {
-            available.preferred = Some(&available.id) == subtitle_id.as_ref();
+            available.preferred = preferred_id.as_ref() == Some(&available.id);
         }
-        match subtitle_id {
-            Some(_) => self.state.notify("Preferred subtitle saved"),
-            None => self.state.notify("Subtitle set to automatic"),
+        if preferred_id.is_some() {
+            self.state.notify("Preferred subtitle saved");
+        } else {
+            self.state.notify("Subtitle set to automatic");
         }
     }
 
@@ -2449,7 +2464,7 @@ impl AppCoordinator {
                     id: subtitle.id.clone(),
                     label: subtitle.display_label(),
                     language: subtitle.language.clone(),
-                    format: subtitle.format.as_str().to_string(),
+                    format: subtitle.format.as_str().to_owned(),
                     relative_path: subtitle.relative_path.clone(),
                     status: if local_ready {
                         SubtitleFetchStatus::Ready
@@ -2584,7 +2599,7 @@ impl AppCoordinator {
                 .error("Subtitle unavailable: the torrent is not in your downloads");
             return;
         }
-        self.subtitle_inflight.insert(subtitle_id.to_string());
+        self.subtitle_inflight.insert(subtitle_id.to_owned());
         if let Some(available) = self
             .state
             .player
@@ -2604,19 +2619,19 @@ impl AppCoordinator {
         let manager = self.manager.clone();
         let tx = self.event_tx.clone();
         let dir = self.subtitle_dir.clone();
-        let hash = item.info_hash.clone();
-        let torrent_id = torrent_id.to_string();
-        let subtitle_id_owned = subtitle_id.to_string();
+        let hash = item.info_hash;
+        let torrent_id = torrent_id.to_owned();
+        let subtitle_id_owned = subtitle_id.to_owned();
         let file_index = record.torrent_file_index;
         let companion = record.companion_file_index;
         let format = record.format;
         let relative_path = record.relative_path.clone();
         std::thread::spawn(move || {
-            let result = (|| -> std::result::Result<PathBuf, String> {
+            let result = (|| -> Result<PathBuf, String> {
                 std::fs::create_dir_all(&dir)
                     .map_err(|e| format!("cannot create subtitle directory: {e}"))?;
                 let ext =
-                    extension_of(&relative_path).unwrap_or_else(|| format.as_str().to_string());
+                    extension_of(&relative_path).unwrap_or_else(|| format.as_str().to_owned());
                 let path = dir.join(format!(
                     "{}-{}.{}",
                     sanitize_component(&hash),
@@ -2644,7 +2659,7 @@ impl AppCoordinator {
                         )
                         .map_err(|e| redact_sensitive(&e.to_string()))?;
                     if companion_bytes.is_empty() {
-                        return Err("VobSub companion file is empty".to_string());
+                        return Err("VobSub companion file is empty".to_owned());
                     }
                     let companion_path = path.with_extension("sub");
                     std::fs::write(&companion_path, &companion_bytes)
@@ -2745,7 +2760,7 @@ impl AppCoordinator {
     }
 }
 
-/// Worker-thread inspection: resolve metadata (magnet via list_only, torrent
+/// Worker-thread inspection: resolve metadata (magnet via `list_only`, torrent
 /// link via the plugin's download handler) and derive the media inspection.
 fn run_inspection_job(
     session: &crate::torrent::TorrentSession,
@@ -2773,7 +2788,7 @@ fn run_inspection_job(
             }
         }
     };
-    match inspect_list_only_blocking(session, &input, opts.clone()) {
+    match inspect_list_only_blocking(session, &input, &opts) {
         Ok(raw) => {
             let inspection = Inspection::from_files(&raw.info_hash, &raw.name, &raw.files, rules);
             if inspection.has_video() {
@@ -2799,7 +2814,7 @@ fn fetch_and_store_artwork(
     role: ArtworkType,
     artwork_dir: &Path,
     limits: &ImageLimits,
-) -> std::result::Result<ArtworkResult, String> {
+) -> Result<ArtworkResult, String> {
     let bytes = manager
         .fetch_file_bytes_blocking(
             torrent_id,
@@ -2819,7 +2834,7 @@ fn fetch_and_store_artwork(
         original_path,
         width: processed.validated.width,
         height: processed.validated.height,
-        format: processed.validated.format.to_string(),
+        format: processed.validated.format.to_owned(),
         role: adjusted,
         extension_mismatch: processed.validated.extension_mismatch,
     })
@@ -2876,9 +2891,9 @@ mod tests {
         let base = coord.library_view_fingerprint();
 
         let torrent = |name: &str, progress: u64| TorrentView {
-            id: "t1".to_string(),
+            id: "t1".to_owned(),
             info_hash: "a".repeat(40),
-            name: name.to_string(),
+            name: name.to_owned(),
             source_reference: format!("magnet:?xt=urn:btih:{}", "a".repeat(40)),
             source_engine: None,
             download_dir: tmp.path().to_path_buf(),
@@ -2907,7 +2922,7 @@ mod tests {
             "download progress is shown on the card"
         );
 
-        coord.state_mut().torrents[0].name = "Show renamed".to_string();
+        coord.state_mut().torrents[0].name = "Show renamed".to_owned();
         assert_ne!(
             with_progress,
             coord.library_view_fingerprint(),
@@ -2918,8 +2933,8 @@ mod tests {
             id: 7,
             torrent_id: None,
             file_index: None,
-            title: "Local clip".to_string(),
-            source_path: Some("/tmp/local clip.mkv".to_string()),
+            title: "Local clip".to_owned(),
+            source_path: Some("/tmp/local clip.mkv".to_owned()),
             fallback_path: None,
             position: 30.0,
             duration: 60.0,
@@ -2959,12 +2974,8 @@ mod tests {
             "a seed count change reorders the view"
         );
 
-        let files = vec![crate::media::MediaFile::new(
-            0,
-            "Movie.2020.1080p.mkv",
-            2_000_000_000,
-        )];
-        let inspection = crate::media::inspect::Inspection::from_files(
+        let files = vec![MediaFile::new(0, "Movie.2020.1080p.mkv", 2_000_000_000)];
+        let inspection = Inspection::from_files(
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "Movie.2020.1080p",
             &files,
@@ -2972,7 +2983,7 @@ mod tests {
         );
         coord.state_mut().search.inspections.insert(
             "btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
-            ResultInspection::Confirmed(std::sync::Arc::new(inspection)),
+            ResultInspection::Confirmed(Arc::new(inspection)),
         );
         let with_inspection = coord.discover_summary_fingerprint();
         assert_ne!(
@@ -2992,14 +3003,14 @@ mod tests {
             "filters must invalidate the view"
         );
 
-        let media_files = vec![crate::media::MediaFile::new(0, "Movie.2020.1080p.mkv", 10)];
-        let media_inspection = crate::media::inspect::Inspection::from_files(
+        let media_files = vec![MediaFile::new(0, "Movie.2020.1080p.mkv", 10)];
+        let media_inspection = Inspection::from_files(
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "Movie.2020.1080p",
             &media_files,
             &crate::media::kinds::MediaRules::default(),
         );
-        let mut items = crate::media::model::MediaItem::from_inspection(&media_inspection, "t");
+        let mut items = MediaItem::from_inspection(&media_inspection, "t");
         let before_poster = coord.discover_summary_fingerprint();
         if let Some(first) = items.first_mut() {
             first.poster_path = Some("/tmp/poster.jpg".into());
@@ -3036,7 +3047,7 @@ mod tests {
         let mut config =
             SessionConfig::local_test(tmp.path().join("dl"), Some(([127, 0, 0, 1], 0).into()));
         config.enable_dht = false;
-        let session = TorrentSession::new(config).unwrap();
+        let session = TorrentSession::new(&config).unwrap();
         let opts = InspectOptions {
             timeout: Duration::from_millis(400),
             initial_peers: Some(vec![]),
@@ -3062,15 +3073,15 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(5));
     }
 
-    fn make_item(info_hash: &str, path: &str) -> crate::media::model::MediaItem {
-        let files = vec![crate::media::MediaFile::new(0, path, 1_000)];
-        let inspection = crate::media::inspect::Inspection::from_files(
+    fn make_item(info_hash: &str, path: &str) -> MediaItem {
+        let files = vec![MediaFile::new(0, path, 1_000)];
+        let inspection = Inspection::from_files(
             info_hash,
             path,
             &files,
             &crate::media::kinds::MediaRules::default(),
         );
-        let mut items = crate::media::model::MediaItem::from_inspection(&inspection, "t");
+        let mut items = MediaItem::from_inspection(&inspection, "t");
         items.remove(0)
     }
 
@@ -3083,8 +3094,8 @@ mod tests {
         coord.provider_service.set_enabled(true);
         coord.state_mut().settings.external_metadata_enabled = true;
         let mut item = make_item("hash-a", "Original.Movie.2020.1080p.mkv");
-        item.id = "item-a".to_string();
-        item.info_hash = "hash-a".to_string();
+        item.id = "item-a".to_owned();
+        item.info_hash = "hash-a".to_owned();
         coord.state_mut().media_items = vec![item];
 
         let mut matched = ExternalMatch::new(
@@ -3095,30 +3106,30 @@ mod tests {
             ExternalKind::Movie,
             VideoCategory::Movie,
         );
-        matched.genres = vec!["Drama".to_string()];
-        matched.overview = Some("Provider plot.".to_string());
+        matched.genres = vec!["Drama".to_owned()];
+        matched.overview = Some("Provider plot.".to_owned());
         matched.confidence = 0.95;
-        matched.matched_title = Some("Enriched Movie".to_string());
-        matched.matched_title_field = Some("name".to_string());
+        matched.matched_title = Some("Enriched Movie".to_owned());
+        matched.matched_title_field = Some("name".to_owned());
         matched.evidence = Some(MatchEvidence {
-            query_title: "Original Movie".to_string(),
+            query_title: "Original Movie".to_owned(),
             query_year: Some(2020),
             query_prefers_tv: false,
-            candidate_title: "Enriched Movie".to_string(),
+            candidate_title: "Enriched Movie".to_owned(),
             candidate_year: Some(2020),
             candidate_kind: Some(ExternalKind::Movie),
-            matched_title: Some("Enriched Movie".to_string()),
-            matched_title_field: Some("name".to_string()),
+            matched_title: Some("Enriched Movie".to_owned()),
+            matched_title_field: Some("name".to_owned()),
             title_similarity: 1.0,
-            year_match: "exact".to_string(),
-            season_match: "not_applicable".to_string(),
+            year_match: "exact".to_owned(),
+            season_match: "not_applicable".to_owned(),
             confidence: 0.95,
-            episode_metadata: "none".to_string(),
+            episode_metadata: "none".to_owned(),
             ..Default::default()
         });
         matched
             .external_ids
-            .insert("mal".to_string(), "123".to_string());
+            .insert("mal".to_owned(), "123".to_owned());
         coord.handle_external_metadata_finished("hash-a", Ok(Some(matched)));
 
         let item = coord
@@ -3129,7 +3140,7 @@ mod tests {
             .cloned()
             .unwrap();
         assert_eq!(item.title, "Enriched Movie");
-        assert_eq!(item.genres, vec!["Drama".to_string()]);
+        assert_eq!(item.genres, vec!["Drama".to_owned()]);
         assert_eq!(item.overview.as_deref(), Some("Provider plot."));
         assert_eq!(item.external_provider.as_deref(), Some("tvmaze"));
         assert_eq!(item.external_id.as_deref(), Some("77"));
@@ -3140,9 +3151,9 @@ mod tests {
             provenance.external_ids.get("mal").map(String::as_str),
             Some("123")
         );
-        assert!(provenance.supplied_fields.contains(&"title".to_string()));
-        assert!(provenance.supplied_fields.contains(&"genres".to_string()));
-        assert!(provenance.supplied_fields.contains(&"overview".to_string()));
+        assert!(provenance.supplied_fields.contains(&"title".to_owned()));
+        assert!(provenance.supplied_fields.contains(&"genres".to_owned()));
+        assert!(provenance.supplied_fields.contains(&"overview".to_owned()));
         assert_eq!(
             provenance.evidence.as_ref().map(|e| e.year_match.as_str()),
             Some("exact")
@@ -3150,11 +3161,11 @@ mod tests {
 
         // User correction is authoritative: title/category stay, and the
         // existing provenance is preserved rather than replaced.
-        let mut corrected = item.clone();
+        let mut corrected = item;
         corrected.user_corrected = true;
         corrected.category = VideoCategory::Anime;
         corrected.source = crate::media::classify::ClassificationSource::UserCorrection;
-        corrected.title = "User Title".to_string();
+        corrected.title = "User Title".to_owned();
         coord.state_mut().media_items[0] = corrected;
         let existing_provenance = coord.state().media_items[0].metadata_provenance.clone();
         let mut second = ExternalMatch::new(
@@ -3165,8 +3176,8 @@ mod tests {
             ExternalKind::Movie,
             VideoCategory::Anime,
         );
-        second.genres = vec!["Horror".to_string()];
-        second.overview = Some("Other.".to_string());
+        second.genres = vec!["Horror".to_owned()];
+        second.overview = Some("Other.".to_owned());
         second.confidence = 0.9;
         second.evidence = Some(MatchEvidence::default());
         coord.handle_external_metadata_finished("hash-a", Ok(Some(second)));
@@ -3188,20 +3199,20 @@ mod tests {
         coord.provider_service.set_enabled(true);
         coord.state_mut().settings.external_metadata_enabled = true;
         let files = vec![
-            crate::media::MediaFile::new(0, "Show.S01E01.1080p.mkv", 1_000),
-            crate::media::MediaFile::new(1, "Show.S01E02.1080p.mkv", 1_000),
+            MediaFile::new(0, "Show.S01E01.1080p.mkv", 1_000),
+            MediaFile::new(1, "Show.S01E02.1080p.mkv", 1_000),
         ];
-        let inspection = crate::media::inspect::Inspection::from_files(
+        let inspection = Inspection::from_files(
             "hash-e",
             "Show.S01E02.1080p",
             &files,
             &crate::media::kinds::MediaRules::default(),
         );
-        let mut items = crate::media::model::MediaItem::from_inspection(&inspection, "t");
+        let mut items = MediaItem::from_inspection(&inspection, "t");
         assert_eq!(items.len(), 2);
         items.sort_by_key(|item| item.episode);
         for item in &mut items {
-            item.info_hash = "hash-e".to_string();
+            item.info_hash = "hash-e".to_owned();
         }
         coord.state_mut().media_items = items;
 
@@ -3213,7 +3224,7 @@ mod tests {
             ExternalKind::Tv,
             VideoCategory::TvShow,
         );
-        matched.episode_title = Some("Episode Two".to_string());
+        matched.episode_title = Some("Episode Two".to_owned());
         matched.confidence = 0.9;
         matched.evidence = Some(MatchEvidence {
             query_episode: Some(2),
@@ -3233,7 +3244,7 @@ mod tests {
                 .as_ref()
                 .unwrap()
                 .supplied_fields
-                .contains(&"episode_title".to_string())
+                .contains(&"episode_title".to_owned())
         );
         assert!(
             episode_two
@@ -3241,7 +3252,7 @@ mod tests {
                 .as_ref()
                 .unwrap()
                 .supplied_fields
-                .contains(&"episode_title".to_string())
+                .contains(&"episode_title".to_owned())
         );
         coord.execute(crate::core::commands::Command::Shutdown);
     }
@@ -3254,13 +3265,13 @@ mod tests {
         let mut coord =
             AppCoordinator::new_local_test(tmp.path().join("data"), tmp.path().join("dl")).unwrap();
         let mut item = make_item("hash-av", "Movie.2020.1080p.mkv");
-        item.id = "item-av".to_string();
-        item.info_hash = "hash-av".to_string();
-        item.external_provider = Some("tmdb".to_string());
-        item.external_id = Some("4242".to_string());
+        item.id = "item-av".to_owned();
+        item.info_hash = "hash-av".to_owned();
+        item.external_provider = Some("tmdb".to_owned());
+        item.external_id = Some("4242".to_owned());
         item.metadata_provenance = Some(crate::media::model::MetadataProvenance {
-            provider: "tmdb".to_string(),
-            external_id: "4242".to_string(),
+            provider: "tmdb".to_owned(),
+            external_id: "4242".to_owned(),
             ..Default::default()
         });
         coord.state_mut().media_items = vec![item];
@@ -3276,16 +3287,16 @@ mod tests {
 
         // Closed: late results are ignored.
         coord.close_media_details();
-        coord.handle_availability_finished("item-av", Err("ignored".to_string()));
+        coord.handle_availability_finished("item-av", Err("ignored".to_owned()));
         assert_eq!(coord.state().search.availability, AvailabilityState::Idle);
 
         // Loaded result is only stored for the open details item.
         coord.open_media_details("item-av");
         let info = AvailabilityInfo {
-            region: "US".to_string(),
-            link: Some("https://www.themoviedb.org/movie/4242/watch?locale=US".to_string()),
+            region: "US".to_owned(),
+            link: Some("https://www.themoviedb.org/movie/4242/watch?locale=US".to_owned()),
             offers: vec![AvailabilityOffer {
-                provider_name: "Netflix".to_string(),
+                provider_name: "Netflix".to_owned(),
                 offer_type: OfferType::Stream,
                 logo_url: None,
             }],
@@ -3305,9 +3316,9 @@ mod tests {
     fn inspection_queue_runs_user_and_high_seed_jobs_first() {
         let pool = InspectionPool::new(7);
         let job = |key: &str, priority: i64| InspectJob {
-            key: key.to_string(),
-            link: "magnet:?xt=urn:btih:0000000000000000000000000000000000000003".to_string(),
-            engine: "demo".to_string(),
+            key: key.to_owned(),
+            link: "magnet:?xt=urn:btih:0000000000000000000000000000000000000003".to_owned(),
+            engine: "demo".to_owned(),
             priority,
         };
         pool.push_jobs([job("low", 5), job("high", 80)]);

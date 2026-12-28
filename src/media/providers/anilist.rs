@@ -1,4 +1,4 @@
-//! AniList metadata provider (public GraphQL API, no key). Handles alternate
+//! `AniList` metadata provider (public GraphQL API, no key). Handles alternate
 //! titles (romaji / English / native / synonyms), conservative season-number
 //! hints and episode metadata. Rate limit per official docs: 90 req/min,
 //! currently degraded to 30 req/min (shared engine throttles to 30/min and
@@ -48,11 +48,11 @@ pub(super) fn classify_graphql_errors(errors: &[Value]) -> ProviderFailure {
     let mut rate_limited = false;
     let mut invalid_key = false;
     for error in errors {
-        let status = error.get("status").and_then(|v| v.as_u64()).or_else(|| {
+        let status = error.get("status").and_then(Value::as_u64).or_else(|| {
             error
                 .get("extensions")
                 .and_then(|ext| ext.get("status"))
-                .and_then(|v| v.as_u64())
+                .and_then(Value::as_u64)
         });
         let message = error
             .get("message")
@@ -99,11 +99,11 @@ fn http_url(value: Option<&Value>) -> Option<String> {
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
-        .map(str::to_string)
+        .map(str::to_owned)
 }
 
 fn parse_media(item: &Value, query: &ExternalQuery, out: &mut Vec<ExternalMatch>) {
-    let Some(id) = item.get("id").and_then(|v| v.as_i64()) else {
+    let Some(id) = item.get("id").and_then(Value::as_i64) else {
         return;
     };
     let format = item
@@ -148,13 +148,13 @@ fn parse_media(item: &Value, query: &ExternalQuery, out: &mut Vec<ExternalMatch>
     };
     let year = item
         .get("seasonYear")
-        .and_then(|v| v.as_u64())
-        .or_else(|| item.pointer("/startDate/year").and_then(|v| v.as_u64()))
+        .and_then(Value::as_u64)
+        .or_else(|| item.pointer("/startDate/year").and_then(Value::as_u64))
         .and_then(|year| u16::try_from(year).ok());
     let mut matched = ExternalMatch::new(
         "anilist",
         id.to_string(),
-        canonical.to_string(),
+        canonical.to_owned(),
         year,
         kind,
         query.category,
@@ -192,16 +192,15 @@ fn parse_media(item: &Value, query: &ExternalQuery, out: &mut Vec<ExternalMatch>
     matched.genres = item
         .get("genres")
         .and_then(|v| v.as_array())
-        .map(|genres| {
+        .map_or_default(|genres| {
             genres
                 .iter()
                 .filter_map(|g| g.as_str())
                 .map(str::trim)
                 .filter(|g| !g.is_empty())
-                .map(str::to_string)
+                .map(str::to_owned)
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     matched.overview = item
         .get("description")
         .and_then(|v| v.as_str())
@@ -216,21 +215,21 @@ fn parse_media(item: &Value, query: &ExternalQuery, out: &mut Vec<ExternalMatch>
     }
     matched
         .external_ids
-        .insert("anilist".to_string(), id.to_string());
-    if let Some(mal) = item.get("idMal").and_then(|v| v.as_i64()) {
+        .insert("anilist".to_owned(), id.to_string());
+    if let Some(mal) = item.get("idMal").and_then(Value::as_i64) {
         matched
             .external_ids
-            .insert("mal".to_string(), mal.to_string());
+            .insert("mal".to_owned(), mal.to_string());
     }
     if let Some(episode) = query.episode {
-        let total = item.get("episodes").and_then(|v| v.as_u64());
+        let total = item.get("episodes").and_then(Value::as_u64);
         let streams = item
             .get("streamingEpisodes")
             .and_then(|v| v.as_array())
             .map(Vec::as_slice)
             .unwrap_or(&[]);
         let resolvable = total.is_some_and(|total| {
-            episode >= 1 && episode as u64 <= total && streams.len() as u64 == total
+            episode >= 1 && u64::from(episode) <= total && streams.len() as u64 == total
         });
         if resolvable {
             if let Some(stream) = streams.get(episode as usize - 1) {
@@ -239,22 +238,22 @@ fn parse_media(item: &Value, query: &ExternalQuery, out: &mut Vec<ExternalMatch>
                     .and_then(|v| v.as_str())
                     .map(str::trim)
                     .filter(|t| !t.is_empty())
-                    .map(str::to_string);
+                    .map(str::to_owned);
                 matched.episode_thumbnail_url = http_url(stream.get("thumbnail"));
-                matched.episode_note = Some("applied".to_string());
+                matched.episode_note = Some("applied".to_owned());
             }
-        } else if total.is_some_and(|total| episode as u64 > total) {
+        } else if total.is_some_and(|total| u64::from(episode) > total) {
             // Absolute numbering beyond this entry (e.g. a later season's
             // episode number): keep the series match, omit episode metadata.
-            matched.episode_note = Some("skipped_numbering".to_string());
+            matched.episode_note = Some("skipped_numbering".to_owned());
         } else {
-            matched.episode_note = Some("skipped_unverified_order".to_string());
+            matched.episode_note = Some("skipped_unverified_order".to_owned());
         }
     }
     out.push(matched);
 }
 
-/// Parse an AniList `Page.media` response into candidates.
+/// Parse an `AniList` `Page.media` response into candidates.
 pub fn parse_search(
     body: &str,
     query: &ExternalQuery,
@@ -287,8 +286,7 @@ pub(super) async fn lookup(
     let title_key = normalized_title(&query.title);
     let year_tag = query
         .year
-        .map(|year| year.to_string())
-        .unwrap_or_else(|| "-".to_string());
+        .map_or_else(|| "-".to_owned(), |year| year.to_string());
     let cache_key = format!("{CACHE_SCHEMA_VERSION}:anilist:search:{title_key}:y{year_tag}");
     let body = search_body(&query.title, query.year);
     let fetched = service

@@ -67,10 +67,10 @@ fn redact_url(token: &str) -> String {
     }
     let no_query = token.split(['?', '#']).next().unwrap_or(token);
     if let Some((scheme, rest)) = no_query.split_once("://") {
-        let host = rest.rsplit_once('@').map(|(_, h)| h).unwrap_or(rest);
+        let host = rest.rsplit_once('@').map_or(rest, |(_, h)| h);
         format!("{scheme}://{host}")
     } else {
-        no_query.to_string()
+        no_query.to_owned()
     }
 }
 
@@ -78,6 +78,7 @@ fn redact_url(token: &str) -> String {
 ///
 /// Magnet URIs are replaced with `magnet:<redacted>` (they can carry tracker
 /// passkeys) and HTTP(S) URLs lose userinfo, query and fragment (tokens).
+#[must_use]
 pub fn redact_sensitive(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut i = 0;
@@ -90,7 +91,9 @@ pub fn redact_sensitive(input: &str) -> String {
         } else if starts_with_ignore_ascii_case(rest, "http://") {
             (false, 7)
         } else {
-            let ch = rest.chars().next().unwrap();
+            let Some(ch) = rest.chars().next() else {
+                break;
+            };
             out.push(ch);
             i += ch.len_utf8();
             continue;

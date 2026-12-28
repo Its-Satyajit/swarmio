@@ -54,6 +54,7 @@ pub enum LibrarySort {
 }
 
 impl LibraryFilter {
+    #[must_use]
     pub fn matches_category(self, category: VideoCategory) -> bool {
         match self {
             Self::All => true,
@@ -67,6 +68,7 @@ impl LibraryFilter {
         }
     }
 
+    #[must_use]
     pub fn tabs() -> &'static [(Self, &'static str, &'static str)] {
         &[
             (Self::All, "library.filter.all", "All"),
@@ -79,18 +81,22 @@ impl LibraryFilter {
 }
 
 impl LibrarySource {
+    #[must_use]
     pub fn shows_media(self) -> bool {
         matches!(self, Self::All | Self::Torrents)
     }
 
+    #[must_use]
     pub fn shows_torrents(self) -> bool {
         matches!(self, Self::All | Self::Torrents)
     }
 
+    #[must_use]
     pub fn shows_local(self) -> bool {
         matches!(self, Self::All | Self::Local)
     }
 
+    #[must_use]
     pub fn options() -> &'static [(Self, &'static str, &'static str)] {
         &[
             (Self::All, "library.source.all", "All sources"),
@@ -104,6 +110,7 @@ impl LibrarySource {
 /// visibility via [`LibrarySource`]; sorting orders entries within a section
 /// (recent first, name A-Z, or largest first) with name as the deterministic
 /// tie-break.
+#[must_use]
 pub fn filter_and_sort(
     mut entries: Vec<LibraryEntry>,
     source: LibrarySource,
@@ -126,7 +133,7 @@ pub fn filter_and_sort(
                 .then_with(|| a.id.cmp(&b.id))
         }),
         LibrarySort::Name => {
-            entries.sort_by_cached_key(|entry| (entry.name.to_lowercase(), entry.id.clone()))
+            entries.sort_by_cached_key(|entry| (entry.name.to_lowercase(), entry.id.clone()));
         }
         LibrarySort::Size => entries.sort_by_cached_key(|entry| {
             (
@@ -353,7 +360,7 @@ impl AppView {
             .min_w_0()
             // Tabs stay on the left; search and the view switch sit at the
             // trailing edge of the same toolbar row.
-            .when(!compact, |el| el.justify_between());
+            .when(!compact, Styled::justify_between);
         if source.shows_media() {
             category_row =
                 category_row.child(div().flex().flex_wrap().items_center().gap_3().children(
@@ -367,7 +374,9 @@ impl AppView {
                     }),
                 ));
         }
-        if !compact {
+        if compact {
+            category_row = category_row.child(div().w_full().child(view_toggle));
+        } else {
             category_row = category_row.child(
                 div()
                     .flex()
@@ -377,8 +386,6 @@ impl AppView {
                     .child(div().w(px(240.0)).child(self.library_search_input.clone()))
                     .child(view_toggle),
             );
-        } else {
-            category_row = category_row.child(div().w_full().child(view_toggle));
         }
         content = content.child(
             div()
@@ -387,7 +394,7 @@ impl AppView {
                 .gap_4()
                 .w_full()
                 .min_w_0()
-                .when(compact, |el| el.flex_wrap())
+                .when(compact, Styled::flex_wrap)
                 .child(category_row),
         );
 
@@ -485,7 +492,7 @@ impl AppView {
                 .w_full()
                 .gap_4()
                 .when(compact, |el| el.items_start().gap_3())
-                .when(!compact, |el| el.justify_between())
+                .when(!compact, Styled::justify_between)
                 .child(source_control)
                 .child(
                     div()
@@ -504,7 +511,7 @@ impl AppView {
                                 .role(gpui::Role::Status)
                                 .aria_label(format!("{shown} items"))
                                 .accessibility_id("library.count")
-                                .debug_selector(|| "library.count".to_string())
+                                .debug_selector(|| "library.count".to_owned())
                                 .flex_shrink_0()
                                 .text_size(px(theme::TYPE_LABEL))
                                 .font_features(theme::tabular_numbers())
@@ -527,7 +534,7 @@ impl AppView {
             data.has_local,
         );
         let data = LibraryRowData {
-            data: data.clone(),
+            data,
             view_mode,
             card_width,
             poster_height,
@@ -579,22 +586,22 @@ impl AppView {
             self.library_rows_shape = shape;
         }
         let data = Rc::new(data);
-        let row_data = data.clone();
-        let row_rows = rows.clone();
+        let row_data = data;
+        let row_rows = rows;
         let view_handle = cx.entity().downgrade();
         let list = list(
             self.library_list_state.clone(),
             move |index, _window, cx| {
-                row_rows
-                    .get(index)
-                    .map(|row| {
+                row_rows.get(index).map_or_else(
+                    || div().into_any_element(),
+                    |row| {
                         view_handle
                             .update(cx, |view, cx| {
                                 row_data.render_row(view, row, index == 0, cx)
                             })
                             .unwrap_or_else(|_| div().into_any_element())
-                    })
-                    .unwrap_or_else(|| div().into_any_element())
+                    },
+                )
             },
         )
         .flex_1()
@@ -613,7 +620,7 @@ impl AppView {
                     .role(gpui::Role::Group)
                     .aria_label("Library sections")
                     .accessibility_id("library.rows")
-                    .debug_selector(|| "library.rows".to_string())
+                    .debug_selector(|| "library.rows".to_owned())
                     .flex()
                     .flex_col()
                     .flex_1()
@@ -737,7 +744,7 @@ impl AppView {
                 .aria_label(aria)
                 .aria_expanded(open)
                 .accessibility_id("library.raw_torrents.toggle")
-                .debug_selector(|| "library.raw_torrents.toggle".to_string())
+                .debug_selector(|| "library.raw_torrents.toggle".to_owned())
                 .flex()
                 .items_center()
                 .justify_between()
@@ -858,7 +865,7 @@ impl AppView {
         // carries the remaining facts only.
         let mut subtitle_parts: Vec<String> = Vec::new();
         if item.is_uncertain() {
-            subtitle_parts.push("uncertain".to_string());
+            subtitle_parts.push("uncertain".to_owned());
         }
         if let Some(year) = item.year {
             subtitle_parts.push(year.to_string());
@@ -1203,7 +1210,7 @@ impl AppView {
             entry.name.clone(),
             subtitle,
             status_label,
-            thumbnail_state.clone(),
+            thumbnail_state,
             card_width,
             poster_height,
             Some(entry.progress_fraction),
@@ -1269,7 +1276,7 @@ impl AppView {
             entry.name.clone(),
             subtitle,
             "Local",
-            thumbnail_state.clone(),
+            thumbnail_state,
             card_width,
             poster_height,
             None,
@@ -1309,7 +1316,7 @@ impl AppView {
             && *cached_sort == sort
             && cached_query == query
         {
-            return data.clone();
+            return Rc::clone(data);
         }
         let grouped = self.media_library_cached();
         let has_media =
@@ -1354,8 +1361,8 @@ impl AppView {
             filter,
             source,
             sort,
-            query.to_string(),
-            data.clone(),
+            query.to_owned(),
+            Rc::clone(&data),
         ));
         data
     }
@@ -1367,7 +1374,7 @@ fn library_page(content: impl IntoElement) -> AnyElement {
         .role(gpui::Role::Group)
         .aria_label("Library")
         .accessibility_id("library.screen")
-        .debug_selector(|| "library.screen".to_string())
+        .debug_selector(|| "library.screen".to_owned())
         .size_full()
         .overflow_hidden()
         .child(content)
@@ -1392,13 +1399,13 @@ fn compact_empty_panel(title: &str, body: &str) -> AnyElement {
                 .text_sm()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(rgb(theme::text()))
-                .child(title.to_string()),
+                .child(title.to_owned()),
         )
         .child(
             div()
                 .text_xs()
                 .text_color(rgb(theme::text_muted()))
-                .child(body.to_string()),
+                .child(body.to_owned()),
         )
         .into_any_element()
 }
@@ -1500,7 +1507,7 @@ fn render_library_row(
                                     .role(gpui::Role::Status)
                                     .aria_label(status_label)
                                     .accessibility_id(status_debug_id.clone())
-                                    .debug_selector(move || debug_status.clone())
+                                    .debug_selector(move || debug_status)
                                     .flex_shrink_0()
                                     .px(px(7.0))
                                     .py(px(2.0))
@@ -1723,7 +1730,7 @@ impl LibraryRowData {
                 .role(gpui::Role::Group)
                 .aria_label("Media library")
                 .accessibility_id("library.section.media")
-                .debug_selector(|| "library.section.media".to_string())
+                .debug_selector(|| "library.section.media".to_owned())
                 .w_full()
                 .flex_shrink_0()
                 .child(view.render_media_empty_panel(*first_run, cx))
@@ -1759,7 +1766,7 @@ impl LibraryRowData {
                 .role(gpui::Role::Group)
                 .aria_label("Raw torrents")
                 .accessibility_id("library.section.raw_torrents")
-                .debug_selector(|| "library.section.raw_torrents".to_string())
+                .debug_selector(|| "library.section.raw_torrents".to_owned())
                 .w_full()
                 .flex_shrink_0()
                 .child(view.render_raw_torrents_toggle(*count, *open, cx))
@@ -1930,7 +1937,7 @@ pub(crate) fn library_rows(
                 rows.push(LibraryRow::Heading {
                     id: "library.section.torrents",
                     title: "Torrents",
-                    subtitle: Some("0 torrents".to_string()),
+                    subtitle: Some("0 torrents".to_owned()),
                 });
                 rows.push(LibraryRow::SectionEmpty {
                     id: "library.section.torrents.empty",
@@ -1943,7 +1950,7 @@ pub(crate) fn library_rows(
                 rows.push(LibraryRow::Heading {
                     id: "library.section.local",
                     title: "Local files",
-                    subtitle: Some("0 local files".to_string()),
+                    subtitle: Some("0 local files".to_owned()),
                 });
                 rows.push(LibraryRow::SectionEmpty {
                     id: "library.section.local.empty",
@@ -1996,20 +2003,20 @@ pub(crate) fn library_rows(
         let has_visible_torrents = !torrents.is_empty() || !raw_torrents.is_empty();
         if has_visible_torrents || source == LibrarySource::Torrents {
             let subtitle = if !query_empty && has_visible_torrents {
-                Some("Filtered by search".to_string())
+                Some("Filtered by search".to_owned())
             } else if has_visible_torrents {
                 match (!torrents.is_empty(), !raw_torrents.is_empty()) {
                     (true, true) => {
                         Some(format!("{} without media · raw rows below", torrents.len()))
                     }
                     (true, false) => Some(format!("{} without media", torrents.len())),
-                    (false, true) => Some("Shown as media cards; raw rows below".to_string()),
+                    (false, true) => Some("Shown as media cards; raw rows below".to_owned()),
                     (false, false) => None,
                 }
             } else if has_torrents {
-                Some("Filtered by search".to_string())
+                Some("Filtered by search".to_owned())
             } else {
-                Some("0 torrents".to_string())
+                Some("0 torrents".to_owned())
             };
             rows.push(LibraryRow::Heading {
                 id: "library.section.torrents",
@@ -2049,10 +2056,10 @@ pub(crate) fn library_rows(
                         if local.len() == 1 { "" } else { "s" }
                     )
                 } else {
-                    "Filtered by search".to_string()
+                    "Filtered by search".to_owned()
                 })
             } else {
-                Some("0 local files".to_string())
+                Some("0 local files".to_owned())
             };
             rows.push(LibraryRow::Heading {
                 id: "library.section.local",
@@ -2092,8 +2099,8 @@ mod tests {
         is_local: bool,
     ) -> LibraryEntry {
         LibraryEntry {
-            id: id.to_string(),
-            name: name.to_string(),
+            id: id.to_owned(),
+            name: name.to_owned(),
             selected_filename: None,
             selected_count: 0,
             status: TorrentStatus::Completed,

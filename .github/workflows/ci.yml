@@ -53,9 +53,13 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - run: cargo fmt --check
+      - run: cargo fmt --all -- --check
 
-      - run: cargo clippy --locked --tests -- -D warnings
+      - run: cargo check --locked --all-targets --all-features
+
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+      - run: cargo doc --locked --no-deps --all-features
 
       # The GPUI test windows and the libmpv instances both go through the
       # runner's software graphics stack; running 23 of them in parallel on a
@@ -64,7 +68,7 @@ jobs:
       - name: Test
         env:
           RUST_TEST_THREADS: 1
-        run: cargo test --locked
+        run: cargo test --locked --all-features
 
   checks-windows:
     name: clippy and tests (Windows)
@@ -97,14 +101,16 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/fetch-mpv-windows.ps1
 
-      - run: cargo clippy --locked --tests -- -D warnings
+      - run: cargo check --locked --all-targets --all-features
+
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
       # Same serialisation as Linux: GPUI test windows and libmpv instances
       # share the runner's software graphics stack.
       - name: Test
         env:
           RUST_TEST_THREADS: 1
-        run: cargo test --locked
+        run: cargo test --locked --all-features
 
   # Opt-in: enable with the repository variable SWARMIO_VISUAL_GATE=1 once somebody
   # has confirmed the headless wgpu renderer works on this runner (the baseline
@@ -149,4 +155,4 @@ jobs:
 
       - name: Compare against the baseline
         if: steps.baseline.outputs.cache-hit == 'true'
-        run: cargo test --locked --test ui_screenshots -- --ignored --nocapture
+        run: cargo test --locked --all-features --test ui_screenshots -- --ignored --nocapture

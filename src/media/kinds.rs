@@ -38,6 +38,7 @@ pub enum AssetKind {
 }
 
 impl AssetKind {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             AssetKind::Video => "video",
@@ -48,6 +49,7 @@ impl AssetKind {
         }
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             AssetKind::Video => "Video",
@@ -70,7 +72,7 @@ pub struct MediaRules {
 
 impl Default for MediaRules {
     fn default() -> Self {
-        let lower = |list: &[&str]| list.iter().map(|e| e.to_string()).collect::<Vec<_>>();
+        let lower = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
         Self {
             video_extensions: lower(DEFAULT_VIDEO_EXTENSIONS),
             subtitle_extensions: lower(DEFAULT_SUBTITLE_EXTENSIONS),
@@ -84,6 +86,7 @@ impl MediaRules {
     /// Defaults with the video list replaced by a comma-separated extension
     /// list (for example from the `SWARMIO_VIDEO_EXTENSIONS` environment variable
     /// or the `video_extensions` setting). Invalid/empty entries are ignored.
+    #[must_use]
     pub fn with_video_extension_csv(csv: &str) -> Self {
         let mut rules = Self::default();
         let parsed: Vec<String> = csv
@@ -102,6 +105,7 @@ impl MediaRules {
     }
 
     /// Classify one path by its extension.
+    #[must_use]
     pub fn classify_path(&self, path: &str) -> AssetKind {
         let Some(ext) = extension_of(path) else {
             return AssetKind::Unrelated;
@@ -121,12 +125,14 @@ impl MediaRules {
         AssetKind::Unrelated
     }
 
+    #[must_use]
     pub fn is_video_path(&self, path: &str) -> bool {
         self.classify_path(path) == AssetKind::Video
     }
 
     /// Resolve the active rules: the explicit setting wins, then the
     /// `SWARMIO_VIDEO_EXTENSIONS` environment variable, then the defaults.
+    #[must_use]
     pub fn from_settings(video_extensions: Option<&str>) -> Self {
         if let Some(csv) = video_extensions
             && !csv.trim().is_empty()
@@ -143,20 +149,23 @@ impl MediaRules {
 }
 
 /// Lower-case extension without the dot, if any.
+#[must_use]
 pub fn extension_of(path: &str) -> Option<String> {
     Path::new(path)
         .extension()
         .and_then(|ext| ext.to_str())
-        .map(|ext| ext.to_ascii_lowercase())
+        .map(str::to_ascii_lowercase)
         .filter(|ext| !ext.is_empty())
 }
 
 /// File name without directories.
+#[must_use]
 pub fn file_name_of(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
 /// Stem (filename without the last extension).
+#[must_use]
 pub fn file_stem_of(path: &str) -> &str {
     let name = file_name_of(path);
     match name.rfind('.') {
@@ -167,6 +176,7 @@ pub fn file_stem_of(path: &str) -> &str {
 
 /// Directory part of a torrent-relative path using `/` separators; empty for
 /// a top-level file.
+#[must_use]
 pub fn parent_dir_of(path: &str) -> String {
     let normalized = path.replace('\\', "/");
     match normalized.rfind('/') {
@@ -177,6 +187,7 @@ pub fn parent_dir_of(path: &str) -> String {
 
 /// True when the file name marks a release sample (never chosen as the main
 /// video, but still counted as a video file for eligibility).
+#[must_use]
 pub fn looks_like_sample(path: &str) -> bool {
     let stem = file_stem_of(path).to_ascii_lowercase();
     let tokens: Vec<&str> = stem

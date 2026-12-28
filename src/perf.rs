@@ -100,7 +100,7 @@ impl PhaseSamples {
                         }
                         None => self
                             .views
-                            .push((view.name.to_string(), phase, micros, micros, 1)),
+                            .push((view.name.to_owned(), phase, micros, micros, 1)),
                     }
                 }
                 _ => {}
@@ -216,8 +216,7 @@ fn state() -> Option<&'static Mutex<Samples>> {
     static STATE: OnceLock<Mutex<Samples>> = OnceLock::new();
     let enabled = *ENABLED.get_or_init(|| {
         std::env::var("SWARMIO_FRAME_LOG")
-            .map(|v| !matches!(v.as_str(), "" | "0" | "false" | "off"))
-            .unwrap_or(false)
+            .is_ok_and(|v| !matches!(v.as_str(), "" | "0" | "false" | "off"))
     });
     if !enabled {
         return None;
@@ -225,6 +224,7 @@ fn state() -> Option<&'static Mutex<Samples>> {
     Some(STATE.get_or_init(|| Mutex::new(Samples::new())))
 }
 
+#[must_use]
 pub fn enabled() -> bool {
     state().is_some()
 }
@@ -253,22 +253,22 @@ fn report_line(s: &mut Samples, secs: f64) -> String {
     let (tp50, tp95, tpmax) = summary(&mut s.tick_us);
     format!(
         "frames={:.1}/s interval_ms p50={:.1} p95={:.1} max={:.1} build_ms p50={:.2} p95={:.2} max={:.2} sw_frames={:.1}/s sw_ms p50={:.2} p95={:.2} max={:.2} tick_ms p50={:.2} p95={:.2} max={:.2} ticks={:.1}/s tick_notifies={:.1}/s screen={} status={}",
-        s.frames as f64 / secs,
+        f64::from(s.frames) / secs,
         ip50 as f64 / 1000.0,
         ip95 as f64 / 1000.0,
         ipmax as f64 / 1000.0,
         bp50 as f64 / 1000.0,
         bp95 as f64 / 1000.0,
         bpmax as f64 / 1000.0,
-        s.sw_frames as f64 / secs,
+        f64::from(s.sw_frames) / secs,
         sp50 as f64 / 1000.0,
         sp95 as f64 / 1000.0,
         spmax as f64 / 1000.0,
         tp50 as f64 / 1000.0,
         tp95 as f64 / 1000.0,
         tpmax as f64 / 1000.0,
-        s.ticks as f64 / secs,
-        s.tick_notifies as f64 / secs,
+        f64::from(s.ticks) / secs,
+        f64::from(s.tick_notifies) / secs,
         s.screen,
         s.status,
     )
@@ -338,7 +338,10 @@ pub fn maybe_report(window: &gpui::Window, app: &gpui::App) {
     }
     #[cfg(not(feature = "frame-profiler"))]
     let _ = (window, app);
-    eprintln!("[perf] {line}");
+    {
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), "[perf] {line}");
+    }
     crate::logging::log("perf", line);
     s.reset(now);
 }
@@ -393,8 +396,7 @@ fn gpui_report(window: &gpui::Window, app: &gpui::App, s: &mut Samples) -> Strin
         fmt_hist!("input_latency", lat),
         s.prev_latency
             .as_ref()
-            .map(|l| l.events_per_frame_histogram.mean())
-            .unwrap_or(0.0),
+            .map_or(0.0, |l| l.events_per_frame_histogram.mean()),
     );
     s.phases.drain(app);
     if let Some(phases) = s.phases.summary() {

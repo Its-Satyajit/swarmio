@@ -30,6 +30,7 @@ impl Default for PlayerControlsState {
 }
 
 impl PlayerControlsState {
+    #[must_use]
     pub fn new(now: Instant) -> Self {
         Self {
             visible: true,
@@ -44,16 +45,19 @@ impl PlayerControlsState {
     }
 
     /// Desired visibility (false once the idle timeout starts the fade out).
+    #[must_use]
     pub fn is_visible(&self) -> bool {
         self.visible
     }
 
     /// Current overlay opacity, 0.0..=1.0.
+    #[must_use]
     pub fn opacity(&self) -> f32 {
         self.opacity
     }
 
     /// True while any part of the overlay should still be painted.
+    #[must_use]
     pub fn is_rendered(&self) -> bool {
         self.visible || self.opacity > 0.0
     }
@@ -125,6 +129,7 @@ impl PlayerControlsState {
     /// Reconcile visibility with playback state and input flags. `changed`
     /// indicates the caller should repaint.
     /// Whether the controls are still fading towards their target opacity.
+    #[must_use]
     pub fn is_animating(&self) -> bool {
         let target = if self.visible { 1.0 } else { 0.0 };
         (self.opacity - target).abs() > 0.0001
@@ -212,7 +217,9 @@ mod tests {
         let start = Instant::now();
         let mut controls = PlayerControlsState::new(start);
         // Tick just before the timeout, then cross it a frame later.
-        let mut previous = start + IDLE_TIMEOUT - Duration::from_millis(33);
+        let mut previous = (start + IDLE_TIMEOUT)
+            .checked_sub(Duration::from_millis(33))
+            .unwrap();
         controls.sync(PlaybackStatus::Playing, previous, false);
         let now = previous + Duration::from_millis(33);
         controls.sync(PlaybackStatus::Playing, now, false);

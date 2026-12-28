@@ -87,7 +87,7 @@ pub(crate) fn shortcut_hint(id: &str) -> Option<&'static str> {
 fn tooltip_with_shortcut(label: &str, id: &str) -> String {
     match shortcut_hint(id) {
         Some(keys) => format!("{label} ({keys})"),
-        None => label.to_string(),
+        None => label.to_owned(),
     }
 }
 
@@ -128,20 +128,20 @@ pub(crate) fn player_icon_button(
     let focus = view.player_focus_handle(cx, id, control_tab_index(id));
     let pixels = size.pixels();
     let icon_pixels = size.icon_pixels();
-    let debug_id = id.to_string();
-    let accessibility_id = id.to_string();
-    let label_owned = label.to_string();
+    let debug_id = id.to_owned();
+    let accessibility_id = id.to_owned();
+    let label_owned = label.to_owned();
     let tooltip_label = tooltip_with_shortcut(label, id);
     let click_action = action.clone();
     let key_action = action;
     div()
-        .id(id.to_string())
+        .id(id.to_owned())
         .role(gpui::Role::Button)
-        .aria_label(label_owned.clone())
+        .aria_label(label_owned)
         .aria_selected(selected)
         .when(menu_trigger, |el| el.aria_expanded(expanded))
         .accessibility_id(accessibility_id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .track_focus(&focus)
         .key_context("PlayerControl")
         .flex()
@@ -151,11 +151,11 @@ pub(crate) fn player_icon_button(
         .size(px(pixels))
         .rounded_full()
         .border_2()
-        .border_color(rgba(0x00000000))
+        .border_color(rgba(0x0000_0000))
         .bg(if selected {
             rgba(theme::player_selected())
         } else {
-            rgba(0x00000000)
+            rgba(0x0000_0000)
         })
         .text_color(if selected {
             rgb(theme::player_progress_fill())
@@ -206,13 +206,13 @@ fn player_episode_button(
     action: Option<PlayerAction>,
 ) -> Stateful<Div> {
     let Some(action) = action else {
-        let debug_id = id.to_string();
+        let debug_id = id.to_owned();
         return div()
-            .id(id.to_string())
+            .id(id.to_owned())
             .role(gpui::Role::Button)
             .aria_label(format!("{label} (unavailable)"))
-            .accessibility_id(id.to_string())
-            .debug_selector(move || debug_id.clone())
+            .accessibility_id(id.to_owned())
+            .debug_selector(move || debug_id)
             .flex()
             .flex_none()
             .items_center()
@@ -220,7 +220,7 @@ fn player_episode_button(
             .size(px(PlayerButtonSize::Md.pixels()))
             .rounded_full()
             .border_2()
-            .border_color(rgba(0x00000000))
+            .border_color(rgba(0x0000_0000))
             .opacity(0.35)
             .text_color(rgb(theme::player_text_muted()))
             .child(
@@ -255,19 +255,19 @@ pub(crate) fn player_text_button(
 ) -> Stateful<Div> {
     let menu_trigger = id == "player.speed";
     let focus = view.player_focus_handle(cx, id, control_tab_index(id));
-    let debug_id = id.to_string();
-    let accessibility_id = id.to_string();
+    let debug_id = id.to_owned();
+    let accessibility_id = id.to_owned();
     let tooltip_label = tooltip_with_shortcut(label, id);
     let click_action = action.clone();
     let key_action = action;
     div()
-        .id(id.to_string())
+        .id(id.to_owned())
         .role(gpui::Role::Button)
-        .aria_label(label.to_string())
+        .aria_label(label.to_owned())
         .aria_selected(selected)
         .when(menu_trigger, |el| el.aria_expanded(expanded))
         .accessibility_id(accessibility_id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .track_focus(&focus)
         .key_context("PlayerControl")
         .flex()
@@ -278,11 +278,11 @@ pub(crate) fn player_text_button(
         .px(px(10.0))
         .rounded_full()
         .border_2()
-        .border_color(rgba(0x00000000))
+        .border_color(rgba(0x0000_0000))
         .bg(if selected {
             rgba(theme::player_selected())
         } else {
-            rgba(0x00000000)
+            rgba(0x0000_0000)
         })
         .text_size(px(12.5))
         .font_weight(FontWeight::MEDIUM)
@@ -299,7 +299,7 @@ pub(crate) fn player_text_button(
                 .bg(rgba(theme::player_hover()))
         })
         .tooltip(tooltip_text(tooltip_label))
-        .child(text.to_string())
+        .child(text.to_owned())
         .on_click(cx.listener(move |view, _, window, cx| {
             let restore_focus = player_click_restores_root_focus(&click_action);
             view.perform_player_action(click_action.clone(), window, cx);
@@ -334,7 +334,7 @@ fn player_play_button(
         .role(gpui::Role::Button)
         .aria_label(label)
         .accessibility_id("player.play_pause")
-        .debug_selector(|| "player.play_pause".to_string())
+        .debug_selector(|| "player.play_pause".to_owned())
         .track_focus(&focus)
         .key_context("PlayerControl")
         .flex()
@@ -344,7 +344,7 @@ fn player_play_button(
         .size(px(56.0))
         .rounded_full()
         .border_2()
-        .border_color(rgba(0x00000000))
+        .border_color(rgba(0x0000_0000))
         .bg(rgb(theme::player_accent()))
         .text_color(rgb(theme::PLAYER_INK))
         .cursor_pointer()
@@ -383,7 +383,7 @@ struct PlayerSliderDrag {
     kind: PlayerSliderKind,
 }
 
-impl gpui::Render for PlayerSliderDrag {
+impl Render for PlayerSliderDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
     }
@@ -400,12 +400,12 @@ impl AppView {
         if duration <= 0.0 {
             return;
         }
-        let position = (fraction.clamp(0.0, 1.0) as f64) * duration;
+        let position = f64::from(fraction.clamp(0.0, 1.0)) * duration;
         self.handle_command(Command::PlaybackSeek { position }, cx);
     }
 
     fn set_volume_fraction(&mut self, fraction: f32, cx: &mut Context<Self>) {
-        let volume = (fraction.clamp(0.0, 1.0) * 100.0) as f64;
+        let volume = f64::from(fraction.clamp(0.0, 1.0) * 100.0);
         self.handle_command(Command::SetVolume { volume }, cx);
     }
 
@@ -426,12 +426,12 @@ impl AppView {
         let buffered_percent = (buffered * 100.0).round().clamp(0.0, 100.0) as u32;
         let focus = self.player_focus_handle(cx, "player.seek_bar", 10);
         let bounds: Rc<Cell<Option<Bounds<gpui::Pixels>>>> = Rc::new(Cell::new(None));
-        let down_bounds = bounds.clone();
+        let down_bounds = Rc::clone(&bounds);
         let down_focus = focus.clone();
-        let drag_bounds = bounds.clone();
+        let drag_bounds = Rc::clone(&bounds);
         let id = "player.seek_bar";
-        let debug_id = id.to_string();
-        let accessibility_id = id.to_string();
+        let debug_id = id.to_owned();
+        let accessibility_id = id.to_owned();
         let aria = format!(
             "Playback position {} of {}, {buffered_percent} percent buffered",
             format_time(player.position),
@@ -446,7 +446,7 @@ impl AppView {
             .aria_min_numeric_value(0.0)
             .aria_max_numeric_value(player.duration.max(0.0))
             .accessibility_id(accessibility_id)
-            .debug_selector(move || debug_id.clone())
+            .debug_selector(move || debug_id)
             .track_focus(&focus)
             .tooltip(tooltip_text(tooltip_with_shortcut(
                 "Seek",
@@ -458,7 +458,7 @@ impl AppView {
             .h(px(28.0))
             .rounded(px(6.0))
             .border_1()
-            .border_color(rgba(0x00000000))
+            .border_color(rgba(0x0000_0000))
             .cursor_pointer()
             .focus_visible(|style| style.border_color(rgb(theme::player_focus())))
             // Hit area is the full 28 px row and full width, not the 4 px
@@ -560,9 +560,9 @@ impl AppView {
         let fraction = (player.volume / 100.0).clamp(0.0, 1.0) as f32;
         let focus = self.player_focus_handle(cx, "player.volume_slider", 15);
         let bounds: Rc<Cell<Option<Bounds<gpui::Pixels>>>> = Rc::new(Cell::new(None));
-        let down_bounds = bounds.clone();
+        let down_bounds = Rc::clone(&bounds);
         let down_focus = focus.clone();
-        let drag_bounds = bounds.clone();
+        let drag_bounds = Rc::clone(&bounds);
         let label = format!("Volume {:.0} percent", player.volume);
         div()
             .id("player.volume_slider")
@@ -572,7 +572,7 @@ impl AppView {
             .aria_min_numeric_value(0.0)
             .aria_max_numeric_value(100.0)
             .accessibility_id("player.volume_slider")
-            .debug_selector(|| "player.volume_slider".to_string())
+            .debug_selector(|| "player.volume_slider".to_owned())
             .track_focus(&focus)
             .tooltip(tooltip_text(tooltip_with_shortcut(
                 "Volume",
@@ -584,7 +584,7 @@ impl AppView {
             .h(px(28.0))
             .rounded(px(6.0))
             .border_1()
-            .border_color(rgba(0x00000000))
+            .border_color(rgba(0x0000_0000))
             .cursor_pointer()
             .focus_visible(|style| style.border_color(rgb(theme::player_focus())))
             // Hit area is the full 28 px row, not the 4 px painted track.
@@ -832,7 +832,7 @@ impl AppView {
                 format_time(player.duration)
             ))
             .accessibility_id("player.time")
-            .debug_selector(|| "player.time".to_string())
+            .debug_selector(|| "player.time".to_owned())
             .flex()
             .items_center()
             .gap(px(4.0))
@@ -890,7 +890,7 @@ impl AppView {
             .role(gpui::Role::Group)
             .aria_label("Player controls")
             .accessibility_id("player.bottom_overlay")
-            .debug_selector(|| "player.bottom_overlay".to_string())
+            .debug_selector(|| "player.bottom_overlay".to_owned())
             .occlude()
             .absolute()
             .bottom_0()
@@ -959,11 +959,11 @@ pub(crate) fn player_menu_item(
     close_on_activate: bool,
 ) -> Stateful<Div> {
     let focus = view.player_focus_handle(cx, focus_key, tab_index);
-    let debug_id = id.to_string();
-    let accessibility_id = id.to_string();
+    let debug_id = id.to_owned();
+    let accessibility_id = id.to_owned();
     let aria = match &description {
         Some(description) => format!("{label}. {description}"),
-        None => label.to_string(),
+        None => label.to_owned(),
     };
     let click_action = action.clone();
     let key_action = action;
@@ -987,13 +987,13 @@ pub(crate) fn player_menu_item(
         cx.stop_propagation();
     });
     div()
-        .id(id.to_string())
+        .id(id.to_owned())
         .role(gpui::Role::MenuItem)
         .aria_label(aria)
         .aria_selected(selected)
         .aria_disabled(disabled)
         .accessibility_id(accessibility_id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .track_focus(&focus)
         .key_context("PlayerControl")
         .flex()
@@ -1004,11 +1004,11 @@ pub(crate) fn player_menu_item(
         .py(px(8.0))
         .rounded_full()
         .border_1()
-        .border_color(rgba(0x00000000))
+        .border_color(rgba(0x0000_0000))
         .bg(if selected {
             rgba(theme::player_selected())
         } else {
-            rgba(0x00000000)
+            rgba(0x0000_0000)
         })
         .cursor_pointer()
         .opacity(if disabled { 0.42 } else { 1.0 })
@@ -1055,7 +1055,7 @@ pub(crate) fn player_menu_item(
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(theme::player_text()))
                         .truncate()
-                        .child(label.to_string()),
+                        .child(label.to_owned()),
                 )
                 .when_some(description, |el, description| {
                     el.child(
@@ -1095,17 +1095,17 @@ pub(crate) fn player_menu_option_button(
     close_on_activate: bool,
 ) -> Stateful<Div> {
     let focus = view.player_focus_handle(cx, focus_key, tab_index);
-    let debug_id = id.to_string();
-    let accessibility_id = id.to_string();
+    let debug_id = id.to_owned();
+    let accessibility_id = id.to_owned();
     let click_action = action.clone();
     let key_action = action;
     div()
-        .id(id.to_string())
+        .id(id.to_owned())
         .role(gpui::Role::Button)
-        .aria_label(label.to_string())
+        .aria_label(label.to_owned())
         .aria_selected(selected)
         .accessibility_id(accessibility_id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .track_focus(&focus)
         .key_context("PlayerControl")
         .flex()
@@ -1124,7 +1124,7 @@ pub(crate) fn player_menu_option_button(
         .bg(if selected {
             rgba(theme::player_selected())
         } else {
-            rgba(0x00000000)
+            rgba(0x0000_0000)
         })
         .text_size(px(12.0))
         .font_weight(FontWeight::MEDIUM)
@@ -1136,7 +1136,7 @@ pub(crate) fn player_menu_option_button(
         .cursor_pointer()
         .hover(|style| style.bg(rgba(theme::player_hover())))
         .focus_visible(|style| style.border_color(rgb(theme::player_focus())))
-        .child(label.to_string())
+        .child(label.to_owned())
         .on_click(cx.listener(move |view, _, window, cx| {
             view.perform_player_action(click_action.clone(), window, cx);
             if close_on_activate {
@@ -1167,16 +1167,16 @@ pub(crate) fn player_menu_icon_button(
     action: PlayerAction,
 ) -> Stateful<Div> {
     let focus = view.player_focus_handle(cx, focus_key, tab_index);
-    let debug_id = id.to_string();
-    let accessibility_id = id.to_string();
+    let debug_id = id.to_owned();
+    let accessibility_id = id.to_owned();
     let click_action = action.clone();
     let key_action = action;
     div()
-        .id(id.to_string())
+        .id(id.to_owned())
         .role(gpui::Role::Button)
-        .aria_label(label.to_string())
+        .aria_label(label.to_owned())
         .accessibility_id(accessibility_id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .track_focus(&focus)
         .key_context("PlayerControl")
         .flex()
@@ -1215,7 +1215,7 @@ pub(crate) fn menu_section_label(text: &str) -> Div {
         .text_size(px(11.0))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(theme::player_text_muted()))
-        .child(text.to_string())
+        .child(text.to_owned())
 }
 
 pub(crate) fn menu_separator() -> Div {

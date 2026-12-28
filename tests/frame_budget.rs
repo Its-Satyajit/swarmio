@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 //! Per-screen frame budget probe. Ignored by default; run in release with
 //! `cargo test --release --test frame_budget -- --ignored --nocapture`.
 //! It times `Window::draw` (layout, shaping and paint) on a synthetic large
@@ -102,7 +130,7 @@ fn seed_results(root: &Entity<AppView>, vcx: &mut VisualTestContext, total: usiz
         let search = &mut view.coordinator_mut().state_mut().search;
         search.running = false;
         search.cancelled = false;
-        search.last_query = Some("perf probe".to_string());
+        search.last_query = Some("perf probe".to_owned());
         search.show_all = true;
         search.results = (0..total)
             .map(|index| swarmio::search::SearchResult {
@@ -111,11 +139,11 @@ fn seed_results(root: &Entity<AppView>, vcx: &mut VisualTestContext, total: usiz
                 size_bytes: 1024 * (index as i64 + 1),
                 seeds: 100 - index as i64,
                 leech: 1,
-                engine_url: "https://perf.example/".to_string(),
+                engine_url: "https://perf.example/".to_owned(),
                 desc_link: None,
                 pub_date: None,
-                engine: "perf".to_string(),
-                engine_name: "Perf Engine".to_string(),
+                engine: "perf".to_owned(),
+                engine_name: "Perf Engine".to_owned(),
                 extra_sources: Vec::new(),
             })
             .collect();
@@ -296,7 +324,7 @@ fn frame_budget_screens() {
         player.player.status = PlaybackStatus::Playing;
         player.player.position = 123.4;
         player.player.duration = 3600.0;
-        player.player.source_label = Some("Perf Probe.mkv".to_string());
+        player.player.source_label = Some("Perf Probe.mkv".to_owned());
         cx.notify();
     });
     timed_draw(&mut vcx);

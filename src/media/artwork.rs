@@ -28,6 +28,7 @@ pub enum ArtworkType {
 }
 
 impl ArtworkType {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             ArtworkType::MoviePoster => "movie_poster",
@@ -41,6 +42,7 @@ impl ArtworkType {
         }
     }
 
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         Some(match value {
             "movie_poster" => ArtworkType::MoviePoster,
@@ -55,6 +57,7 @@ impl ArtworkType {
         })
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             ArtworkType::MoviePoster => "Movie poster",
@@ -68,6 +71,7 @@ impl ArtworkType {
         }
     }
 
+    #[must_use]
     pub fn is_poster(self) -> bool {
         matches!(
             self,
@@ -88,10 +92,13 @@ pub struct ArtworkCandidate {
     pub confidence: f32,
 }
 
+#[allow(clippy::expect_used)] // patterns are compile-time literals validated by tests
 fn artwork_re(pattern: &'static str) -> &'static Regex {
     static CACHE: OnceLock<std::sync::Mutex<Vec<(&'static str, &'static Regex)>>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()));
-    let mut guard = cache.lock().expect("regex cache poisoned");
+    let mut guard = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some((_, compiled)) = guard.iter().find(|(p, _)| *p == pattern) {
         return compiled;
     }
@@ -221,6 +228,7 @@ fn fallback_poster_confidence(path: &str, size: u64) -> f32 {
 /// Detect artwork candidates in the actual torrent file list. Does not
 /// download anything: the result is a plan. Every image is at least a
 /// low-confidence poster fallback; named poster/cover files still win.
+#[must_use]
 pub fn detect_artwork(
     files: &[MediaFile],
     rules: &MediaRules,
@@ -272,6 +280,7 @@ pub fn detect_artwork(
 }
 
 /// The best automatically selected artwork for a role.
+#[must_use]
 pub fn best_for_role(
     candidates: &[ArtworkCandidate],
     role: ArtworkType,
@@ -290,6 +299,7 @@ pub fn best_for_role(
 /// Best poster candidate for a classified item. Named poster/cover images
 /// rank by confidence; generic images are valid low-confidence fallbacks, with
 /// the preferred role breaking ties and the first file index as final tie-break.
+#[must_use]
 pub fn best_poster<'a>(
     candidates: &'a [ArtworkCandidate],
     classification: &VideoClassification,
@@ -350,6 +360,7 @@ pub fn best_poster<'a>(
 }
 
 /// Demote a landscape image that was guessed to be a poster into a backdrop.
+#[must_use]
 pub fn aspect_adjusted_role(role: ArtworkType, width: u32, height: u32) -> ArtworkType {
     if height == 0 {
         return role;
@@ -501,7 +512,7 @@ pub fn validate_and_process(
         || height == 0
         || width > limits.max_dimension
         || height > limits.max_dimension
-        || (width as u64) * (height as u64) > limits.max_pixels
+        || u64::from(width) * u64::from(height) > limits.max_pixels
     {
         return Err(ImageRejection::DimensionsTooLarge(width, height));
     }
@@ -535,9 +546,8 @@ pub fn validate_and_process(
         .encode_image(&thumbnail)
         .map_err(|e| ImageRejection::Corrupt(e.to_string()))?;
 
-    let extension_mismatch = declared_ext
-        .map(|ext| !extension_matches(&ext.to_ascii_lowercase(), detected))
-        .unwrap_or(false);
+    let extension_mismatch =
+        declared_ext.is_some_and(|ext| !extension_matches(&ext.to_ascii_lowercase(), detected));
     Ok(ProcessedArtwork {
         validated: ValidatedImage {
             format: detected,
@@ -565,11 +575,13 @@ fn sanitize(value: &str) -> String {
 }
 
 /// Deterministic cache path for a processed artwork image.
+#[must_use]
 pub fn artwork_cache_path(cache_dir: &Path, info_hash: &str, file_index: usize) -> PathBuf {
     cache_dir.join(format!("art-{}-{file_index}.jpg", sanitize(info_hash)))
 }
 
 /// Deterministic path of the preserved original artwork file.
+#[must_use]
 pub fn artwork_original_path(
     cache_dir: &Path,
     info_hash: &str,
@@ -578,7 +590,7 @@ pub fn artwork_original_path(
 ) -> PathBuf {
     let safe_ext: String = ext
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
+        .filter(char::is_ascii_alphanumeric)
         .take(5)
         .collect::<String>()
         .to_ascii_lowercase();
@@ -615,6 +627,7 @@ pub fn store_artwork(
 }
 
 /// Recognise image files by extension (helper for the file picker).
+#[must_use]
 pub fn is_artwork_extension(ext: &str) -> bool {
     let lower = ext.to_ascii_lowercase();
     matches!(
@@ -806,13 +819,13 @@ mod tests {
         ));
         assert!(matches!(
             validate_and_process(b"this is not an image", Some("jpg"), &limits),
-            Err(ImageRejection::UnsupportedFormat(_)) | Err(ImageRejection::Corrupt(_))
+            Err(ImageRejection::UnsupportedFormat(_) | ImageRejection::Corrupt(_))
         ));
         let mut truncated = sample_png(20, 20);
         truncated.truncate(30);
         assert!(matches!(
             validate_and_process(&truncated, Some("png"), &limits),
-            Err(ImageRejection::Corrupt(_)) | Err(ImageRejection::DimensionsTooLarge(_, _))
+            Err(ImageRejection::Corrupt(_) | ImageRejection::DimensionsTooLarge(_, _))
         ));
         let big = sample_png(50, 50);
         let mut tight = limits.clone();
@@ -821,7 +834,7 @@ mod tests {
             validate_and_process(&big, Some("png"), &tight),
             Err(ImageRejection::TooLarge(_))
         ));
-        let mut tiny_dims = limits.clone();
+        let mut tiny_dims = limits;
         tiny_dims.max_dimension = 32;
         assert!(matches!(
             validate_and_process(&sample_png(64, 64), Some("png"), &tiny_dims),

@@ -45,6 +45,7 @@ impl LazyFilesystemStorageFactory {
     }
 }
 
+#[must_use]
 pub fn boxed_lazy_fs_factory(
     output_folder: PathBuf,
     tracker: Option<Arc<dyn ManagedFileTracker>>,
@@ -60,7 +61,7 @@ impl LazyFsInner {
             .map_err(|_| anyhow::anyhow!("storage path lock poisoned"))?;
         paths
             .get(file_id)
-            .and_then(|p| p.clone())
+            .and_then(Clone::clone)
             .with_context(|| format!("no such file index {file_id}"))
     }
 
@@ -70,7 +71,7 @@ impl LazyFsInner {
             .lock()
             .map_err(|_| anyhow::anyhow!("storage file lock poisoned"))?;
         if let Some(file) = files.get(&file_id) {
-            return Ok(file.clone());
+            return Ok(Arc::clone(file));
         }
         let relative = self.relative_path(file_id)?;
         let path = safe_join(&self.output_folder, &relative)
@@ -141,7 +142,7 @@ impl LazyFsInner {
                     }
                 }
             };
-            files.insert(file_id, file.clone());
+            files.insert(file_id, Arc::clone(&file));
             return Ok(file);
         }
         // Read path: never create files/directories. Missing files simply read
@@ -152,7 +153,7 @@ impl LazyFsInner {
             .open(&path)
             .with_context(|| format!("error opening {} for reading", path.display()))?;
         let file = Arc::new(file);
-        files.insert(file_id, file.clone());
+        files.insert(file_id, Arc::clone(&file));
         Ok(file)
     }
 }
@@ -278,7 +279,7 @@ impl TorrentStorage for LazyFilesystemStorage {
 
     fn take(&self) -> anyhow::Result<Box<dyn TorrentStorage>> {
         Ok(Box::new(LazyFilesystemStorage {
-            inner: self.inner.clone(),
+            inner: Arc::clone(&self.inner),
         }))
     }
 }

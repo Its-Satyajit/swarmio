@@ -81,112 +81,115 @@ pub struct Palette {
 
 impl Palette {
     /// Ocean-inspired light palette: white canvas, slate surfaces, blue action.
+    #[must_use]
     pub const fn light() -> Self {
         Self {
-            bg: 0xF3F5F9,
-            elevated: 0xEAEFF6,
-            surface: 0xFFFFFF,
-            surface_elevated: 0xFFFFFF,
-            surface_hover: 0xE4EAF3,
-            accent: 0x171B22,
-            accent_hover: 0x2A2F38,
-            accent_active: 0x0E1116,
-            accent_soft: 0x2A2F38,
-            focus: 0x171B22,
-            text: 0x182235,
-            text_muted: 0x48566D,
-            border: 0x788699,
-            subtle_border: 0xE4E9F0FF,
-            selected_bg: 0xE7EAEF,
-            accent_tint: 0x171B2226,
-            ink: 0xFFFFFF,
-            success_bg: 0xDCFCE7,
-            success: 0x16764F,
-            danger_bg: 0xFEE2E2,
-            danger_hover: 0xFECACA,
-            danger_text: 0xB42332,
-            warning_bg: 0xFEF3C7,
-            warning: 0x96600B,
-            overlay: 0xFBFCFE,
-            link: 0x171B22,
-            placeholder_highlight: 0xE9EDFF,
-            placeholder_base: 0xE4E9F0,
+            bg: 0x00F3_F5F9,
+            elevated: 0x00EA_EFF6,
+            surface: 0x00FF_FFFF,
+            surface_elevated: 0x00FF_FFFF,
+            surface_hover: 0x00E4_EAF3,
+            accent: 0x0017_1B22,
+            accent_hover: 0x002A_2F38,
+            accent_active: 0x000E_1116,
+            accent_soft: 0x002A_2F38,
+            focus: 0x0017_1B22,
+            text: 0x0018_2235,
+            text_muted: 0x0048_566D,
+            border: 0x0078_8699,
+            subtle_border: 0xE4E9_F0FF,
+            selected_bg: 0x00E7_EAEF,
+            accent_tint: 0x171B_2226,
+            ink: 0x00FF_FFFF,
+            success_bg: 0x00DC_FCE7,
+            success: 0x0016_764F,
+            danger_bg: 0x00FE_E2E2,
+            danger_hover: 0x00FE_CACA,
+            danger_text: 0x00B4_2332,
+            warning_bg: 0x00FE_F3C7,
+            warning: 0x0096_600B,
+            overlay: 0x00FB_FCFE,
+            link: 0x0017_1B22,
+            placeholder_highlight: 0x00E9_EDFF,
+            placeholder_base: 0x00E4_E9F0,
             // The cinematic player overlays arbitrary video, so its chrome
             // keeps a dark media palette in both app appearances.
-            player_bg: 0x080E1A,
-            player_elevated: 0x0F1A2E,
-            player_surface: 0x16213A,
-            player_text: 0xF1F5F9,
-            player_text_muted: 0xA3B1C6,
-            player_accent: 0xF2F4F8,
-            player_progress_track: 0x5A6270,
-            player_progress_fill: 0xF2F4F8,
-            player_progress_buffered: 0x4A5261,
-            player_focus: 0xF2F4F8,
-            player_border: 0xF1F5F91F,
-            player_hover: 0xFFFFFF1A,
-            player_selected: 0xF2F4F826,
-            glass: 0xFFFFFF99,
-            glass_strong: 0xFFFFFFB3,
-            scrim: 0x121B2A61,
-            info: 0x3B4757,
+            player_bg: 0x0008_0E1A,
+            player_elevated: 0x000F_1A2E,
+            player_surface: 0x0016_213A,
+            player_text: 0x00F1_F5F9,
+            player_text_muted: 0x00A3_B1C6,
+            player_accent: 0x00F2_F4F8,
+            player_progress_track: 0x005A_6270,
+            player_progress_fill: 0x00F2_F4F8,
+            player_progress_buffered: 0x004A_5261,
+            player_focus: 0x00F2_F4F8,
+            player_border: 0xF1F5_F91F,
+            player_hover: 0xFFFF_FF1A,
+            player_selected: 0xF2F4_F826,
+            glass: 0xFFFF_FF99,
+            glass_strong: 0xFFFF_FFB3,
+            scrim: 0x121B_2A61,
+            info: 0x003B_4757,
         }
     }
 
     /// Monochrome dark palette: near-black canvas, translucent dark surfaces
     /// and a white accent used for primary actions.
+    #[must_use]
     pub const fn dark() -> Self {
         Self {
-            bg: 0x0B0E13,
-            elevated: 0x101419,
-            surface: 0x151A21,
-            surface_elevated: 0x1C222B,
-            surface_hover: 0x252C37,
-            accent: 0xF2F4F8,
-            accent_hover: 0xE4E8EF,
-            accent_active: 0xD3D8E1,
-            accent_soft: 0xE6E9EF,
-            focus: 0xF2F4F8,
-            text: 0xF5F7FA,
-            text_muted: 0xB8BEC9,
-            border: 0x6E7787,
-            subtle_border: 0x232A34FF,
-            selected_bg: 0x222933,
-            accent_tint: 0xF2F4F826,
-            ink: 0x0B0E13,
-            success_bg: 0x123326,
-            success: 0x65D6A0,
-            danger_bg: 0x3A1A21,
-            danger_hover: 0x4D222C,
-            danger_text: 0xFF7D86,
-            warning_bg: 0x3A2E16,
-            warning: 0xF1BD70,
-            overlay: 0x1A2029,
-            link: 0xE4E8EF,
-            placeholder_highlight: 0x1E242D,
-            placeholder_base: 0x11151B,
-            player_bg: 0x080E1A,
-            player_elevated: 0x0F1A2E,
-            player_surface: 0x16213A,
-            player_text: 0xF1F5F9,
-            player_text_muted: 0xA3B1C6,
-            player_accent: 0xF2F4F8,
-            player_progress_track: 0x5A6270,
-            player_progress_fill: 0xF2F4F8,
-            player_progress_buffered: 0x4A5261,
-            player_focus: 0xF2F4F8,
-            player_border: 0xF1F5F91F,
-            player_hover: 0xFFFFFF1A,
-            player_selected: 0xF2F4F826,
-            glass: 0x10141A80,
-            glass_strong: 0x0D1116AD,
-            scrim: 0x00000094,
-            info: 0xA8B4C4,
+            bg: 0x000B_0E13,
+            elevated: 0x0010_1419,
+            surface: 0x0015_1A21,
+            surface_elevated: 0x001C_222B,
+            surface_hover: 0x0025_2C37,
+            accent: 0x00F2_F4F8,
+            accent_hover: 0x00E4_E8EF,
+            accent_active: 0x00D3_D8E1,
+            accent_soft: 0x00E6_E9EF,
+            focus: 0x00F2_F4F8,
+            text: 0x00F5_F7FA,
+            text_muted: 0x00B8_BEC9,
+            border: 0x006E_7787,
+            subtle_border: 0x232A_34FF,
+            selected_bg: 0x0022_2933,
+            accent_tint: 0xF2F4_F826,
+            ink: 0x000B_0E13,
+            success_bg: 0x0012_3326,
+            success: 0x0065_D6A0,
+            danger_bg: 0x003A_1A21,
+            danger_hover: 0x004D_222C,
+            danger_text: 0x00FF_7D86,
+            warning_bg: 0x003A_2E16,
+            warning: 0x00F1_BD70,
+            overlay: 0x001A_2029,
+            link: 0x00E4_E8EF,
+            placeholder_highlight: 0x001E_242D,
+            placeholder_base: 0x0011_151B,
+            player_bg: 0x0008_0E1A,
+            player_elevated: 0x000F_1A2E,
+            player_surface: 0x0016_213A,
+            player_text: 0x00F1_F5F9,
+            player_text_muted: 0x00A3_B1C6,
+            player_accent: 0x00F2_F4F8,
+            player_progress_track: 0x005A_6270,
+            player_progress_fill: 0x00F2_F4F8,
+            player_progress_buffered: 0x004A_5261,
+            player_focus: 0x00F2_F4F8,
+            player_border: 0xF1F5_F91F,
+            player_hover: 0xFFFF_FF1A,
+            player_selected: 0xF2F4_F826,
+            glass: 0x1014_1A80,
+            glass_strong: 0x0D11_16AD,
+            scrim: 0x0000_0094,
+            info: 0x00A8_B4C4,
         }
     }
 
+    #[must_use]
     pub const fn is_light(&self) -> bool {
-        self.surface == 0xFFFFFF
+        self.surface == 0x00FF_FFFF
     }
 }
 
@@ -194,176 +197,226 @@ const LIGHT: Palette = Palette::light();
 const DARK: Palette = Palette::dark();
 
 /// The active palette snapshot.
+#[must_use]
 pub fn palette() -> &'static Palette {
     if is_dark() { &DARK } else { &LIGHT }
 }
 
 /// Pack an opaque `0xRRGGBB` color with an alpha byte into `0xRRGGBBAA`.
+#[must_use]
 pub const fn with_alpha(rgb: u32, alpha: u8) -> u32 {
     ((rgb & 0x00FF_FFFF) << 8) | alpha as u32
 }
 
 // Semantic role accessors. Callers use these instead of literal color values.
+#[must_use]
 pub fn bg() -> u32 {
     palette().bg
 }
+#[must_use]
 pub fn elevated() -> u32 {
     palette().elevated
 }
+#[must_use]
 pub fn surface() -> u32 {
     palette().surface
 }
+#[must_use]
 pub fn surface_elevated() -> u32 {
     palette().surface_elevated
 }
+#[must_use]
 pub fn surface_hover() -> u32 {
     palette().surface_hover
 }
+#[must_use]
 pub fn accent() -> u32 {
     palette().accent
 }
+#[must_use]
 pub fn accent_hover() -> u32 {
     palette().accent_hover
 }
+#[must_use]
 pub fn accent_active() -> u32 {
     palette().accent_active
 }
+#[must_use]
 pub fn accent_soft() -> u32 {
     palette().accent_soft
 }
+#[must_use]
 pub fn focus() -> u32 {
     palette().focus
 }
+#[must_use]
 pub fn text() -> u32 {
     palette().text
 }
+#[must_use]
 pub fn text_muted() -> u32 {
     palette().text_muted
 }
+#[must_use]
 pub fn border() -> u32 {
     palette().border
 }
+#[must_use]
 pub fn subtle_border() -> u32 {
     palette().subtle_border
 }
+#[must_use]
 pub fn selected_bg() -> u32 {
     palette().selected_bg
 }
+#[must_use]
 pub fn accent_tint() -> u32 {
     palette().accent_tint
 }
+#[must_use]
 pub fn ink() -> u32 {
     palette().ink
 }
+#[must_use]
 pub fn success_bg() -> u32 {
     palette().success_bg
 }
+#[must_use]
 pub fn success() -> u32 {
     palette().success
 }
+#[must_use]
 pub fn danger_bg() -> u32 {
     palette().danger_bg
 }
+#[must_use]
 pub fn danger_hover() -> u32 {
     palette().danger_hover
 }
+#[must_use]
 pub fn danger_text() -> u32 {
     palette().danger_text
 }
+#[must_use]
 pub fn warning_bg() -> u32 {
     palette().warning_bg
 }
+#[must_use]
 pub fn warning() -> u32 {
     palette().warning
 }
+#[must_use]
 pub fn overlay() -> u32 {
     palette().overlay
 }
+#[must_use]
 pub fn link() -> u32 {
     palette().link
 }
+#[must_use]
 pub fn placeholder_highlight() -> u32 {
     palette().placeholder_highlight
 }
+#[must_use]
 pub fn placeholder_base() -> u32 {
     palette().placeholder_base
 }
 
+#[must_use]
 pub fn player_bg() -> u32 {
     palette().player_bg
 }
+#[must_use]
 pub fn player_elevated() -> u32 {
     palette().player_elevated
 }
+#[must_use]
 pub fn player_surface() -> u32 {
     palette().player_surface
 }
+#[must_use]
 pub fn player_text() -> u32 {
     palette().player_text
 }
+#[must_use]
 pub fn player_text_muted() -> u32 {
     palette().player_text_muted
 }
+#[must_use]
 pub fn player_accent() -> u32 {
     palette().player_accent
 }
+#[must_use]
 pub fn player_progress_track() -> u32 {
     palette().player_progress_track
 }
+#[must_use]
 pub fn player_progress_fill() -> u32 {
     palette().player_progress_fill
 }
+#[must_use]
 pub fn player_progress_buffered() -> u32 {
     palette().player_progress_buffered
 }
+#[must_use]
 pub fn player_focus() -> u32 {
     palette().player_focus
 }
+#[must_use]
 pub fn player_border() -> u32 {
     palette().player_border
 }
+#[must_use]
 pub fn player_hover() -> u32 {
     palette().player_hover
 }
+#[must_use]
 pub fn player_selected() -> u32 {
     palette().player_selected
 }
 
 // Alpha variants for tints, borders and scrims derived from semantic roles.
+#[must_use]
 pub fn accent_alpha(alpha: u8) -> u32 {
     with_alpha(accent(), alpha)
 }
+#[must_use]
 pub fn text_alpha(alpha: u8) -> u32 {
     with_alpha(text(), alpha)
 }
+#[must_use]
 pub fn danger_alpha(alpha: u8) -> u32 {
     with_alpha(danger_text(), alpha)
 }
+#[must_use]
 pub fn warning_alpha(alpha: u8) -> u32 {
     with_alpha(warning(), alpha)
 }
+#[must_use]
 pub fn player_alpha(alpha: u8) -> u32 {
     with_alpha(player_text(), alpha)
 }
 
 /// Text/icons drawn on top of the player's accent fill.
-pub const PLAYER_INK: u32 = 0x0B1220;
-pub const PLAYER_ACCENT_HOVER: u32 = 0x7CB8FB;
-pub const PLAYER_ACCENT_ACTIVE: u32 = 0x3B82F6;
+pub const PLAYER_INK: u32 = 0x000B_1220;
+pub const PLAYER_ACCENT_HOVER: u32 = 0x007C_B8FB;
+pub const PLAYER_ACCENT_ACTIVE: u32 = 0x003B_82F6;
 
 /// Overlays that sit directly on top of video or artwork stay dark in both
 /// appearances so their light text remains legible over arbitrary imagery.
-pub const MEDIA_SCRIM_RGB: u32 = 0x0B1220;
-pub const MEDIA_TEXT: u32 = 0xF1F5F9;
-pub const MEDIA_TEXT_MUTED: u32 = 0xCBD5E1;
-pub const MEDIA_ACCENT: u32 = 0x93C5FD;
-pub const MEDIA_SUCCESS: u32 = 0x6EE7B7;
-pub const MEDIA_WARNING: u32 = 0xFCD34D;
-pub const MEDIA_DANGER: u32 = 0xFCA5A5;
+pub const MEDIA_SCRIM_RGB: u32 = 0x000B_1220;
+pub const MEDIA_TEXT: u32 = 0x00F1_F5F9;
+pub const MEDIA_TEXT_MUTED: u32 = 0x00CB_D5E1;
+pub const MEDIA_ACCENT: u32 = 0x0093_C5FD;
+pub const MEDIA_SUCCESS: u32 = 0x006E_E7B7;
+pub const MEDIA_WARNING: u32 = 0x00FC_D34D;
+pub const MEDIA_DANGER: u32 = 0x00FC_A5A5;
 
+#[must_use]
 pub const fn media_scrim(alpha: u8) -> u32 {
     with_alpha(MEDIA_SCRIM_RGB, alpha)
 }
+#[must_use]
 pub const fn media_alpha(alpha: u8) -> u32 {
     with_alpha(MEDIA_TEXT, alpha)
 }
@@ -371,62 +424,71 @@ pub const fn media_alpha(alpha: u8) -> u32 {
 // Corner radius scale (logical pixels).
 // Glassmorphism surface accessors (spec §5.3/§7.1). Translucent by design:
 // callers must keep a solid fallback underneath in both themes.
+#[must_use]
 pub fn glass() -> u32 {
     palette().glass
 }
+#[must_use]
 pub fn glass_strong() -> u32 {
     palette().glass_strong
 }
 
 /// Slightly more transparent glass used by floating notifications, dialogs
 /// and the paused-player bar so they sit lightly over page content.
+#[must_use]
 pub fn glass_floating() -> u32 {
-    if is_dark() { 0x0D111699 } else { 0xFFFFFFA6 }
+    if is_dark() { 0x0D11_1699 } else { 0xFFFF_FFA6 }
 }
 
 /// Translucent fill for interactive controls (buttons, segmented controls,
 /// chips) so they share the glass material of the shell instead of sitting as
 /// opaque blocks on top of it.
 /// Neutral ambient wash colour behind the glass surfaces.
+#[must_use]
 pub fn ambient_wash() -> u32 {
-    if is_dark() { 0x8C97A83D } else { 0xFFFFFFB3 }
+    if is_dark() { 0x8C97_A83D } else { 0xFFFF_FFB3 }
 }
 
 /// Translucent colour stops for the animated background blobs. The palette is
 /// kept soft enough that text and glass panels remain readable above it.
+#[must_use]
 pub fn ambient_blob_colors() -> [u32; 4] {
     if is_dark() {
         // Cool blue, violet, cyan and magenta glows; low alpha keeps them
         // behind the glass without washing out content.
-        [0x4F7CFF4D, 0xB05CFF40, 0x2DE2E63D, 0xFF5CA833]
+        [0x4F7C_FF4D, 0xB05C_FF40, 0x2DE2_E63D, 0xFF5C_A833]
     } else {
         // Lighter pastel versions of the same family for the light theme.
-        [0x5B8CFF33, 0xA66BFF2E, 0x22C7C72E, 0xFF7FB829]
+        [0x5B8C_FF33, 0xA66B_FF2E, 0x22C7_C72E, 0xFF7F_B829]
     }
 }
 
+#[must_use]
 pub fn control_glass() -> u32 {
     if is_dark() {
         // Light slate tint at ~50% over the dark canvas.
-        0x2B3B5280
+        0x2B3B_5280
     } else {
         // White at ~55% over the light canvas.
-        0xFFFFFF8C
+        0xFFFF_FF8C
     }
 }
 
 /// Slightly stronger control fill for pressed/selected controls.
+#[must_use]
 pub fn control_glass_strong() -> u32 {
     if is_dark() {
-        0x35496AB3
+        0x3549_6AB3
     } else {
         // Accent-tinted at ~80% so the selected segment reads as glass, not white.
-        0xE1E7FFCC
+        0xE1E7_FFCC
     }
 }
+#[must_use]
 pub fn scrim() -> u32 {
     palette().scrim
 }
+#[must_use]
 pub fn info() -> u32 {
     palette().info
 }
@@ -466,8 +528,9 @@ pub const FONT_MONO: &str = "Geist Mono";
 
 /// OpenType `tnum` feature: numerals keep a constant advance width so sizes,
 /// speeds and percentages do not shift the layout as they update.
+#[must_use]
 pub fn tabular_numbers() -> gpui::FontFeatures {
-    gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".to_string(), 1)]))
+    gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".to_owned(), 1)]))
 }
 
 /// Register the locally bundled UI and monospace fonts with GPUI.
@@ -500,7 +563,7 @@ mod tests {
 
     fn luminance(hex: u32) -> f64 {
         let channel = |shift: u32| {
-            let value = ((hex >> shift) & 0xFF) as f64 / 255.0;
+            let value = f64::from((hex >> shift) & 0xFF) / 255.0;
             if value <= 0.04045 {
                 value / 12.92
             } else {
@@ -625,10 +688,10 @@ mod tests {
     /// renderer composites a chip fill over a panel.
     fn over(tint: u32, surface: u32) -> u32 {
         // The tint is `0xRRGGBBAA`, the surface `0xRRGGBB`.
-        let alpha = (tint & 0xFF) as f64 / 255.0;
+        let alpha = f64::from(tint & 0xFF) / 255.0;
         let mix = |tint_shift: u32, surface_shift: u32| {
-            let fg = ((tint >> tint_shift) & 0xFF) as f64;
-            let bg = ((surface >> surface_shift) & 0xFF) as f64;
+            let fg = f64::from((tint >> tint_shift) & 0xFF);
+            let bg = f64::from((surface >> surface_shift) & 0xFF);
             (fg * alpha + bg * (1.0 - alpha)).round() as u32
         };
         (mix(24, 16) << 16) | (mix(16, 8) << 8) | mix(8, 0)

@@ -86,6 +86,7 @@ pub struct BridgeResponse {
 }
 
 impl BridgeResponse {
+    #[must_use]
     pub fn ok(id: Value, result: Value) -> Self {
         Self {
             id,
@@ -95,6 +96,7 @@ impl BridgeResponse {
         }
     }
 
+    #[must_use]
     pub fn err(id: Value, error: BridgeError) -> Self {
         Self {
             id,
@@ -125,7 +127,7 @@ struct RawRequest {
 }
 
 fn validate_element_id(id: String) -> Result<String, BridgeError> {
-    if id.is_empty() || id.len() > 256 || id.chars().any(|c| c.is_control()) {
+    if id.is_empty() || id.len() > 256 || id.chars().any(char::is_control) {
         return Err(BridgeError::invalid(
             "element_id must be a non-empty printable string up to 256 chars",
         ));
@@ -171,7 +173,7 @@ pub fn parse_request(line: &str) -> Result<(Value, BridgeCommand), BridgeError> 
         .get("command")
         .and_then(Value::as_str)
         .ok_or_else(|| BridgeError::invalid("request requires a string 'command'"))?
-        .to_string();
+        .to_owned();
     let allowed: &[&str] = match command_name.as_str() {
         "get_ui_tree" | "get_ui_state" | "get_focus" => &[],
         "get_element" | "get_bounds" => &["element_id"],
@@ -234,7 +236,7 @@ pub fn parse_request(line: &str) -> Result<(Value, BridgeCommand), BridgeError> 
             if let Some(component) = &raw.component
                 && (component.is_empty()
                     || component.len() > 64
-                    || component.chars().any(|c| c.is_control()))
+                    || component.chars().any(char::is_control))
             {
                 return Err(BridgeError::invalid("component filter is invalid"));
             }
@@ -310,7 +312,7 @@ pub fn parse_request(line: &str) -> Result<(Value, BridgeCommand), BridgeError> 
                     "text exceeds {MAX_TEXT_CHARS} characters"
                 )));
             }
-            if text.chars().any(|c| c.is_control()) {
+            if text.chars().any(char::is_control) {
                 return Err(BridgeError::invalid(
                     "text must not contain control characters",
                 ));
@@ -325,7 +327,7 @@ pub fn parse_request(line: &str) -> Result<(Value, BridgeCommand), BridgeError> 
             let key = raw
                 .key
                 .ok_or_else(|| BridgeError::invalid("press_key requires key"))?;
-            if key.is_empty() || key.len() > 64 || key.chars().any(|c| c.is_control()) {
+            if key.is_empty() || key.len() > 64 || key.chars().any(char::is_control) {
                 return Err(BridgeError::invalid(
                     "key must be a keystroke up to 64 chars",
                 ));

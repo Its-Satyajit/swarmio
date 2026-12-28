@@ -16,7 +16,7 @@ fn number(value: Option<&Value>, key: &str) -> f32 {
 
 fn truncate(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
-        text.to_string()
+        text.to_owned()
     } else {
         let mut shortened: String = text.chars().take(max.saturating_sub(1)).collect();
         shortened.push('…');

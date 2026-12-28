@@ -22,6 +22,7 @@ pub enum PlaybackStatus {
 }
 
 impl PlaybackStatus {
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             PlaybackStatus::Idle => "Idle",
@@ -49,6 +50,7 @@ pub enum TorrentStatus {
 }
 
 impl TorrentStatus {
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             TorrentStatus::ResolvingMetadata => "Resolving metadata",
@@ -61,6 +63,7 @@ impl TorrentStatus {
         }
     }
 
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             TorrentStatus::ResolvingMetadata => "resolving_metadata",
@@ -73,6 +76,7 @@ impl TorrentStatus {
         }
     }
 
+    #[must_use]
     pub fn from_db_str(value: &str) -> Self {
         match value {
             "resolving_metadata" => TorrentStatus::ResolvingMetadata,
@@ -112,6 +116,7 @@ pub struct DownloadStats {
 }
 
 impl DownloadStats {
+    #[must_use]
     pub fn progress_fraction(&self) -> f32 {
         if self.total_bytes == 0 {
             0.0
@@ -141,6 +146,7 @@ pub struct TorrentView {
 }
 
 impl TorrentView {
+    #[must_use]
     pub fn selected_file_entry(&self) -> Option<&TorrentFileEntry> {
         self.selected_file
             .and_then(|index| self.files.iter().find(|f| f.file_index == index))
@@ -148,6 +154,7 @@ impl TorrentView {
 
     /// All files selected for download, sorted by index. Falls back to the
     /// legacy primary `selected_file` when no per-file flags were persisted.
+    #[must_use]
     pub fn selected_file_indices(&self) -> Vec<usize> {
         let mut indices: Vec<usize> = self
             .files
@@ -166,6 +173,7 @@ impl TorrentView {
         indices
     }
 
+    #[must_use]
     pub fn has_selected_files(&self) -> bool {
         !self.selected_file_indices().is_empty()
     }
@@ -271,6 +279,7 @@ pub enum Screen {
 }
 
 impl Screen {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Screen::Home => "home",
@@ -339,7 +348,7 @@ pub struct AppSettings {
     /// Allow optional external metadata lookups (requires a provider key or
     /// an enabled keyless provider).
     pub external_metadata_enabled: bool,
-    /// Show streaming availability offers (TMDB Watch Providers / JustWatch)
+    /// Show streaming availability offers (TMDB Watch Providers / `JustWatch`)
     /// for matched titles. Separate capability, off by default.
     pub streaming_availability_enabled: bool,
     /// Two-letter region code for availability offers.
@@ -376,7 +385,7 @@ impl Default for AppSettings {
             restore_playback_position: true,
             autoplay_on_open: true,
             volume: 100.0,
-            search_default_category: "all".to_string(),
+            search_default_category: "all".to_owned(),
             plugin_auto_update: true,
             plugin_auto_disable: true,
             show_adult_content: false,
@@ -384,12 +393,12 @@ impl Default for AppSettings {
             preferred_subtitle_language: None,
             external_metadata_enabled: false,
             streaming_availability_enabled: false,
-            streaming_availability_region: DEFAULT_REGION.to_string(),
+            streaming_availability_region: DEFAULT_REGION.to_owned(),
             video_extensions: None,
             custom_audio_languages: String::new(),
-            search_content_category: "all".to_string(),
-            search_sort: "recommended".to_string(),
-            theme: "system".to_string(),
+            search_content_category: "all".to_owned(),
+            search_sort: "recommended".to_owned(),
+            theme: "system".to_owned(),
             keep_downloaded_files: false,
             download_folder_cap_gb: Some(30),
         }
@@ -398,6 +407,7 @@ impl Default for AppSettings {
 
 impl AppSettings {
     /// Extra audio-language filter entries configured in Settings.
+    #[must_use]
     pub fn custom_audio_language_entries(&self) -> Vec<String> {
         let mut entries = Vec::new();
         for part in self.custom_audio_languages.split(',') {
@@ -409,13 +419,14 @@ impl AppSettings {
                 .iter()
                 .any(|existing: &String| existing.eq_ignore_ascii_case(value))
             {
-                entries.push(value.to_string());
+                entries.push(value.to_owned());
             }
         }
         entries
     }
 }
 
+#[must_use]
 pub fn default_download_dir() -> PathBuf {
     dirs::download_dir()
         .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
@@ -444,6 +455,7 @@ impl SearchSort {
         SearchSort::Title,
     ];
 
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             SearchSort::Recommended => "recommended",
@@ -455,10 +467,12 @@ impl SearchSort {
         }
     }
 
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|s| s.as_str() == value)
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             SearchSort::Recommended => "Recommended",
@@ -491,6 +505,7 @@ impl DiscoverSizeFilter {
         Self::Over10Gb,
     ];
 
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Any => "any",
@@ -501,6 +516,7 @@ impl DiscoverSizeFilter {
         }
     }
 
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         Self::ALL
             .iter()
@@ -508,6 +524,7 @@ impl DiscoverSizeFilter {
             .find(|filter| filter.as_str() == value)
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Self::Any => "Any size",
@@ -520,6 +537,7 @@ impl DiscoverSizeFilter {
 
     /// True when a known byte size falls inside this range. Unknown
     /// (`<= 0`) sizes only match "Any size".
+    #[must_use]
     pub fn matches(self, bytes: i64) -> bool {
         const MB: i64 = 1024 * 1024;
         const GB: i64 = 1024 * MB;
@@ -571,6 +589,7 @@ impl DiscoverAudioLanguage {
         Self::Telugu,
     ];
 
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Any => "any",
@@ -590,6 +609,7 @@ impl DiscoverAudioLanguage {
         }
     }
 
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         Self::ALL
             .iter()
@@ -597,6 +617,7 @@ impl DiscoverAudioLanguage {
             .find(|language| language.as_str() == value)
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Self::Any => "Any language",
@@ -636,10 +657,12 @@ pub enum ResultInspection {
 }
 
 impl ResultInspection {
+    #[must_use]
     pub fn is_confirmed(&self) -> bool {
         matches!(self, ResultInspection::Confirmed(_))
     }
 
+    #[must_use]
     pub fn is_being_checked(&self) -> bool {
         matches!(
             self,
@@ -647,6 +670,7 @@ impl ResultInspection {
         )
     }
 
+    #[must_use]
     pub fn inspection(&self) -> Option<&Inspection> {
         match self {
             ResultInspection::Confirmed(inspection) | ResultInspection::NoVideo(inspection) => {
@@ -656,15 +680,16 @@ impl ResultInspection {
         }
     }
 
+    #[must_use]
     pub fn state_label(&self) -> String {
         match self {
-            ResultInspection::Pending => "Queued for checking".to_string(),
+            ResultInspection::Pending => "Queued for checking".to_owned(),
             ResultInspection::Resolving => {
-                "Resolving magnet metadata and checking video contents…".to_string()
+                "Resolving magnet metadata and checking video contents…".to_owned()
             }
-            ResultInspection::Deferred => "Not checked yet".to_string(),
-            ResultInspection::Confirmed(_) => "Video detected".to_string(),
-            ResultInspection::NoVideo(_) => "No supported video found".to_string(),
+            ResultInspection::Deferred => "Not checked yet".to_owned(),
+            ResultInspection::Confirmed(_) => "Video detected".to_owned(),
+            ResultInspection::NoVideo(_) => "No supported video found".to_owned(),
             ResultInspection::Unavailable(message) => format!("Metadata unavailable: {message}"),
         }
     }
@@ -835,6 +860,7 @@ pub struct SearchChrome {
 
 impl SearchState {
     /// Copy the chrome-sized fields, leaving `results` and `inspections` behind.
+    #[must_use]
     pub fn chrome(&self) -> SearchChrome {
         SearchChrome {
             category: self.category.clone(),
@@ -885,7 +911,7 @@ impl Default for SearchState {
     fn default() -> Self {
         Self {
             query: String::new(),
-            category: "all".to_string(),
+            category: "all".to_owned(),
             engine: None,
             running: false,
             request_id: 0,
@@ -903,7 +929,7 @@ impl Default for SearchState {
             plugins_checking_updates: false,
             plugin_progress: None,
             plugin_tests: std::collections::HashMap::new(),
-            content_category: "all".to_string(),
+            content_category: "all".to_owned(),
             sort: SearchSort::Recommended,
             min_seeders: DEFAULT_MIN_SEEDERS,
             size_filter: DiscoverSizeFilter::Any,
@@ -975,6 +1001,7 @@ pub struct AppState {
 }
 
 impl AppState {
+    #[must_use]
     pub fn new(settings: AppSettings) -> Self {
         let media_rules = MediaRules::from_settings(settings.video_extensions.as_deref());
         let mut search = SearchState {
@@ -987,13 +1014,13 @@ impl AppState {
             None
         } else {
             let value = search.category.clone();
-            search.category = "all".to_string();
+            "all".clone_into(&mut search.category);
             Some(value)
         };
         if search.content_category != "all"
             && VideoCategory::parse(&search.content_category).is_none()
         {
-            search.content_category = "all".to_string();
+            "all".clone_into(&mut search.content_category);
         }
         let mut state = Self {
             screen: Screen::Home,
@@ -1027,6 +1054,7 @@ impl AppState {
         state
     }
 
+    #[must_use]
     pub fn torrent(&self, id: &str) -> Option<&TorrentView> {
         self.torrents.iter().find(|t| t.id == id)
     }
@@ -1043,6 +1071,7 @@ impl AppState {
         }
     }
 
+    #[must_use]
     pub fn selected_torrent_view(&self) -> Option<&TorrentView> {
         self.selected_torrent
             .as_deref()
@@ -1069,13 +1098,14 @@ impl AppState {
     }
 }
 
+#[must_use]
 pub fn now_unix() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
+#[must_use]
 pub fn format_bytes(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;
@@ -1091,6 +1121,7 @@ pub fn format_bytes(bytes: u64) -> String {
     }
 }
 
+#[must_use]
 pub fn format_time(seconds: f64) -> String {
     if !seconds.is_finite() || seconds < 0.0 {
         return "00:00".into();
@@ -1119,17 +1150,19 @@ fn civil_date(unix_secs: i64) -> (i64, i64, i64) {
     let mp = (5 * doy + 2) / 153;
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = y + if m <= 2 { 1 } else { 0 };
+    let year = y + i64::from(m <= 2);
     (year, m, d)
 }
 
 /// Format a Unix timestamp (seconds since epoch, UTC) as `YYYY-MM-DD`.
+#[must_use]
 pub fn format_date(unix_secs: i64) -> String {
     let (year, m, d) = civil_date(unix_secs);
     format!("{year:04}-{m:02}-{d:02}")
 }
 
 /// Format a Unix timestamp as a human-readable date, e.g. `14 Nov 2023`.
+#[must_use]
 pub fn format_human_date(unix_secs: i64) -> String {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -1155,16 +1188,16 @@ mod chrome_tests {
         state.inspect_total = 3;
         state.inspect_done = 1;
         state.results = vec![crate::search::SearchResult {
-            link: "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
-            name: "Chrome".to_string(),
+            link: "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned(),
+            name: "Chrome".to_owned(),
             size_bytes: 1,
             seeds: 1,
             leech: 1,
             engine_url: String::new(),
             desc_link: None,
             pub_date: None,
-            engine: "e".to_string(),
-            engine_name: "Engine".to_string(),
+            engine: "e".to_owned(),
+            engine_name: "Engine".to_owned(),
             extra_sources: Vec::new(),
         }];
         let chrome = state.chrome();
@@ -1174,7 +1207,7 @@ mod chrome_tests {
         assert_eq!(chrome.inspect_total, 3);
         assert_eq!(chrome.inspect_done, 1);
         assert!(chrome.reports_ok);
-        assert!(chrome.failed_engines.is_empty());
+        assert_eq!(chrome.failed_engines, [] as [String; 0]);
         assert!(chrome.whole_search_error.is_none());
     }
 }
@@ -1186,7 +1219,7 @@ mod tests {
     #[test]
     fn unsupported_default_search_category_is_reported_not_silently_ignored() {
         let state = AppState::new(AppSettings {
-            search_default_category: "games".to_string(),
+            search_default_category: "games".to_owned(),
             ..Default::default()
         });
         assert_eq!(state.search.category, "all");
@@ -1203,7 +1236,7 @@ mod tests {
         );
         for option in crate::search::DISCOVER_CATEGORIES {
             let state = AppState::new(AppSettings {
-                search_default_category: option.id.to_string(),
+                search_default_category: option.id.to_owned(),
                 ..Default::default()
             });
             assert_eq!(state.search.category, option.id);
@@ -1236,7 +1269,7 @@ mod tests {
 /// skeleton that would never end.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArtworkState {
-    Ready(std::path::PathBuf),
+    Ready(PathBuf),
     Pending,
     Unavailable,
 }

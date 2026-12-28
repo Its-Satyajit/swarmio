@@ -15,6 +15,7 @@ pub enum BufferingState {
 ///
 /// Facts come from actual player events (`file-loaded`, `paused-for-cache`,
 /// `seeking`, `pause`, `end-file`), never from the fact that a button was clicked.
+#[must_use]
 pub fn derive_playback_status(
     current: PlaybackStatus,
     file_loaded: bool,
@@ -52,6 +53,7 @@ pub fn derive_playback_status(
     PlaybackStatus::Playing
 }
 
+#[must_use]
 pub fn buffering_state_for(status: PlaybackStatus) -> BufferingState {
     match status {
         PlaybackStatus::Idle => BufferingState::Idle,
@@ -65,6 +67,7 @@ pub fn buffering_state_for(status: PlaybackStatus) -> BufferingState {
     }
 }
 
+#[must_use]
 pub fn status_label_for_buffering(status: PlaybackStatus) -> &'static str {
     match status {
         PlaybackStatus::Opening => "Loading media...",

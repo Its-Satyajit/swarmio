@@ -123,8 +123,8 @@ pub fn click_point(
     let viewport = window.viewport_size();
     if x < 0.0
         || y < 0.0
-        || x > viewport.width.as_f32() as f64
-        || y > viewport.height.as_f32() as f64
+        || x > f64::from(viewport.width.as_f32())
+        || y > f64::from(viewport.height.as_f32())
     {
         return Err(BridgeError::new(
             "out_of_bounds",

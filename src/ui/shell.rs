@@ -113,7 +113,7 @@ impl AppView {
             .role(Role::Navigation)
             .aria_label("Primary navigation")
             .accessibility_id("shell.sidebar")
-            .debug_selector(|| "shell.sidebar".to_string())
+            .debug_selector(|| "shell.sidebar".to_owned())
             .flex()
             .flex_col()
             .w(px(layout::SIDEBAR_WIDTH))
@@ -192,7 +192,7 @@ impl AppView {
             .aria_selected(selected)
             .aria_toggled(Toggled::from(selected))
             .accessibility_id(id)
-            .debug_selector(move || id.to_string())
+            .debug_selector(move || id.to_owned())
             .cursor_pointer()
             .tooltip(tooltip_text(label));
         if expanded {
@@ -321,7 +321,7 @@ impl AppView {
             .role(Role::Button)
             .aria_label("Add Video")
             .accessibility_id("shell.add_video")
-            .debug_selector(|| "shell.add_video".to_string())
+            .debug_selector(|| "shell.add_video".to_owned())
             .flex()
             .items_center()
             .justify_center()
@@ -387,15 +387,14 @@ impl AppView {
                 view.toggle_theme(cx);
             }));
         let github_stars = self.coordinator.state().github_stars;
-        let github_text = github_stars
-            .map(crate::github::format_star_count)
-            .unwrap_or_else(|| "Star".to_string());
+        let github_text =
+            github_stars.map_or_else(|| "Star".to_owned(), crate::github::format_star_count);
         let github_label = match github_stars {
             Some(count) => format!(
                 "Star Swarmio on GitHub, {count} {}",
                 if count == 1 { "star" } else { "stars" }
             ),
-            None => "Star Swarmio on GitHub".to_string(),
+            None => "Star Swarmio on GitHub".to_owned(),
         };
         let github_action = components::focusable(
             div()
@@ -403,7 +402,7 @@ impl AppView {
                 .role(Role::Button)
                 .aria_label(github_label)
                 .accessibility_id("topnav.github")
-                .debug_selector(|| "topnav.github".to_string())
+                .debug_selector(|| "topnav.github".to_owned())
                 .flex()
                 .items_center()
                 .gap(px(6.0))
@@ -504,7 +503,7 @@ impl AppView {
                     .role(Role::Group)
                     .aria_label("Global actions")
                     .accessibility_id("shell.context_bar")
-                    .debug_selector(|| "shell.context_bar".to_string())
+                    .debug_selector(|| "shell.context_bar".to_owned())
                     .relative()
                     .flex()
                     .items_center()
@@ -534,7 +533,7 @@ impl AppView {
         selected: bool,
     ) -> Stateful<gpui::Div> {
         components::icon_button(id, label, icon_kind, selected)
-            .debug_selector(move || id.to_string())
+            .debug_selector(move || id.to_owned())
     }
 
     pub(crate) fn render_profile_menu(&mut self, _cx: &mut Context<Self>) -> AnyElement {
@@ -543,7 +542,7 @@ impl AppView {
             .role(Role::Menu)
             .aria_label("Local profile")
             .accessibility_id("topnav.profile_menu")
-            .debug_selector(|| "topnav.profile_menu".to_string())
+            .debug_selector(|| "topnav.profile_menu".to_owned())
             .absolute()
             .top(px(layout::HEADER_TOTAL_HEIGHT + 8.0))
             .right(px(24.0))
@@ -632,7 +631,7 @@ impl AppView {
             .role(Role::Menu)
             .aria_label("Navigation menu")
             .accessibility_id("topnav.menu_panel")
-            .debug_selector(|| "topnav.menu_panel".to_string())
+            .debug_selector(|| "topnav.menu_panel".to_owned())
             .occlude()
             .flex()
             .flex_col()
@@ -680,7 +679,7 @@ impl AppView {
         // the drawer stays clickable to close it again.
         div()
             .id("topnav.menu_scrim")
-            .debug_selector(|| "topnav.menu_scrim".to_string())
+            .debug_selector(|| "topnav.menu_scrim".to_owned())
             .absolute()
             .top(px(layout::HEADER_TOTAL_HEIGHT))
             .left_0()

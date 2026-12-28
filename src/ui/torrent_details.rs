@@ -1,7 +1,7 @@
 use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::core::state::{TorrentFileEntry, TorrentStatus, TorrentView, format_bytes};
-use crate::torrent::files::{FileTreeRow, flatten_file_tree, folder_contains};
+use crate::torrent::files::{FileTreeRow, file_risk, flatten_file_tree, folder_contains};
 use crate::ui::theme;
 use crate::ui::widgets::{
     button, button_with_icon, card, danger_button_with_icon, ghost_button, ghost_button_with_icon,
@@ -27,7 +27,7 @@ impl AppView {
                 .role(gpui::Role::Group)
                 .aria_label("Torrent details")
                 .accessibility_id("details.screen")
-                .debug_selector(|| "details.screen".to_string())
+                .debug_selector(|| "details.screen".to_owned())
                 .size_full()
                 .px(px(24.0))
                 .pt(px(24.0 + crate::ui::layout::HEADER_TOTAL_HEIGHT))
@@ -106,7 +106,7 @@ impl AppView {
 
         // --- Header -----------------------------------------------------------------
         let subtitle = if view.status == TorrentStatus::ResolvingMetadata {
-            "Resolving metadata...".to_string()
+            "Resolving metadata...".to_owned()
         } else if has_videos {
             selection_summary(
                 video_files.len(),
@@ -148,7 +148,7 @@ impl AppView {
                                 .role(gpui::Role::Label)
                                 .aria_label(subtitle.clone())
                                 .accessibility_id("details.summary")
-                                .debug_selector(|| "details.summary".to_string())
+                                .debug_selector(|| "details.summary".to_owned())
                                 .text_sm()
                                 .font_family(theme::FONT_MONO)
                                 .text_color(rgb(theme::text_muted()))
@@ -163,7 +163,7 @@ impl AppView {
                                     .text_sm()
                                     .text_color(rgb(theme::text_muted()))
                                     .aria_label(format!("Added from {engine}"))
-                                    .debug_selector(|| "details.source".to_string())
+                                    .debug_selector(|| "details.source".to_owned())
                                     .child(format!("Added from {engine}")),
                             )
                         }),
@@ -190,7 +190,7 @@ impl AppView {
                         .role(gpui::Role::Group)
                         .aria_label("Looking up the torrent")
                         .accessibility_id("details.resolving")
-                        .debug_selector(|| "details.resolving".to_string())
+                        .debug_selector(|| "details.resolving".to_owned())
                         .flex()
                         .flex_col()
                         .gap_3()
@@ -205,7 +205,7 @@ impl AppView {
                                 .role(gpui::Role::Status)
                                 .aria_label(note)
                                 .accessibility_id("details.resolving_note")
-                                .debug_selector(|| "details.resolving_note".to_string())
+                                .debug_selector(|| "details.resolving_note".to_owned())
                                 .text_sm()
                                 .text_color(rgb(theme::text_muted()))
                                 .child(note),
@@ -277,7 +277,7 @@ impl AppView {
                 let id_all_start = id.clone();
                 actions = actions.child(
                     primary_button_with_icon(
-                        "details.download_all".to_string(),
+                        "details.download_all".to_owned(),
                         "Download all videos",
                         LucideIcon::Download,
                     )
@@ -303,7 +303,7 @@ impl AppView {
             if can_start {
                 actions = actions.child(
                     primary_button_with_icon(
-                        "details.start".to_string(),
+                        "details.start".to_owned(),
                         "Download selected",
                         LucideIcon::Download,
                     )
@@ -322,10 +322,10 @@ impl AppView {
             if can_play {
                 let file_index = view.selected_file.unwrap_or(0);
                 let play_button = if awaiting_selection {
-                    button_with_icon("details.play".to_string(), "Play now", LucideIcon::Play)
+                    button_with_icon("details.play".to_owned(), "Play now", LucideIcon::Play)
                 } else {
                     primary_button_with_icon(
-                        "details.play".to_string(),
+                        "details.play".to_owned(),
                         "Play now",
                         LucideIcon::Play,
                     )
@@ -349,7 +349,7 @@ impl AppView {
             }
             if can_pause {
                 actions = actions.child(
-                    button_with_icon("details.pause".to_string(), "Pause", LucideIcon::Pause)
+                    button_with_icon("details.pause".to_owned(), "Pause", LucideIcon::Pause)
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.handle_command(
                                 Command::PauseDownload {
@@ -363,7 +363,7 @@ impl AppView {
             if can_resume {
                 actions = actions.child(
                     button_with_icon(
-                        "details.resume".to_string(),
+                        "details.resume".to_owned(),
                         "Resume download",
                         LucideIcon::Play,
                     )
@@ -379,7 +379,7 @@ impl AppView {
             }
             if can_retry {
                 actions = actions.child(
-                    button_with_icon("details.retry".to_string(), "Retry", LucideIcon::RefreshCw)
+                    button_with_icon("details.retry".to_owned(), "Retry", LucideIcon::RefreshCw)
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.handle_command(
                                 Command::RetryTorrent {
@@ -426,7 +426,7 @@ impl AppView {
             let mut videos_card = card().child(section_header(
                 "details.section.videos",
                 if video_files.len() == 1 {
-                    "Video".to_string()
+                    "Video".to_owned()
                 } else {
                     format!("Select videos ({})", video_files.len())
                 },
@@ -447,7 +447,6 @@ impl AppView {
                             ),
                         )
                         .when(!selected_indices.is_empty(), |el| {
-                            let id_deselect_all = id_deselect_all.clone();
                             el.child(
                                 ghost_button("details.deselect_all_videos", "Deselect all")
                                     .on_click(cx.listener(move |view, _, _, cx| {
@@ -475,7 +474,7 @@ impl AppView {
                         .role(gpui::Role::Status)
                         .aria_label(hint)
                         .accessibility_id("details.selection_hint")
-                        .debug_selector(|| "details.selection_hint".to_string())
+                        .debug_selector(|| "details.selection_hint".to_owned())
                         .px_3()
                         .pb_2()
                         .text_sm()
@@ -488,12 +487,31 @@ impl AppView {
             }
             content = content.child(videos_card);
         } else if view.status != TorrentStatus::ResolvingMetadata {
-            content =
-                content.child(card().child(
-                    div().text_sm().text_color(rgb(theme::text_muted())).child(
-                        "No video files found in this torrent. Other files are listed below.",
-                    ),
-                ));
+            let has_dangerous = view
+                .files
+                .iter()
+                .any(|f| file_risk(std::path::Path::new(&f.relative_path)).is_blocked());
+            let message = if has_dangerous {
+                "No video files found in this torrent, and it contains executable or archive files.\nThis is likely malware — do not open any file it downloaded."
+            } else {
+                "No video files found in this torrent. Other files are listed below."
+            };
+            content = content.child(
+                card().child(
+                    div()
+                        .id("details.no_video")
+                        .role(gpui::Role::Status)
+                        .accessibility_id("details.no_video")
+                        .debug_selector(|| "details.no_video".to_owned())
+                        .text_sm()
+                        .text_color(rgb(if has_dangerous {
+                            theme::danger_text()
+                        } else {
+                            theme::text_muted()
+                        }))
+                        .child(message),
+                ),
+            );
         }
 
         // --- Other files (collapsed) --------------------------------------------------
@@ -522,12 +540,12 @@ impl AppView {
 
         // --- Technical details (collapsed) --------------------------------------------
         let label = if self.details_show_technical {
-            "Hide technical details".to_string()
+            "Hide technical details".to_owned()
         } else {
-            "Technical details".to_string()
+            "Technical details".to_owned()
         };
         let id_rm_keep = id.clone();
-        let id_rm_delete = id.clone();
+        let id_rm_delete = id;
         let name_rm_keep = view.name.clone();
         let name_rm_delete = view.name.clone();
         let dir_rm_keep = view.download_dir.clone();
@@ -589,7 +607,7 @@ impl AppView {
                         .gap_2()
                         .child(
                             button_with_icon(
-                                "details.remove_keep".to_string(),
+                                "details.remove_keep".to_owned(),
                                 "Remove (keep files)",
                                 LucideIcon::Trash,
                             )
@@ -607,7 +625,7 @@ impl AppView {
                         )
                         .child(
                             danger_button_with_icon(
-                                "details.remove_delete".to_string(),
+                                "details.remove_delete".to_owned(),
                                 "Remove + Delete files",
                                 LucideIcon::Trash,
                             )
@@ -668,8 +686,8 @@ impl AppView {
                 .and_then(|index| entries.iter().find(|f| f.file_index == index))
             {
                 elements.push(self.render_file_row(
-                    file.clone(),
-                    row.label,
+                    file,
+                    &row.label,
                     row.depth,
                     view,
                     selected_indices,
@@ -704,7 +722,7 @@ impl AppView {
         let toggle_id = format!("details.folder.{section}.{}.toggle", row.path);
         let toggle_debug_id = toggle_id.clone();
         let select_id = format!("details.folder.{section}.{}.select", row.path);
-        let key_toggle = key.clone();
+        let key_toggle = key;
         let torrent_id = view.id.clone();
         let select_indices = folder_indices.clone();
         let toggle_label = if collapsed {
@@ -736,7 +754,7 @@ impl AppView {
             .aria_label(format!("Folder {}", row.path))
             .aria_expanded(!collapsed)
             .accessibility_id(row_id.clone())
-            .debug_selector(move || row_id.clone())
+            .debug_selector(move || row_id)
             .flex()
             .items_center()
             .justify_between()
@@ -762,7 +780,7 @@ impl AppView {
                                 "details.folder.{section}.{}.toggle",
                                 row.path
                             ))
-                            .debug_selector(move || toggle_debug_id.clone())
+                            .debug_selector(move || toggle_debug_id)
                             .flex()
                             .items_center()
                             .justify_center()
@@ -810,16 +828,18 @@ impl AppView {
 
     fn render_file_row(
         &self,
-        file: TorrentFileEntry,
-        label: String,
+        file: &TorrentFileEntry,
+        label: &str,
         depth: usize,
         view: &TorrentView,
         selected_indices: &[usize],
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let label = label.to_owned();
         let file_index = file.file_index;
         let selected = selected_indices.contains(&file_index);
         let is_primary = view.selected_file == Some(file_index);
+        let risk = file_risk(std::path::Path::new(&file.relative_path));
         let can_play_file = selected
             && file.is_video
             && !matches!(
@@ -901,6 +921,30 @@ impl AppView {
                                                 .child("VIDEO"),
                                         )
                                     })
+                                    .when_some(risk.label(), |el, label| {
+                                        el.child(
+                                            div()
+                                                .id(format!(
+                                                    "details.file.{file_index}.risk"
+                                                ))
+                                                .role(gpui::Role::Status)
+                                                .accessibility_id(format!(
+                                                    "details.file.{file_index}.risk"
+                                                ))
+                                                .debug_selector(move || {
+                                                    format!("details.file.{file_index}.risk")
+                                                })
+                                                .px_2()
+                                                .rounded(px(theme::RADIUS_SM))
+                                                .bg(rgb(theme::danger_bg()))
+                                                .text_color(rgb(theme::danger_text()))
+                                                .text_xs()
+                                                .tooltip(tooltip_text(
+                                                    "Executable and archive files are blocked from download to protect you from torrent malware",
+                                                ))
+                                                .child(label),
+                                        )
+                                    })
                                     .when(is_primary, |el| {
                                         el.child(
                                             div()
@@ -908,7 +952,7 @@ impl AppView {
                                                 .role(gpui::Role::Status)
                                                 .aria_label("The Play button uses this video")
                                                 .accessibility_id(primary_id.clone())
-                                                .debug_selector(move || primary_debug.clone())
+                                                .debug_selector(move || primary_debug)
                                                 .flex_none()
                                                 .px_2()
                                                 .rounded(px(theme::RADIUS_SM))
@@ -934,7 +978,7 @@ impl AppView {
             .when(can_play_file, |el| {
                 el.child(
                     button_with_icon(
-                        format!("details.file.{}.play", file_index),
+                        format!("details.file.{file_index}.play"),
                         "Play this",
                         LucideIcon::Play,
                     )
@@ -969,7 +1013,7 @@ fn selection_checkbox(id: String, label: &'static str, checked: bool) -> gpui::S
         .aria_label(label)
         .aria_toggled(Toggled::from(checked))
         .accessibility_id(id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .flex()
         .items_center()
         .justify_center()
@@ -1037,7 +1081,7 @@ fn dialogs_scroll_root(
         .role(gpui::Role::Group)
         .aria_label(label)
         .accessibility_id(accessibility_id)
-        .debug_selector(move || accessibility_id.to_string())
+        .debug_selector(move || accessibility_id.to_owned())
         .size_full()
         .overflow_y_scroll()
         .restrict_scroll_to_axis()

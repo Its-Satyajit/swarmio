@@ -40,6 +40,7 @@ impl VideoCategory {
         VideoCategory::Unknown,
     ];
 
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             VideoCategory::Movie => "movie",
@@ -56,10 +57,12 @@ impl VideoCategory {
         }
     }
 
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|c| c.as_str() == value)
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             VideoCategory::Movie => "Movie",
@@ -76,6 +79,7 @@ impl VideoCategory {
         }
     }
 
+    #[must_use]
     pub fn is_adult(self) -> bool {
         matches!(self, VideoCategory::Adult)
     }
@@ -96,6 +100,7 @@ pub enum VideoFormat {
 }
 
 impl VideoFormat {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             VideoFormat::FeatureFilm => "feature_film",
@@ -110,6 +115,7 @@ impl VideoFormat {
         }
     }
 
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         Some(match value {
             "feature_film" => VideoFormat::FeatureFilm,
@@ -125,6 +131,7 @@ impl VideoFormat {
         })
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             VideoFormat::FeatureFilm => "Feature film",
@@ -151,6 +158,7 @@ pub enum ClassificationSource {
 }
 
 impl ClassificationSource {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             ClassificationSource::Filename => "filename",
@@ -161,6 +169,7 @@ impl ClassificationSource {
         }
     }
 
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         Some(match value {
             "filename" => ClassificationSource::Filename,
@@ -184,6 +193,7 @@ pub enum ConfidenceBand {
     Low,
 }
 
+#[must_use]
 pub fn confidence_band(confidence: f32) -> ConfidenceBand {
     if confidence >= CONFIDENCE_HIGH {
         ConfidenceBand::High
@@ -233,14 +243,17 @@ impl Default for VideoClassification {
 }
 
 impl VideoClassification {
+    #[must_use]
     pub fn is_adult(&self) -> bool {
         self.primary_category.is_adult()
     }
 
+    #[must_use]
     pub fn is_uncertain(&self) -> bool {
         confidence_band(self.confidence) != ConfidenceBand::High
     }
 
+    #[must_use]
     pub fn has_tag(&self, tag: &str) -> bool {
         self.tags.iter().any(|t| t == tag)
     }
@@ -265,10 +278,13 @@ pub struct EpisodeTag {
     pub episode: u32,
 }
 
+#[allow(clippy::expect_used)] // patterns are compile-time literals validated by tests
 fn re(pattern: &'static str) -> &'static Regex {
     static CACHE: OnceLock<std::sync::Mutex<Vec<(&'static str, &'static Regex)>>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()));
-    let mut guard = cache.lock().expect("regex cache poisoned");
+    let mut guard = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some((_, compiled)) = guard.iter().find(|(p, _)| *p == pattern) {
         return compiled;
     }
@@ -332,6 +348,7 @@ fn plausible_episode_number(episode: u32) -> bool {
 }
 
 /// Parse an episode marker from a filename or path.
+#[must_use]
 pub fn parse_episode(text: &str) -> Option<EpisodeTag> {
     if let Some(caps) = season_episode_re().captures(text) {
         return Some(EpisodeTag {
@@ -366,7 +383,7 @@ pub fn parse_episode(text: &str) -> Option<EpisodeTag> {
         // Accept `Title - 001` with or without a leading `[Group]`, but only
         // when a real title precedes the separator and the number is not a
         // release year like `Movie - 2020`.
-        let prefix_end = caps.get(0).map(|m| m.start()).unwrap_or(0);
+        let prefix_end = caps.get(0).map_or(0, |m| m.start());
         let has_title = text[..prefix_end]
             .chars()
             .any(|ch| ch.is_alphanumeric() || is_cjk(ch));
@@ -427,6 +444,7 @@ fn is_extra_stem(stem: &str) -> bool {
 }
 
 /// Season number from a folder name such as `Season 01`.
+#[must_use]
 pub fn season_from_folder(dir: &str) -> Option<u32> {
     let last = dir.rsplit('/').next()?.trim();
     season_folder_re()
@@ -436,6 +454,7 @@ pub fn season_from_folder(dir: &str) -> Option<u32> {
 }
 
 /// Resolution tag from a title or filename (`1080p`, `2160p`, `720p`, ...).
+#[must_use]
 pub fn parse_resolution(text: &str) -> Option<String> {
     resolution_re()
         .captures(text)
@@ -443,7 +462,7 @@ pub fn parse_resolution(text: &str) -> Option<String> {
         .map(|m| {
             let value = m.as_str().to_ascii_lowercase();
             if value == "4k" {
-                "2160p".to_string()
+                "2160p".to_owned()
             } else {
                 value
             }
@@ -451,6 +470,7 @@ pub fn parse_resolution(text: &str) -> Option<String> {
 }
 
 /// Release year from a title/filename (1900–2035).
+#[must_use]
 pub fn parse_year(text: &str) -> Option<u16> {
     let mut found = None;
     for caps in year_re().captures_iter(text) {
@@ -468,7 +488,7 @@ fn cleaned_tokens(text: &str) -> Vec<String> {
     text.to_ascii_lowercase()
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|token| !token.is_empty())
-        .map(|token| token.to_string())
+        .map(str::to_owned)
         .collect()
 }
 
@@ -676,6 +696,7 @@ const EDUCATIONAL_PHRASES: &[&str] = &["crash course", "how to", "step by step",
 /// Conservative adult check for a bare title/name (before a torrent's actual
 /// file list is known). Uses the same unambiguous token/phrase set as the
 /// full classifier.
+#[must_use]
 pub fn text_looks_adult(text: &str) -> bool {
     let tokens = cleaned_tokens(text);
     let lower = text.to_lowercase();
@@ -827,6 +848,7 @@ fn file_name_has_media_extension(name: &str) -> bool {
 /// Clean a release name into a readable title derived only from the actual
 /// file/torrent name: brackets removed, release tags and episode markers cut,
 /// separators turned into spaces.
+#[must_use]
 pub fn clean_title(name: &str) -> Option<String> {
     let stem = if file_name_has_media_extension(name) {
         file_stem_of(name)
@@ -859,7 +881,7 @@ pub fn clean_title(name: &str) -> Option<String> {
         .collect::<Vec<_>>()
         .join(" ")
         .trim_matches(|c: char| matches!(c, '-' | '(' | '[' | ' ' | ':'))
-        .to_string();
+        .to_owned();
     if cleaned.is_empty() {
         None
     } else {
@@ -924,7 +946,7 @@ pub fn classify_torrent(
     let tagged_count = episode_tags.iter().flatten().count();
 
     let names_text = {
-        let mut parts = vec![torrent_name.to_string()];
+        let mut parts = vec![torrent_name.to_owned()];
         for file in &video_files {
             parts.push(file.path.clone());
         }
@@ -1036,9 +1058,9 @@ pub fn classify_torrent(
             (documentary_score + 0.05).min(1.0),
             &mut best,
         );
-        genres.push("Sports".to_string());
-        tags.push("sports-documentary".to_string());
-        tags.push("sports".to_string());
+        genres.push("Sports".to_owned());
+        tags.push("sports-documentary".to_owned());
+        tags.push("sports".to_owned());
     } else if sports_score >= CONFIDENCE_MEDIUM {
         consider(VideoCategory::Sports, sports_score, &mut best);
     }
@@ -1151,34 +1173,34 @@ pub fn classify_torrent(
 
     // Descriptive tags from the signals that fired (evidence, not guesses).
     if adult_score > 0.0 {
-        tags.push("adult".to_string());
+        tags.push("adult".to_owned());
     }
     if anime_score > 0.0 {
-        tags.push("anime".to_string());
+        tags.push("anime".to_owned());
     }
     if concert_score > 0.0 {
-        tags.push("concert".to_string());
+        tags.push("concert".to_owned());
     }
     if music_video_score > 0.0 {
-        tags.push("music-video".to_string());
+        tags.push("music-video".to_owned());
     }
     if sports_score > 0.0 {
-        tags.push("sports".to_string());
+        tags.push("sports".to_owned());
     }
     if documentary_score > 0.0 {
-        tags.push("documentary".to_string());
+        tags.push("documentary".to_owned());
     }
     if educational_score > 0.0 {
-        tags.push("educational".to_string());
+        tags.push("educational".to_owned());
     }
     if has_episodes {
-        tags.push("episode".to_string());
+        tags.push("episode".to_owned());
     }
     if series_collection {
-        tags.push("series".to_string());
+        tags.push("series".to_owned());
     }
     if candidates.iter().any(|c| c.sample) {
-        tags.push("has-sample".to_string());
+        tags.push("has-sample".to_owned());
     }
     if let Some(res) = &resolution {
         tags.push(format!("resolution:{res}"));
@@ -1218,16 +1240,16 @@ pub fn classify_torrent(
 
     // Genre hints that are unambiguously present in the name.
     if has_phrase(&lower, &["sci-fi", "scifi", "science fiction"]) {
-        genres.push("Sci-Fi".to_string());
+        genres.push("Sci-Fi".to_owned());
     }
     if has_phrase(&lower, &["horror"]) {
-        genres.push("Horror".to_string());
+        genres.push("Horror".to_owned());
     }
     if has_phrase(&lower, &["comedy"]) {
-        genres.push("Comedy".to_string());
+        genres.push("Comedy".to_owned());
     }
     if has_phrase(&lower, &["action"]) {
-        genres.push("Action".to_string());
+        genres.push("Action".to_owned());
     }
     genres.sort();
     genres.dedup();
@@ -1255,6 +1277,7 @@ pub fn classify_torrent(
 ///
 /// Never returns a sample when a non-sample video exists; prefers the largest
 /// non-sample video, which is the main feature in mixed-content torrents.
+#[must_use]
 pub fn pick_main_video(candidates: &[VideoCandidate]) -> Option<&VideoCandidate> {
     let non_sample: Vec<&VideoCandidate> = candidates.iter().filter(|c| !c.sample).collect();
     let pool = if non_sample.is_empty() {
@@ -1272,6 +1295,7 @@ pub fn pick_main_video(candidates: &[VideoCandidate]) -> Option<&VideoCandidate>
 }
 
 /// Check whether a file extension is one the classifier knows as a video.
+#[must_use]
 pub fn is_known_video_path(path: &str) -> bool {
     extension_of(path)
         .is_some_and(|ext| crate::media::kinds::DEFAULT_VIDEO_EXTENSIONS.contains(&ext.as_str()))

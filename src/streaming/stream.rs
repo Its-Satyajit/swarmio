@@ -41,6 +41,7 @@ impl LocalFileSource {
         })
     }
 
+    #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -215,12 +216,12 @@ pub fn blocking_read(
     cancel: &CancellationToken,
 ) -> Result<Vec<u8>> {
     let length = length.min(MAX_BLOCKING_READ);
-    let source = source.clone();
+    let source = Arc::clone(source);
     let cancel_inner = cancel.clone();
     runtime.block_on(async move {
         tokio::select! {
             biased;
-            _ = cancel_inner.cancelled() => Err(AppError::Cancelled),
+            () = cancel_inner.cancelled() => Err(AppError::Cancelled),
             result = source.read_at(offset, length) => result,
         }
     })
@@ -228,7 +229,7 @@ pub fn blocking_read(
 
 /// Blocking helper for protocol `size`/`close` callbacks.
 pub fn blocking_close(source: &Arc<dyn VideoSource>, runtime: &tokio::runtime::Handle) {
-    let source = source.clone();
+    let source = Arc::clone(source);
     runtime.block_on(async move {
         let _ = source.close().await;
     });

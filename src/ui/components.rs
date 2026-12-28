@@ -27,6 +27,7 @@ pub enum MediaItemAction {
     Unavailable,
 }
 
+#[must_use]
 pub fn focusable(el: Stateful<gpui::Div>) -> Stateful<gpui::Div> {
     el.focusable()
         .tab_stop(true)
@@ -70,7 +71,7 @@ pub fn underline_tab(
                 .border_color(rgba(theme::accent_alpha(0x66)))
         })
         .when(!selected, |el| {
-            el.border_color(rgba(0x00000000)).hover(|style| {
+            el.border_color(rgba(0x0000_0000)).hover(|style| {
                 style
                     .bg(rgb(theme::surface_elevated()))
                     .text_color(rgb(theme::text()))
@@ -131,7 +132,7 @@ pub fn segmented_option(
             .text_color(rgb(theme::text()));
     } else {
         el = el
-            .border_color(rgba(0x00000000))
+            .border_color(rgba(0x0000_0000))
             .text_color(rgb(theme::text_muted()))
             .hover(|style| {
                 style
@@ -151,8 +152,8 @@ pub fn switch(id: impl Into<gpui::ElementId>, label: &str, value: bool) -> State
     let track = div()
         .flex()
         .items_center()
-        .when(value, |el| el.justify_end())
-        .when(!value, |el| el.justify_start())
+        .when(value, Styled::justify_end)
+        .when(!value, Styled::justify_start)
         .w(px(38.0))
         .h(px(22.0))
         .p(px(3.0))
@@ -183,7 +184,7 @@ pub fn switch(id: impl Into<gpui::ElementId>, label: &str, value: bool) -> State
         .p_1()
         .rounded_full()
         .border_1()
-        .border_color(rgba(0x00000000))
+        .border_color(rgba(0x0000_0000))
         .cursor_pointer()
         .hover(|style| style.bg(rgb(theme::surface_elevated())))
         .child(track);
@@ -217,7 +218,7 @@ pub fn page_header(
                         .role(Role::Heading)
                         .aria_label(title.clone())
                         .accessibility_id(title_id)
-                        .debug_selector(move || title_id.to_string())
+                        .debug_selector(move || title_id.to_owned())
                         .text_size(px(theme::TYPE_PAGE_TITLE))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(theme::text()))
@@ -230,7 +231,7 @@ pub fn page_header(
                         .child(subtitle),
                 ),
         )
-        .when_some(action, |el, action| el.child(action))
+        .when_some(action, ParentElement::child)
         .into_any_element()
 }
 
@@ -247,7 +248,7 @@ pub fn section_heading(
         .role(Role::Group)
         .aria_label(title.clone())
         .accessibility_id(id)
-        .debug_selector(move || id.to_string())
+        .debug_selector(move || id.to_owned())
         .flex()
         .items_center()
         .justify_between()
@@ -275,7 +276,7 @@ pub fn section_heading(
                     )
                 }),
         )
-        .when_some(action, |el, action| el.child(action))
+        .when_some(action, ParentElement::child)
         .into_any_element()
 }
 
@@ -283,7 +284,7 @@ pub fn section_heading(
 /// content and follows the active theme.
 fn placeholder_tints(title: &str) -> (u32, u32) {
     let hash = title.bytes().fold(11_u32, |acc, byte| {
-        acc.wrapping_mul(33).wrapping_add(byte as u32)
+        acc.wrapping_mul(33).wrapping_add(u32::from(byte))
     });
     let base = theme::placeholder_base();
     let highlight = theme::placeholder_highlight().wrapping_add((hash & 0x07) << 8);
@@ -296,6 +297,7 @@ fn placeholder_tints(title: &str) -> (u32, u32) {
 /// blown up to a full-width banner. The hero instead keeps the left third dark
 /// for the title block and puts a large, quiet watermark on the right so the
 /// empty space looks composed rather than unfinished.
+#[must_use]
 pub fn hero_backdrop(title: &str, icon_kind: LucideIcon) -> AnyElement {
     let (tint, base) = placeholder_tints(title);
     div()
@@ -327,6 +329,7 @@ pub fn hero_backdrop(title: &str, icon_kind: LucideIcon) -> AnyElement {
 }
 
 /// Designed monogram gradient shown when real artwork is unavailable.
+#[must_use]
 pub fn poster_placeholder(title: &str, icon_kind: LucideIcon, large: bool) -> AnyElement {
     let mut initials = String::new();
     for word in title
@@ -367,14 +370,15 @@ pub fn poster_placeholder(title: &str, icon_kind: LucideIcon, large: bool) -> An
             div()
                 .text_color(rgb(theme::text_muted()))
                 .font_weight(FontWeight::SEMIBOLD)
-                .when(large, |el| el.text_3xl())
-                .when(!large, |el| el.text_2xl())
+                .when(large, Styled::text_3xl)
+                .when(!large, Styled::text_2xl)
                 .child(initials),
         )
         .into_any_element()
 }
 
 /// Wraps a resolved artwork path into its presentation state.
+#[must_use]
 pub fn artwork_from_path(path: Option<PathBuf>) -> crate::core::state::ArtworkState {
     match path {
         Some(path) => crate::core::state::ArtworkState::Ready(path),
@@ -385,6 +389,7 @@ pub fn artwork_from_path(path: Option<PathBuf>) -> crate::core::state::ArtworkSt
 /// Neutral loading block that occupies an artwork slot while thumbnail
 /// generation runs. Same radius and size as the artwork it replaces, so the
 /// layout never shifts.
+#[must_use]
 pub fn artwork_skeleton(width: f32, height: f32, radius: f32) -> AnyElement {
     use gpui::{Animation, AnimationExt, pulsating_between};
     div()
@@ -396,13 +401,13 @@ pub fn artwork_skeleton(width: f32, height: f32, radius: f32) -> AnyElement {
         .border_1()
         .border_color(rgba(theme::text_alpha(0x24)))
         .with_animation(
-            gpui::ElementId::Name(gpui::SharedString::from(format!(
+            gpui::ElementId::Name(SharedString::from(format!(
                 "artwork_skeleton_{width}_{height}"
             ))),
             Animation::new(std::time::Duration::from_millis(1400))
                 .repeat()
                 .with_easing(pulsating_between(0.55, 0.9)),
-            |el, delta| el.opacity(delta),
+            Styled::opacity,
         )
         .into_any_element()
 }
@@ -540,7 +545,7 @@ pub fn media_poster_card(
                             .text_size(px(theme::TYPE_CAPTION))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(badge_fg)
-                            .child(badge.clone()),
+                            .child(badge),
                     ),
                 )
                 .when_some(status_badge, |el, status| {
@@ -552,7 +557,7 @@ pub fn media_poster_card(
                             .role(Role::Status)
                             .aria_label(status_label)
                             .accessibility_id(status_debug_id.clone())
-                            .debug_selector(move || debug_status.clone())
+                            .debug_selector(move || debug_status)
                             .absolute()
                             .top(px(8.0))
                             .right(px(8.0))
@@ -624,6 +629,7 @@ pub fn media_poster_card(
 /// and secondary actions become quiet icon buttons on the right, so a card in
 /// a grid keeps one compact footer row instead of a stacked button per action
 /// and every card in the row keeps the same height.
+#[must_use]
 pub fn card_action_row(primary: Option<AnyElement>, secondary: Vec<AnyElement>) -> AnyElement {
     // Actions sit together under the tile's title so they read as part of the
     // item instead of a floating icon at the far edge.
@@ -636,7 +642,7 @@ pub fn card_action_row(primary: Option<AnyElement>, secondary: Vec<AnyElement>) 
         // Every tile keeps the same action-row height, even when an item shows
         // a text state instead of a button.
         .min_h(px(28.0))
-        .when_some(primary, |el, primary| el.child(primary))
+        .when_some(primary, ParentElement::child)
         .child(
             div()
                 .flex()
@@ -692,7 +698,7 @@ pub fn card_icon_action(
                     .bg(rgb(theme::surface_elevated()))
                     .border_color(rgba(hover_border))
             })
-            .tooltip(tooltip_text(label.to_string()))
+            .tooltip(tooltip_text(label.to_owned()))
             .child(icon(icon_kind).size(px(14.0)).text_color(rgb(fg))),
     )
 }
@@ -771,7 +777,7 @@ pub fn icon_button(
         .size(px(crate::ui::layout::CONTROL_HEIGHT))
         .rounded_full()
         .border_1()
-        .border_color(rgba(0x00000000))
+        .border_color(rgba(0x0000_0000))
         .cursor_pointer()
         .text_color(rgb(fg))
         .hover(|style| {
@@ -779,7 +785,7 @@ pub fn icon_button(
                 .bg(rgb(theme::surface_elevated()))
                 .text_color(rgb(theme::text()))
         })
-        .tooltip(tooltip_text(label.to_string()))
+        .tooltip(tooltip_text(label.to_owned()))
         .child(icon(icon_kind).size(px(17.0)).text_color(rgb(fg)));
     if selected {
         el = el
@@ -812,7 +818,7 @@ pub fn text_action(
         .px(px(9.0))
         .rounded_full()
         .border_1()
-        .border_color(rgba(0x00000000))
+        .border_color(rgba(0x0000_0000))
         .text_sm()
         .text_color(rgb(theme::text_muted()))
         .cursor_pointer()
@@ -828,6 +834,7 @@ pub fn text_action(
 }
 
 /// Dividers for grouped rows/sections.
+#[must_use]
 pub fn divider() -> impl IntoElement {
     div().w_full().h(px(1.0)).bg(rgba(theme::subtle_border()))
 }

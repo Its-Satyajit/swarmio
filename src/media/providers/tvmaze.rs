@@ -1,4 +1,4 @@
-//! TVmaze metadata provider (public API, no key): show search and episode
+//! `TVmaze` metadata provider (public API, no key): show search and episode
 //! metadata. Rate limit: 20 calls / 10 s per IP (throttled in the shared
 //! engine). Free API data is CC BY-SA 4.0 (attribution required).
 
@@ -12,7 +12,7 @@ use crate::media::external::{
 };
 use serde_json::Value;
 
-/// Search TVmaze `/search/shows?q=...` and return candidates (never fails on
+/// Search `TVmaze` `/search/shows?q=...` and return candidates (never fails on
 /// an empty valid list; malformed JSON is a distinct failure).
 pub fn parse_search(
     body: &str,
@@ -48,7 +48,7 @@ pub fn parse_search(
         let mut matched = ExternalMatch::new(
             "tvmaze",
             id.to_string(),
-            name.to_string(),
+            name.to_owned(),
             year,
             ExternalKind::Tv,
             query.category,
@@ -57,16 +57,15 @@ pub fn parse_search(
         matched.genres = show
             .get("genres")
             .and_then(|v| v.as_array())
-            .map(|genres| {
+            .map_or_default(|genres| {
                 genres
                     .iter()
                     .filter_map(|g| g.as_str())
                     .map(str::trim)
                     .filter(|g| !g.is_empty())
-                    .map(str::to_string)
+                    .map(str::to_owned)
                     .collect()
-            })
-            .unwrap_or_default();
+            });
         matched.overview = show
             .get("summary")
             .and_then(|v| v.as_str())
@@ -81,7 +80,7 @@ pub fn parse_search(
             })
             .map(str::trim)
             .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
-            .map(str::to_string);
+            .map(str::to_owned);
         if let Some(imdb) = show
             .get("externals")
             .and_then(|ext| ext.get("imdb"))
@@ -90,7 +89,7 @@ pub fn parse_search(
         {
             matched
                 .external_ids
-                .insert("imdb".to_string(), imdb.to_string());
+                .insert("imdb".to_owned(), imdb.to_owned());
         }
         matched.season_hint = season_number_hint(name);
         out.push(matched);
@@ -115,9 +114,11 @@ pub fn parse_episode(
         .iter()
         .filter(|entry| {
             let number_matches =
-                entry.get("number").and_then(|v| v.as_u64()) == Some(episode as u64);
+                entry.get("number").and_then(Value::as_u64) == Some(u64::from(episode));
             let season_matches = match season {
-                Some(season) => entry.get("season").and_then(|v| v.as_u64()) == Some(season as u64),
+                Some(season) => {
+                    entry.get("season").and_then(Value::as_u64) == Some(u64::from(season))
+                }
                 None => true,
             };
             number_matches && season_matches
@@ -133,7 +134,7 @@ pub fn parse_episode(
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|name| !name.is_empty())
-        .map(str::to_string);
+        .map(str::to_owned);
     let thumbnail_url = entry
         .get("image")
         .and_then(|image| {
@@ -144,7 +145,7 @@ pub fn parse_episode(
         })
         .map(str::trim)
         .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
-        .map(str::to_string);
+        .map(str::to_owned);
     Ok(Some(crate::media::external::EpisodeInfo {
         title,
         thumbnail_url,

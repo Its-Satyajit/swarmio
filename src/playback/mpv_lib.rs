@@ -3,6 +3,7 @@
 //! Linux and Windows load libmpv at runtime so a missing library cannot stop
 //! Swarmio from starting. The app can then show the package or exact file path
 //! needed to fix playback instead of failing in the OS dynamic loader.
+#![allow(unsafe_code)] // SAFETY: dedicated dynamic libmpv loader (dlopen/LoadLibrary FFI).
 
 pub use libmpv_sys::*;
 
@@ -21,7 +22,7 @@ fn missing_dll_message(expected: &std::path::Path) -> String {
 
 #[cfg(any(target_os = "linux", test))]
 fn missing_libmpv_message() -> String {
-    "libmpv.so.2 is not installed. Install mpv/libmpv with your package manager, then restart Swarmio. Debian/Ubuntu: sudo apt install libmpv2. Fedora: sudo dnf install mpv-libs. Arch: sudo pacman -S mpv. If libmpv is installed in a non-standard folder, add that folder to LD_LIBRARY_PATH before restarting Swarmio.".to_string()
+    "libmpv.so.2 is not installed. Install mpv/libmpv with your package manager, then restart Swarmio. Debian/Ubuntu: sudo apt install libmpv2. Fedora: sudo dnf install mpv-libs. Arch: sudo pacman -S mpv. If libmpv is installed in a non-standard folder, add that folder to LD_LIBRARY_PATH before restarting Swarmio.".to_owned()
 }
 
 #[cfg(target_os = "windows")]
@@ -113,7 +114,7 @@ mod unix_dll {
             }
         }
         for name in ["libmpv.so.2", "libmpv.so.1", "libmpv.so"] {
-            candidates.push(name.to_string());
+            candidates.push(name.to_owned());
         }
         let mut first_error: Option<String> = None;
         for candidate in candidates {
@@ -152,7 +153,7 @@ mod unix_dll {
 
     pub fn load_symbol(name: &[u8]) -> Option<*const c_void> {
         let handle = load_library().ok()? as *mut c_void;
-        let ptr = unsafe { libc::dlsym(handle, name.as_ptr() as *const std::os::raw::c_char) };
+        let ptr = unsafe { libc::dlsym(handle, name.as_ptr().cast::<std::os::raw::c_char>()) };
         if ptr.is_null() { None } else { Some(ptr) }
     }
 }

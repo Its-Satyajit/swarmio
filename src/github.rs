@@ -14,9 +14,9 @@ pub const CONTRIBUTORS_API_URL: &str =
 
 /// GitHub metadata responses are reused for a day; a stale cache is also the
 /// fallback when the API is offline or rate-limited.
-const API_CACHE_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+const API_CACHE_MAX_AGE: Duration = Duration::from_hours(24);
 /// Avatar images change rarely, so keep successful downloads for a week.
-const AVATAR_CACHE_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const AVATAR_CACHE_MAX_AGE: Duration = Duration::from_hours(168);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contributor {
@@ -45,7 +45,7 @@ pub fn parse_stargazers_count(body: &str) -> Result<u64, String> {
     value
         .get("stargazers_count")
         .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| "GitHub repository response has no stargazers_count".to_string())
+        .ok_or_else(|| "GitHub repository response has no stargazers_count".to_owned())
 }
 
 /// Parse the contributors list, keeping GitHub's order.
@@ -54,7 +54,7 @@ pub fn parse_contributors(body: &str) -> Result<Vec<Contributor>, String> {
         .map_err(|e| format!("invalid GitHub contributors response: {e}"))?;
     let entries = value
         .as_array()
-        .ok_or_else(|| "GitHub contributors response is not a list".to_string())?;
+        .ok_or_else(|| "GitHub contributors response is not a list".to_owned())?;
     let mut contributors = Vec::new();
     for entry in entries {
         let Some(id) = entry.get("id").and_then(serde_json::Value::as_u64) else {
@@ -70,15 +70,15 @@ pub fn parse_contributors(body: &str) -> Result<Vec<Contributor>, String> {
             .get("html_url")
             .and_then(serde_json::Value::as_str)
             .unwrap_or(REPOSITORY_URL)
-            .to_string();
+            .to_owned();
         let contributions = entry
             .get("contributions")
             .and_then(serde_json::Value::as_u64)
             .unwrap_or(0);
         contributors.push(Contributor {
             id,
-            login: login.to_string(),
-            avatar_url: avatar_url.to_string(),
+            login: login.to_owned(),
+            avatar_url: avatar_url.to_owned(),
             profile_url,
             contributions,
             avatar_path: None,
@@ -88,6 +88,7 @@ pub fn parse_contributors(body: &str) -> Result<Vec<Contributor>, String> {
 }
 
 /// Format a star count with thousands separators for the top-bar pill.
+#[must_use]
 pub fn format_star_count(count: u64) -> String {
     if count < 1_000 {
         return count.to_string();
@@ -189,7 +190,7 @@ async fn cached_avatar(
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
-            .map(str::to_string);
+            .map(str::to_owned);
         let bytes = response.bytes().await.ok()?;
         let dir = cache_dir.join("avatars");
         std::fs::create_dir_all(&dir).ok()?;
@@ -209,6 +210,7 @@ async fn cached_avatar(
 
 /// Fetch stars and contributors, using the on-disk cache first and falling
 /// back to stale cache entries when GitHub is unavailable.
+#[must_use]
 pub fn fetch_metadata(cache_dir: &Path) -> GitHubMetadata {
     let Ok(client) = reqwest::Client::builder()
         .user_agent(user_agent())

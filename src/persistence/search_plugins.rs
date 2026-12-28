@@ -44,7 +44,7 @@ impl Database {
                 plugin.version,
                 plugin.author,
                 plugin.source_url,
-                plugin.enabled as i64,
+                i64::from(plugin.enabled),
                 plugin.installed_at,
                 plugin.updated_at,
                 plugin.last_error,
@@ -92,7 +92,7 @@ impl Database {
         let conn = self.lock()?;
         conn.execute(
             "UPDATE search_plugins SET enabled = ?2 WHERE engine = ?1",
-            rusqlite::params![engine, enabled as i64],
+            rusqlite::params![engine, i64::from(enabled)],
         )?;
         Ok(())
     }

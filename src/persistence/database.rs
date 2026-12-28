@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 /// SQLite-backed application metadata store.
 ///
-/// Stores application metadata and history only. BitTorrent piece/peer state
+/// Stores application metadata and history only. `BitTorrent` piece/peer state
 /// lives in librqbit's engine; this is not a replacement for torrent engine state.
 pub struct Database {
     conn: Mutex<Connection>,

@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 mod common;
 
 use common::{Seeder, create_torrent_fixture, generate_large_video, generate_video};
@@ -62,7 +90,7 @@ impl Setup {
             reference: fixture.torrent_path.to_string_lossy().to_string(),
             download_dir: Some(self.download_dir.clone()),
         });
-        let target_name = fixture.info_hash.clone();
+        let target_name = fixture.info_hash;
         wait_until(
             || {
                 self.coord.process_events();
@@ -80,11 +108,11 @@ impl Setup {
 
     fn select_and_download(&mut self, info_hash: &str) {
         self.coord.execute(Command::SelectFile {
-            torrent_id: info_hash.to_string(),
+            torrent_id: info_hash.to_owned(),
             file_index: 0,
         });
         self.coord.execute(Command::StartDownload {
-            torrent_id: info_hash.to_string(),
+            torrent_id: info_hash.to_owned(),
         });
         self.coord.process_events();
     }
@@ -204,8 +232,7 @@ fn second_download_does_not_interfere_with_playback() {
         .torrents
         .iter()
         .find(|t| t.info_hash == b)
-        .map(|t| t.stats.progress_bytes == 0 || t.status == TorrentStatus::Paused)
-        .unwrap_or(false);
+        .is_some_and(|t| t.stats.progress_bytes == 0 || t.status == TorrentStatus::Paused);
     let st = &s.coord.state().player;
     assert!(
         held_back,
@@ -224,8 +251,7 @@ fn second_download_does_not_interfere_with_playback() {
                 .torrents
                 .iter()
                 .find(|t| t.info_hash == b)
-                .map(|t| t.stats.progress_bytes > 0 || t.status == TorrentStatus::Completed)
-                .unwrap_or(false)
+                .is_some_and(|t| t.stats.progress_bytes > 0 || t.status == TorrentStatus::Completed)
         },
         Duration::from_secs(20),
         "the held-back download resumes once playback ends",
@@ -261,9 +287,7 @@ fn torrent_playback_resumes_when_opened_by_hand_after_restart() {
             if let Some(view) = coord.state().torrents.iter().find(|t| !t.files.is_empty()) {
                 break view.info_hash.clone();
             }
-            if Instant::now() > deadline {
-                panic!("torrent never resolved");
-            }
+            assert!(Instant::now() <= deadline, "torrent never resolved");
             std::thread::sleep(Duration::from_millis(25));
         };
         coord.execute(Command::PlayTorrent {

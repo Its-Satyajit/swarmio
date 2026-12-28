@@ -36,6 +36,7 @@ pub enum DownloadsFilter {
 }
 
 impl DownloadsFilter {
+    #[must_use]
     pub fn matches(self, status: TorrentStatus) -> bool {
         match self {
             Self::All => true,
@@ -47,6 +48,7 @@ impl DownloadsFilter {
         }
     }
 
+    #[must_use]
     pub fn tabs() -> &'static [(Self, &'static str, &'static str)] {
         &[
             (Self::All, "downloads.filter.all", "All"),
@@ -62,6 +64,7 @@ impl DownloadsFilter {
         ]
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Self::All => "All",
@@ -197,7 +200,7 @@ fn status_badge(status: TorrentStatus, text: &str) -> AnyElement {
                 .flex_none()
                 .text_color(rgb(fg)),
         )
-        .child(text.to_string())
+        .child(text.to_owned())
         .into_any_element()
 }
 
@@ -205,7 +208,7 @@ fn status_badge(status: TorrentStatus, text: &str) -> AnyElement {
 /// engine after a restart. It does not change the persisted `TorrentStatus`.
 fn restoring_badge(torrent_id: &str) -> AnyElement {
     let (_, border, fg, _) = status_badge_style(TorrentStatus::ResolvingMetadata);
-    let debug_id = torrent_id.to_string();
+    let debug_id = torrent_id.to_owned();
     div()
         .id(format!("downloads.torrent.{torrent_id}.restoring"))
         .role(gpui::Role::Status)
@@ -240,7 +243,7 @@ fn downloads_scroll(content: impl IntoElement) -> AnyElement {
         .role(gpui::Role::Group)
         .aria_label("Downloads")
         .accessibility_id("downloads.screen")
-        .debug_selector(|| "downloads.screen".to_string())
+        .debug_selector(|| "downloads.screen".to_owned())
         .size_full()
         .overflow_y_scroll()
         .restrict_scroll_to_axis()
@@ -298,7 +301,7 @@ fn downloads_column_header() -> AnyElement {
     };
     div()
         .id("downloads.columns")
-        .debug_selector(|| "downloads.columns".to_string())
+        .debug_selector(|| "downloads.columns".to_owned())
         .flex()
         .items_center()
         .gap(px(COLUMN_GAP))
@@ -458,7 +461,7 @@ impl DownloadsRowData {
                     .border_t_1()
                     .border_l_1()
                     .border_r_1()
-                    .when(*last, |el| el.border_b_1())
+                    .when(*last, Styled::border_b_1)
                     .border_color(rgba(theme::subtle_border()))
                     .when(*first, |el| el.rounded_tl(radius).rounded_tr(radius))
                     .when(*last, |el| el.rounded_bl(radius).rounded_br(radius))
@@ -479,7 +482,7 @@ impl AppView {
             && *cached_fingerprint == fingerprint
             && *cached_filter == filter
         {
-            return data.clone();
+            return Rc::clone(data);
         }
         let mut visible: Vec<TorrentView> = self
             .coordinator
@@ -494,7 +497,7 @@ impl AppView {
             .into_iter()
             .partition(|t| t.status == TorrentStatus::Completed);
         let data = Rc::new(DownloadsData { active, completed });
-        self.downloads_view_cache = Some((fingerprint, filter, data.clone()));
+        self.downloads_view_cache = Some((fingerprint, filter, Rc::clone(&data)));
         data
     }
 
@@ -588,7 +591,7 @@ impl AppView {
                     .role(gpui::Role::Status)
                     .aria_label(slots_text.clone())
                     .accessibility_id("downloads.slots")
-                    .debug_selector(|| "downloads.slots".to_string())
+                    .debug_selector(|| "downloads.slots".to_owned())
                     .text_xs()
                     .text_color(rgb(theme::text_muted()))
                     .child(slots_text),
@@ -674,7 +677,7 @@ impl AppView {
                     .role(gpui::Role::Group)
                     .aria_label("No matching downloads")
                     .accessibility_id("downloads.empty_filter")
-                    .debug_selector(|| "downloads.empty_filter".to_string())
+                    .debug_selector(|| "downloads.empty_filter".to_owned())
                     .flex()
                     .flex_col()
                     .items_center()
@@ -751,23 +754,20 @@ impl AppView {
             }
             self.downloads_rows_shape = shape;
         }
-        let row_data = Rc::new(DownloadsRowData {
-            data: data.clone(),
-            compact,
-        });
-        let row_rows = rows.clone();
+        let row_data = Rc::new(DownloadsRowData { data, compact });
+        let row_rows = rows;
         let view_handle = cx.entity().downgrade();
         let list = list(
             self.downloads_list_state.clone(),
             move |index, _window, cx| {
-                row_rows
-                    .get(index)
-                    .map(|row| {
+                row_rows.get(index).map_or_else(
+                    || div().into_any_element(),
+                    |row| {
                         view_handle
                             .update(cx, |view, cx| row_data.render_row(view, row, cx))
                             .unwrap_or_else(|_| div().into_any_element())
-                    })
-                    .unwrap_or_else(|| div().into_any_element())
+                    },
+                )
             },
         )
         .flex_1()
@@ -800,7 +800,7 @@ impl AppView {
             .role(gpui::Role::Group)
             .aria_label("Downloads")
             .accessibility_id("downloads.screen")
-            .debug_selector(|| "downloads.screen".to_string())
+            .debug_selector(|| "downloads.screen".to_owned())
             .size_full()
             .overflow_hidden()
             .child(page)
@@ -815,8 +815,8 @@ impl AppView {
         automatic: bool,
         cx: &mut Context<AppView>,
     ) -> AnyElement {
-        let down_id = id.to_string();
-        let up_id = id.to_string();
+        let down_id = id.to_owned();
+        let up_id = id.to_owned();
         let value_id = format!("downloads.torrent.{id}.priority_value");
         let aria = format!(
             "Queue priority {priority} of 9{}. Affects the order queued downloads start in, not bandwidth.",
@@ -855,8 +855,8 @@ impl AppView {
                     .aria_label(aria)
                     .accessibility_id(value_id.clone())
                     .debug_selector({
-                        let value_id = value_id.clone();
-                        move || value_id.clone()
+                        let value_id = value_id;
+                        move || value_id
                     })
                     .flex()
                     .items_center()
@@ -935,9 +935,10 @@ impl AppView {
         let selected_name = if selected_count > 1 {
             format!("{selected_count} files selected")
         } else {
-            t.selected_file_entry()
-                .map(|f| f.relative_path.clone())
-                .unwrap_or_else(|| "No file selected".to_string())
+            t.selected_file_entry().map_or_else(
+                || "No file selected".to_owned(),
+                |f| f.relative_path.clone(),
+            )
         };
         let advanced = self.downloads_advanced.contains(&t.id);
         let technical = self.downloads_technical.contains(&t.id);
@@ -957,8 +958,7 @@ impl AppView {
         // both reads as duplicated text.
         let show_file_name = selected_count > 1
             || t.selected_file_entry()
-                .map(|file| !file.relative_path.eq_ignore_ascii_case(&t.name))
-                .unwrap_or(true);
+                .is_none_or(|file| !file.relative_path.eq_ignore_ascii_case(&t.name));
         let amount_label = if total == 0 {
             format_bytes(t.stats.progress_bytes)
         } else if completed {
@@ -981,11 +981,11 @@ impl AppView {
             .cleaned_torrents
             .contains(&t.info_hash);
         let status_text = if t.status == TorrentStatus::ResolvingMetadata {
-            "Resolving metadata".to_string()
+            "Resolving metadata".to_owned()
         } else if cleaned {
-            "Cleaned · stream again".to_string()
+            "Cleaned · stream again".to_owned()
         } else {
-            t.status.label().to_string()
+            t.status.label().to_owned()
         };
         let restoring = self
             .coordinator
@@ -1005,12 +1005,12 @@ impl AppView {
         // own (peers, ETA).
         let mut facts: Vec<String> = Vec::new();
         if show_file_name {
-            facts.push(selected_name.clone());
+            facts.push(selected_name);
         }
         if !completed && t.stats.peers > 0 {
             facts.push(format!("{} peers", t.stats.peers));
         }
-        if let Some(eta) = eta.clone() {
+        if let Some(eta) = eta {
             facts.push(format!("{eta} left"));
         }
         let facts_text = facts.join(" · ");
@@ -1048,7 +1048,7 @@ impl AppView {
                         .role(gpui::Role::Group)
                         .aria_label(format!("Added from {engine}"))
                         .accessibility_id(source_id.clone())
-                        .debug_selector(move || source_id.clone())
+                        .debug_selector(move || source_id)
                         .flex_shrink_0()
                         .px(px(7.0))
                         .py(px(2.0))
@@ -1069,7 +1069,7 @@ impl AppView {
             .gap(px(6.0))
             .flex_none()
             .when(!compact, |el| el.w(px(PROGRESS_COLUMN)))
-            .when(compact, |el| el.w_full())
+            .when(compact, Styled::w_full)
             .child(crate::ui::animation::progress::animated_progress_bar(
                 format!("downloads.progress.{}", t.id),
                 fraction,
@@ -1102,12 +1102,12 @@ impl AppView {
             );
 
         let speed_value = if completed || t.stats.download_bps == 0 {
-            "-".to_string()
+            "-".to_owned()
         } else {
             format!("{}/s", format_bytes(t.stats.download_bps))
         };
         let upload_value = if completed || t.stats.upload_bps == 0 {
-            "-".to_string()
+            "-".to_owned()
         } else {
             format!("{}/s", format_bytes(t.stats.upload_bps))
         };
@@ -1325,7 +1325,7 @@ impl AppView {
                 .role(gpui::Role::Group)
                 .aria_label(stats_text.clone())
                 .accessibility_id(technical_panel_id.clone())
-                .debug_selector(move || technical_panel_id.clone())
+                .debug_selector(move || technical_panel_id)
                 .p_3()
                 .rounded(px(theme::RADIUS_MD))
                 .bg(rgb(theme::elevated()))
@@ -1484,7 +1484,7 @@ mod tests {
                 last: true
             }
         );
-        assert!(downloads_rows(0, 0).is_empty());
+        assert_eq!(downloads_rows(0, 0), [] as [DownloadsRow; 0]);
         assert_eq!(downloads_rows(0, 1).len(), 2);
     }
 

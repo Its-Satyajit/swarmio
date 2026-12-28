@@ -92,6 +92,17 @@ What the app does:
   check, and restores the previous file if the new one fails to import.
   Automatic updates only touch URL-installed plugins, use the same check, and
   can be turned off in Settings → Search (**Auto-update plugins**).
+- **Malware payload guard in the torrent file list.** Executable and script
+  extensions for Windows (`.exe`, `.scr`, `.bat`, `.ps1`, `.lnk`, `.msi`,
+  `.dll`, ...), macOS (`.app`, `.dmg`, `.pkg`, `.command`, ...) and Linux
+  (`.sh`, `.appimage`, `.deb`, `.rpm`, `.desktop`, ...), plus archives and disk
+  images (`.zip`, `.7z`, `.rar`, `.iso`, ...), are marked `EXECUTABLE · BLOCKED`
+  / `ARCHIVE · BLOCKED` in the file tree and can never be selected or
+  downloaded: selection, batch selection, persisted state filtering and
+  `start_download` all reject them, and the engine never sees them. A torrent
+  whose only files are executable or archive types reports instead that it is
+  likely malware and must not be opened. This blocks the 2025 EZTV-style
+  hijack (episodes swapped for ZIPs) on every platform.
 - **Per-plugin enable/disable** and one-click removal.
 - **Isolated worker process** per run: `python -I -B` (isolated mode, no
   `.pyc`, no user site, no `PYTHON*` environment), argument arrays only (no
@@ -115,24 +126,38 @@ What the app does:
   is diagnostics; only the exception summary of a traceback reaches the UI,
   and errors stay per engine.
 
-What it does **not** do - do not read the above as a sandbox:
+- **Bubblewrap sandbox (Linux)**. Every plugin run (`nova2.py`, `nova2dl.py`,
+  the import check) is started through `bwrap` when it is installed and usable.
+  The sandbox has a read-only root (`--ro-bind / /`), private `/tmp`, a new
+  PID/IPC/UTS/cgroup namespace, all capabilities dropped, `--die-with-parent`
+  and `--new-session`; the user's real home is covered by an empty tmpfs.
+  Writable binds exist only for the per-run workdir and the plugin home, and
+  the Nova runtime (plus a pyenv/venv Python prefix when it lives under the
+  hidden home) is re-bound read-only. Network stays shared because search
+  plugins fetch sites. `bwrap` is probed once at first use; if it is missing
+  or unprivileged user namespaces are disabled, the plugin runs unsandboxed
+  (the previous behaviour) and a warning is logged. Set
+  `SWARMIO_DISABLE_BWRAP_SANDBOX=1` to force that fallback.
 
-- A subprocess is **not** a security boundary. A plugin runs as your user: it
-  can read any file you can read, make arbitrary network requests, write to
-  files your user can write, and consume CPU/disk within the limits above.
-  The process isolation limits blast radius and prevents UI blocking; it does
-  not confine a malicious plugin.
-- OS-level isolation is **not implemented** on any platform. Options
-  investigated:
+What it does **not** do - do not read the above as a complete boundary:
+
+- **Linux sandbox limits.** The bubblewrap layer confines filesystem writes
+  and hides the user's home, but the sandbox still shares the network and runs
+  as the user inside its own namespaces; it is not a VM. On systems where
+  `bwrap` is missing or user namespaces are disabled, a plugin still runs as
+  your user: it can read any file you can read, make arbitrary network
+  requests, write to files your user can write, and consume CPU/disk within
+  the limits above.
+- OS-level isolation on other platforms:
 
   | Platform | Mechanism | Status |
   |---|---|---|
-  | Linux | bubblewrap (`bwrap`: mount/PID/net namespace), Landlock LSM, seccomp-bpf | Not implemented. A `bwrap` wrapper around the Python process is the most practical hardening step; Landlock would need a small Rust dependency and only restricts filesystem access |
+  | Linux | bubblewrap (`bwrap`: read-only root, private `/tmp`, PID/IPC/UTS/cgroup namespaces, no capabilities) | Implemented, auto-fallback when `bwrap` is unusable |
   | macOS | `sandbox-exec` profiles (deprecated but functional), App Sandbox | Not implemented |
   | Windows | AppContainer/LowBox, Job Objects for stricter limits | Not implemented |
 
-  Until such a layer exists, the only real protection is installing plugins
-  you trust.
+  Until such a layer exists on macOS/Windows, the only real protection there
+  is installing plugins you trust.
 
 ## Engine reliability scoring
 

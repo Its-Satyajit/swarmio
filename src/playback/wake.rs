@@ -40,6 +40,7 @@ pub struct WakeSignal {
 impl WakeSignal {
     /// Returns the waker to hand to background threads and the signal to wait
     /// on.
+    #[must_use]
     pub fn new() -> (Waker, Self) {
         let (tx, rx) = unbounded();
         let inner = Arc::new(Inner {
@@ -48,7 +49,7 @@ impl WakeSignal {
         });
         (
             Waker {
-                inner: inner.clone(),
+                inner: Arc::clone(&inner),
             },
             Self { inner, rx },
         )

@@ -75,7 +75,7 @@ impl AppCoordinator {
         let now = now_unix();
         for record in records {
             if record.ownership_verified && record.cleaned_at.is_none() {
-                let path = std::path::Path::new(&record.managed_file_path);
+                let path = Path::new(&record.managed_file_path);
                 if let Ok(meta) = std::fs::symlink_metadata(path)
                     && meta.is_file()
                 {
@@ -189,7 +189,7 @@ impl AppCoordinator {
             if !record.ownership_verified || record.cleaned_at.is_some() {
                 continue;
             }
-            let path = std::path::Path::new(&record.managed_file_path);
+            let path = Path::new(&record.managed_file_path);
             if let Ok(meta) = std::fs::symlink_metadata(path)
                 && meta.is_file()
             {
@@ -344,8 +344,7 @@ impl AppCoordinator {
             }
             let torrent_id = view
                 .as_ref()
-                .map(|view| view.id.clone())
-                .unwrap_or_else(|| hash.clone());
+                .map_or_else(|| hash.clone(), |view| view.id.clone());
             let engine_present = self.manager.handle(&torrent_id).is_some();
             if let Some(view) = &view
                 && engine_present
@@ -364,13 +363,16 @@ impl AppCoordinator {
                 .map(|entry| entry.last_played_at)
                 .max()
                 .unwrap_or(0);
-            let added_at = view.as_ref().map(|view| view.added_at).unwrap_or_else(|| {
-                group
-                    .iter()
-                    .map(|record| record.created_at)
-                    .min()
-                    .unwrap_or(0)
-            });
+            let added_at = view.as_ref().map_or_else(
+                || {
+                    group
+                        .iter()
+                        .map(|record| record.created_at)
+                        .min()
+                        .unwrap_or(0)
+                },
+                |view| view.added_at,
+            );
             let total_size = group
                 .iter()
                 .filter_map(|record| record.file_size)
@@ -431,8 +433,7 @@ impl AppCoordinator {
                         removed_bytes =
                             removed_bytes.saturating_add(fresh.file_size.unwrap_or_else(|| {
                                 std::fs::metadata(&fresh.managed_file_path)
-                                    .map(|meta| meta.len())
-                                    .unwrap_or(0)
+                                    .map_or(0, |meta| meta.len())
                             }));
                         let _ = db.mark_managed_download_cleaned(fresh.id, now_unix());
                     }
@@ -644,7 +645,7 @@ impl AppCoordinator {
                 );
                 continue;
             }
-            let fresh = record.clone();
+            let fresh = record;
             match delete_owned_file(&fresh) {
                 DeleteOutcome::AlreadyMissing | DeleteOutcome::Deleted => {
                     let _ = db.mark_managed_download_cleaned(fresh.id, now);
@@ -696,6 +697,7 @@ mod tests {
     use crate::torrent::ownership::FileFingerprint;
     use std::fs::OpenOptions;
     use std::path::Path;
+    use std::sync::Arc;
 
     fn coordinator(tmp: &tempfile::TempDir) -> AppCoordinator {
         let mut coord =
@@ -728,7 +730,7 @@ mod tests {
         file.flush().unwrap();
         let fp = FileFingerprint::of_file(&file).unwrap();
         drop(file);
-        let db = coord.library.db().unwrap().clone();
+        let db = Arc::clone(coord.library.db().unwrap());
         db.record_managed_download_created(
             hash,
             file_index,
@@ -764,7 +766,7 @@ mod tests {
         file.set_len(size).unwrap();
         let fp = FileFingerprint::of_file(&file).unwrap();
         drop(file);
-        let db = coord.library.db().unwrap().clone();
+        let db = Arc::clone(coord.library.db().unwrap());
         db.record_managed_download_created(
             hash,
             file_index,
@@ -788,9 +790,9 @@ mod tests {
         status: TorrentStatus,
     ) -> TorrentView {
         TorrentView {
-            id: hash.to_string(),
-            info_hash: hash.to_string(),
-            name: name.to_string(),
+            id: hash.to_owned(),
+            info_hash: hash.to_owned(),
+            name: name.to_owned(),
             source_reference: format!("magnet:?xt=urn:btih:{hash}"),
             source_engine: None,
             download_dir: coord.state.settings.download_dir.clone(),
@@ -798,7 +800,7 @@ mod tests {
             priority: 0,
             files: vec![TorrentFileEntry {
                 file_index: 0,
-                relative_path: "Movie.2020.1080p.mkv".to_string(),
+                relative_path: "Movie.2020.1080p.mkv".to_owned(),
                 size: 100,
                 selected: true,
                 is_video: true,
@@ -836,7 +838,7 @@ mod tests {
             TorrentStatus::Completed,
         ));
         coord.persist_torrent(hash);
-        let db = coord.library.db().unwrap().clone();
+        let db = Arc::clone(coord.library.db().unwrap());
         db.save_media_item(&media_item(hash)).unwrap();
         coord
             .library
@@ -899,7 +901,7 @@ mod tests {
 
         // Active playback.
         coord.playback_identity = Some(PlaybackIdentity::Torrent {
-            id: hash.to_string(),
+            id: hash.to_owned(),
             file_index: 0,
             title: "Playing".into(),
         });
@@ -911,16 +913,16 @@ mod tests {
         coord
             .state
             .restoring_torrents
-            .insert("req-restore".to_string(), hash.to_string());
+            .insert("req-restore".to_owned(), hash.to_owned());
         coord.cleanup_managed_downloads("test");
         assert!(path.exists());
         coord.state.restoring_torrents.remove("req-restore");
 
         // Pending library restore.
         coord.pending_restores.insert(
-            "req-restore".to_string(),
+            "req-restore".to_owned(),
             PendingRestore {
-                info_hash: hash.to_string(),
+                info_hash: hash.to_owned(),
                 file_index: 0,
                 autoplay: true,
                 start_position: None,
@@ -1046,7 +1048,7 @@ mod tests {
             "Replace",
             TorrentStatus::Completed,
         ));
-        let db = coord.library.db().unwrap().clone();
+        let db = Arc::clone(coord.library.db().unwrap());
         db.save_media_item(&media_item(hash)).unwrap();
         // A different process replaces the file behind the record.
         std::fs::write(&path, b"someone else's replacement file").unwrap();
@@ -1080,7 +1082,7 @@ mod tests {
             "Crash",
             TorrentStatus::Completed,
         ));
-        let db = coord.library.db().unwrap().clone();
+        let db = Arc::clone(coord.library.db().unwrap());
         let record = db.list_managed_downloads_for(hash).unwrap().remove(0);
         db.mark_managed_cleanup_started(record.id, 50).unwrap();
         assert_eq!(db.list_interrupted_cleanups().unwrap().len(), 1);
@@ -1098,7 +1100,7 @@ mod tests {
         let mut coord = coordinator(&tmp);
         let hash = "hash-crash-keep";
         let path = owned_file(&coord, "Movie.2020.1080p.mkv", hash, 0);
-        let db = coord.library.db().unwrap().clone();
+        let db = Arc::clone(coord.library.db().unwrap());
         let record = db.list_managed_downloads_for(hash).unwrap().remove(0);
         db.mark_managed_cleanup_started(record.id, 50).unwrap();
         coord.state.settings.keep_downloaded_files = true;
@@ -1119,7 +1121,7 @@ mod tests {
         std::fs::create_dir_all(&download_dir).unwrap();
         let db_path = data_dir.join("library.sqlite3");
         let (hash, path) = {
-            let db = std::sync::Arc::new(crate::persistence::Database::open(&db_path).unwrap());
+            let db = Arc::new(crate::persistence::Database::open(&db_path).unwrap());
             let dbg = db.as_ref();
             let relative = "Movie.2020.1080p.mkv";
             let abs = download_dir.join(relative);
@@ -1155,7 +1157,7 @@ mod tests {
                 "completed",
                 Some(0),
                 0,
-                &[(0, relative.to_string(), 100, true, true)],
+                &[(0, relative.to_owned(), 100, true, true)],
                 1,
                 1,
             )
@@ -1177,11 +1179,11 @@ mod tests {
         let mut coord = coordinator(&tmp);
         let hash = "hash-cleaned-item";
         let db_path_item = media_item(hash);
-        coord.state.media_items.push(db_path_item.clone());
+        coord.state.media_items.push(db_path_item);
         let mut view = torrent_view(&coord, hash, "Movie", TorrentStatus::Completed);
         view.source_reference = format!("magnet:?xt=urn:btih:{}", "e".repeat(40));
         coord.state.upsert_torrent(view.clone());
-        coord.state.cleaned_torrents.insert(hash.to_string());
+        coord.state.cleaned_torrents.insert(hash.to_owned());
         let _ = Path::new(".");
 
         coord.restore_cleaned_torrent_for_playback(&view, 0, Some(42.0));

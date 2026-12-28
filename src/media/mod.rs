@@ -60,6 +60,7 @@ pub struct FileGroups {
 }
 
 impl FileGroups {
+    #[must_use]
     pub fn from_files(files: &[MediaFile], rules: &MediaRules) -> Self {
         let mut groups = Self::default();
         for file in files {
@@ -77,6 +78,7 @@ impl FileGroups {
 
 /// Normalize a magnet's `xt=urn:btih:` value to a lowercase 40-character hex
 /// infohash. Accepts 40-char hex and 32-char base32.
+#[must_use]
 pub fn infohash_from_magnet(link: &str) -> Option<String> {
     if link.len() < 8 || !link[..8].eq_ignore_ascii_case("magnet:?") {
         return None;
@@ -103,6 +105,7 @@ pub fn infohash_from_magnet(link: &str) -> Option<String> {
 }
 
 /// Lowercase 40-char hex from a hex or base32 infohash string.
+#[must_use]
 pub fn normalize_infohash(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.len() == 40 && trimmed.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -153,7 +156,7 @@ mod tests {
         assert_eq!(normalize_infohash(base32).as_deref(), Some(hex));
         assert_eq!(
             base32_decode_hex("AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH"),
-            Some(hex.to_string())
+            Some(hex.to_owned())
         );
         assert_eq!(infohash_from_magnet("magnet:?dn=no-xt"), None);
         assert_eq!(normalize_infohash("not-a-hash"), None);

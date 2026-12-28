@@ -8,11 +8,132 @@ const VIDEO_EXTENSIONS: &[&str] = &[
     "3gp",
 ];
 
+#[must_use]
 pub fn is_video_file(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .map(|e| VIDEO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-        .unwrap_or(false)
+        .is_some_and(|e| VIDEO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Executable, script and installer extensions across Windows, macOS and Linux.
+/// A torrent that ships one of these is never something this player plays.
+const EXECUTABLE_EXTENSIONS: &[&str] = &[
+    // Windows (plus installer/script companions)
+    "exe",
+    "com",
+    "scr",
+    "pif",
+    "cpl",
+    "msc",
+    "msi",
+    "msp",
+    "mst",
+    "bat",
+    "cmd",
+    "ps1",
+    "psm1",
+    "psd1",
+    "vbs",
+    "vbe",
+    "js",
+    "jse",
+    "wsf",
+    "wsh",
+    "hta",
+    "lnk",
+    "reg",
+    "inf",
+    "gadget",
+    "dll",
+    "sys",
+    "ocx",
+    "drv",
+    // macOS bundles, installers and scripts
+    "app",
+    "dmg",
+    "pkg",
+    "mpkg",
+    "xip",
+    "command",
+    "tool",
+    "action",
+    "workflow",
+    "scpt",
+    "applescript",
+    // Linux and cross-platform scripts / packages
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "ksh",
+    "csh",
+    "run",
+    "elf",
+    "deb",
+    "rpm",
+    "appimage",
+    "desktop",
+    "py",
+    "pyw",
+    "pl",
+    "rb",
+    "jar",
+    "apk",
+];
+
+/// Archive and disk-image extensions. The 2025 EZTV hijack shipped its Windows
+/// malware as a ~38 MB ZIP per episode; a streaming player has no use for them.
+const ARCHIVE_EXTENSIONS: &[&str] = &[
+    "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "cab", "iso", "img",
+    "vhd", "vhdx", "vmdk", "z", "lz", "lzma", "arj", "ace",
+];
+
+/// How risky a torrent file is to download. Executables and archives are
+/// blocked from selection and download on every platform.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileRisk {
+    None,
+    Executable,
+    Archive,
+}
+
+impl FileRisk {
+    #[must_use]
+    pub fn is_blocked(self) -> bool {
+        !matches!(self, FileRisk::None)
+    }
+
+    /// Short badge label for the torrent file list.
+    #[must_use]
+    pub fn label(self) -> Option<&'static str> {
+        match self {
+            FileRisk::None => None,
+            FileRisk::Executable => Some("EXECUTABLE · BLOCKED"),
+            FileRisk::Archive => Some("ARCHIVE · BLOCKED"),
+        }
+    }
+}
+
+/// Classify a torrent file by its final extension (so `episode.mkv.exe` is an
+/// executable, exactly as Windows would run it). Case-insensitive on every OS.
+#[must_use]
+pub fn file_risk(path: &Path) -> FileRisk {
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        return FileRisk::None;
+    };
+    let ext = ext.to_ascii_lowercase();
+    if EXECUTABLE_EXTENSIONS.contains(&ext.as_str()) {
+        FileRisk::Executable
+    } else if ARCHIVE_EXTENSIONS.contains(&ext.as_str()) {
+        FileRisk::Archive
+    } else {
+        FileRisk::None
+    }
+}
+
+#[must_use]
+pub fn is_blocked_file(path: &Path) -> bool {
+    file_risk(path).is_blocked()
 }
 
 /// Validate a torrent-provided relative path. Rejects absolute paths, parent
@@ -31,7 +152,7 @@ pub fn validate_relative_path(path: &Path) -> Result<()> {
             &s[..s.len().min(80)]
         )));
     }
-    if s.chars().any(|c| c.is_control()) {
+    if s.chars().any(char::is_control) {
         return Err(AppError::InvalidInput(
             "torrent path contains control characters".into(),
         ));
@@ -195,6 +316,7 @@ pub struct FileTreeRow {
 
 /// Flatten torrent entries into folder + file rows preserving input order and
 /// emitting each directory once. Folder rows carry the summed descendant size.
+#[must_use]
 pub fn flatten_file_tree(files: &[TorrentFileEntry]) -> Vec<FileTreeRow> {
     let mut rows = Vec::new();
     let mut seen_folders: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -213,7 +335,7 @@ pub fn flatten_file_tree(files: &[TorrentFileEntry]) -> Vec<FileTreeRow> {
             if seen_folders.insert(prefix.clone()) {
                 rows.push(FileTreeRow {
                     depth,
-                    label: (*part).to_string(),
+                    label: (*part).to_owned(),
                     path: prefix,
                     is_folder: true,
                     file_index: None,
@@ -224,7 +346,7 @@ pub fn flatten_file_tree(files: &[TorrentFileEntry]) -> Vec<FileTreeRow> {
         }
         rows.push(FileTreeRow {
             depth: dirs.len(),
-            label: parts[parts.len() - 1].to_string(),
+            label: parts[parts.len() - 1].to_owned(),
             path: file.relative_path.clone(),
             is_folder: false,
             file_index: Some(file.file_index),
@@ -254,6 +376,7 @@ pub fn flatten_file_tree(files: &[TorrentFileEntry]) -> Vec<FileTreeRow> {
 }
 
 /// True when `path` sits inside the folder `folder` (a full relative path).
+#[must_use]
 pub fn folder_contains(folder: &str, path: &str) -> bool {
     path.strip_prefix(folder)
         .is_some_and(|rest| rest.starts_with('/'))
@@ -269,6 +392,62 @@ mod tests {
         assert!(is_video_file(Path::new("dir/episode.mkv")));
         assert!(!is_video_file(Path::new("readme.txt")));
         assert!(!is_video_file(Path::new("noext")));
+    }
+
+    #[test]
+    fn classifies_executables_and_archives_across_platforms() {
+        // Windows payloads (including disguised double extensions)
+        for name in [
+            "episode.exe",
+            "EPISODE.EXE",
+            "episode.mkv.exe",
+            "setup.msi",
+            "run.bat",
+            "script.ps1",
+            "doc.scr",
+            "folder.lnk",
+            "lib.dll",
+        ] {
+            assert_eq!(file_risk(Path::new(name)), FileRisk::Executable, "{name}");
+        }
+        // macOS bundles, installers and scripts
+        for name in [
+            "Player.app",
+            "Installer.PKG",
+            "disk.dmg",
+            "update.command",
+            "tool.workflow",
+            "run.scpt",
+        ] {
+            assert_eq!(file_risk(Path::new(name)), FileRisk::Executable, "{name}");
+        }
+        // Linux packages and scripts
+        for name in [
+            "install.sh",
+            "run.appimage",
+            "app.desktop",
+            "pkg.deb",
+            "pkg.rpm",
+            "bundle.jar",
+        ] {
+            assert_eq!(file_risk(Path::new(name)), FileRisk::Executable, "{name}");
+        }
+        for name in [
+            "Devils.Crest.S01E01.zip",
+            "Devils.Crest.S01E01.MKV.ZIP",
+            "archive.7z",
+            "disk.iso",
+            "disk.img",
+            "bundle.tar.gz",
+            "bundle.tgz",
+        ] {
+            assert_eq!(file_risk(Path::new(name)), FileRisk::Archive, "{name}");
+        }
+        for name in ["episode.mkv", "subs.srt", "readme.txt", "noext"] {
+            assert_eq!(file_risk(Path::new(name)), FileRisk::None, "{name}");
+            assert!(!is_blocked_file(Path::new(name)));
+        }
+        assert!(is_blocked_file(Path::new("dir/malware.exe")));
     }
 
     #[test]

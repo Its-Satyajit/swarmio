@@ -47,11 +47,15 @@ pub fn init(path: &Path) -> std::io::Result<()> {
         .truncate(true)
         .open(path)?;
     {
-        let mut guard = LOG_FILE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = LOG_FILE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *guard = Some(file);
     }
     {
-        let mut path_guard = LOG_PATH.lock().unwrap_or_else(|e| e.into_inner());
+        let mut path_guard = LOG_PATH
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *path_guard = Some(path.to_path_buf());
     }
     log(
@@ -68,7 +72,10 @@ pub fn init(path: &Path) -> std::io::Result<()> {
 
 /// Path of the active lifecycle log, if [`init`] succeeded.
 pub fn log_path() -> Option<PathBuf> {
-    LOG_PATH.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    LOG_PATH
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
 
 /// Assign a correlation ID for all log calls made inside `f` on this thread.
@@ -104,16 +111,18 @@ pub fn log(component: &str, message: impl AsRef<str>) {
 /// severity (for example `WARN` or `ERROR`) is needed.
 pub fn log_with(severity: &str, component: &str, correlation_id: Option<&str>, message: &str) {
     let normalized = severity.to_ascii_uppercase();
-    let mut guard = LOG_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = LOG_FILE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let Some(file) = guard.as_mut() else {
         return;
     };
     let redacted = redact_sensitive(message);
     let single_line = redacted.replace('\r', "").replace('\n', "\\n");
     let cid = correlation_id
-        .map(str::to_string)
+        .map(str::to_owned)
         .or_else(current_correlation_id)
-        .unwrap_or_else(|| "-".to_string());
+        .unwrap_or_else(|| "-".to_owned());
     let _ = writeln!(
         file,
         "[{}] [{}] [{}] [cid={}] {}",
@@ -156,13 +165,13 @@ pub fn parse_line(line: &str) -> Option<LogEntry> {
     let correlation_id = cid_field
         .strip_prefix("cid=")
         .filter(|value| *value != "-")
-        .map(str::to_string);
+        .map(str::to_owned);
     Some(LogEntry {
-        timestamp: timestamp.to_string(),
-        severity: severity.to_string(),
-        component: component.to_string(),
+        timestamp: timestamp.to_owned(),
+        severity: severity.to_owned(),
+        component: component.to_owned(),
         correlation_id,
-        message: message.to_string(),
+        message: message.to_owned(),
     })
 }
 
@@ -184,9 +193,13 @@ fn format_timestamp() -> String {
 
 #[cfg(test)]
 fn close_for_test() {
-    let mut guard = LOG_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = LOG_FILE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     *guard = None;
-    let mut path_guard = LOG_PATH.lock().unwrap_or_else(|e| e.into_inner());
+    let mut path_guard = LOG_PATH
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     *path_guard = None;
 }
 
@@ -199,7 +212,9 @@ mod tests {
 
     #[test]
     fn logs_redacted_single_line_and_truncates_on_reboot() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("app.log");
         init(&path).unwrap();
@@ -225,7 +240,9 @@ mod tests {
 
     #[test]
     fn scoped_entries_are_structured_and_parsed() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("app.log");
         init(&path).unwrap();

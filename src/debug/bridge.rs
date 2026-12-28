@@ -21,18 +21,18 @@ use std::path::PathBuf;
 const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// Whether the debug bridge should start in this debug build.
+#[must_use]
 pub fn enabled() -> bool {
-    std::env::var("SWARMIO_DEBUG_BRIDGE")
-        .map(|value| {
-            !matches!(
-                value.trim().to_ascii_lowercase().as_str(),
-                "0" | "false" | "off" | "no"
-            )
-        })
-        .unwrap_or(true)
+    std::env::var("SWARMIO_DEBUG_BRIDGE").map_or(true, |value| {
+        !matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "0" | "false" | "off" | "no"
+        )
+    })
 }
 
 /// Resolve the socket path. Override with `SWARMIO_DEBUG_SOCKET`.
+#[must_use]
 pub fn socket_path() -> PathBuf {
     if let Ok(value) = std::env::var("SWARMIO_DEBUG_SOCKET")
         && !value.trim().is_empty()
@@ -92,14 +92,14 @@ fn start_server() -> Result<
     let (tx, rx) = unbounded_channel::<crate::debug::protocol::BridgeJob>();
     std::thread::Builder::new()
         .name("swarmio-debug-bridge".into())
-        .spawn(move || accept_loop(listener, tx))?;
+        .spawn(move || accept_loop(&listener, &tx))?;
     Ok((path, rx))
 }
 
 #[cfg(unix)]
 fn accept_loop(
-    listener: std::os::unix::net::UnixListener,
-    tx: tokio::sync::mpsc::UnboundedSender<crate::debug::protocol::BridgeJob>,
+    listener: &std::os::unix::net::UnixListener,
+    tx: &tokio::sync::mpsc::UnboundedSender<crate::debug::protocol::BridgeJob>,
 ) {
     for stream in listener.incoming() {
         match stream {
@@ -108,7 +108,7 @@ fn accept_loop(
                 let _ = std::thread::Builder::new()
                     .name("swarmio-debug-client".into())
                     .spawn(move || {
-                        if let Err(error) = handle_connection(stream, tx) {
+                        if let Err(error) = handle_connection(&stream, &tx) {
                             logging::log("debug", format!("bridge client ended: {error}"));
                         }
                     });
@@ -136,8 +136,8 @@ fn write_response(
 
 #[cfg(unix)]
 fn handle_connection(
-    stream: std::os::unix::net::UnixStream,
-    tx: tokio::sync::mpsc::UnboundedSender<crate::debug::protocol::BridgeJob>,
+    stream: &std::os::unix::net::UnixStream,
+    tx: &tokio::sync::mpsc::UnboundedSender<crate::debug::protocol::BridgeJob>,
 ) -> std::io::Result<()> {
     use crate::debug::protocol::{BridgeJob, BridgeResponse, MAX_REQUEST_BYTES, parse_request};
     use std::io::{BufRead, BufReader};
@@ -243,7 +243,7 @@ pub fn start_bridge(window: &Window, cx: &Context<AppView>) -> Option<Task<()>> 
                     } = job;
                     let view = view.clone();
                     let response = match cx
-                        .update(move |window, app| handle_request(view, window, app, command))
+                        .update(move |window, app| handle_request(&view, window, app, command))
                     {
                         Ok(Ok(result)) => BridgeResponse::ok(request_id, result),
                         Ok(Err(error)) => BridgeResponse::err(request_id, error),
@@ -274,7 +274,7 @@ fn screen_id(view: &WeakEntity<AppView>, app: &App) -> Result<String, BridgeErro
         .state()
         .screen
         .as_str()
-        .to_string())
+        .to_owned())
 }
 
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -296,7 +296,7 @@ fn finish_action(
 
 #[cfg_attr(not(unix), allow(dead_code))]
 fn handle_request(
-    view: WeakEntity<AppView>,
+    view: &WeakEntity<AppView>,
     window: &mut Window,
     app: &mut App,
     command: BridgeCommand,
@@ -340,12 +340,8 @@ fn handle_request(
                 .filter(|entry| {
                     severity
                         .as_deref()
-                        .map(|s| entry.severity.eq_ignore_ascii_case(s))
-                        .unwrap_or(true)
-                        && component
-                            .as_deref()
-                            .map(|c| entry.component == c)
-                            .unwrap_or(true)
+                        .is_none_or(|s| entry.severity.eq_ignore_ascii_case(s))
+                        && component.as_deref().is_none_or(|c| entry.component == c)
                 })
                 .collect();
             let total = entries.len();

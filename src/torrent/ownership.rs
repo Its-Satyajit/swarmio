@@ -23,6 +23,7 @@ pub struct FileFingerprint {
 }
 
 impl FileFingerprint {
+    #[must_use]
     pub fn from_metadata(meta: &Metadata) -> Self {
         #[cfg(unix)]
         {
@@ -54,6 +55,7 @@ impl FileFingerprint {
         }
     }
 
+    #[must_use]
     pub fn of_file(file: &std::fs::File) -> Option<Self> {
         file.metadata().ok().map(|m| Self::from_metadata(&m))
     }
@@ -79,6 +81,7 @@ pub struct DatabaseFileTracker {
 }
 
 impl DatabaseFileTracker {
+    #[must_use]
     pub fn new(db: Option<Arc<Database>>) -> Self {
         Self { db }
     }
@@ -188,6 +191,7 @@ pub fn verify_owned_file(record: &ManagedDownloadRecord) -> std::result::Result<
 
 /// Delete a single ownership-verified file, non-recursively. Never touches
 /// directories and never follows symlinks.
+#[must_use]
 pub fn delete_owned_file(record: &ManagedDownloadRecord) -> DeleteOutcome {
     // Check existence first so a missing file is an idempotent success even
     // when the fingerprint would no longer match (there is nothing to delete).

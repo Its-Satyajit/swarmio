@@ -3,7 +3,7 @@
 //!
 //! External subtitle files are first-class media assets: they are detected
 //! from the torrent file list (without downloading them) and associated with
-//! the matching video using filename, base name, episode marker and VobSub
+//! the matching video using filename, base name, episode marker and `VobSub`
 //! companion relationships. Ambiguous matches are never forced.
 
 use crate::media::MediaFile;
@@ -26,6 +26,7 @@ pub enum SubtitleFormat {
 }
 
 impl SubtitleFormat {
+    #[must_use]
     pub fn from_extension(ext: &str) -> Option<Self> {
         Some(match ext.to_ascii_lowercase().as_str() {
             "srt" => SubtitleFormat::Srt,
@@ -42,10 +43,12 @@ impl SubtitleFormat {
         })
     }
 
+    #[must_use]
     pub fn from_path(path: &str) -> Option<Self> {
         extension_of(path).and_then(|ext| Self::from_extension(&ext))
     }
 
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             SubtitleFormat::Srt => "srt",
@@ -61,6 +64,7 @@ impl SubtitleFormat {
         }
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             SubtitleFormat::Srt => "SRT",
@@ -120,6 +124,7 @@ pub const LANGUAGES: &[(&str, &str)] = &[
 ];
 
 /// Language name for a canonical code.
+#[must_use]
 pub fn language_name(code: &str) -> Option<&'static str> {
     LANGUAGES
         .iter()
@@ -129,6 +134,7 @@ pub fn language_name(code: &str) -> Option<&'static str> {
 
 /// Canonical code for a language token (ISO 639-1, 639-2/B, 639-2/T or the
 /// English language name).
+#[must_use]
 pub fn language_code_from_token(token: &str) -> Option<&'static str> {
     let lower = token.to_ascii_lowercase();
     let aliases: &[(&str, &[&str])] = &[
@@ -217,7 +223,7 @@ fn strip_extension_and_language(stem: &str) -> SubtitleNameInfo {
         let lower = token.to_ascii_lowercase();
         if lower == "hi" {
             if language.is_some() {
-                flags.push("hearing-impaired".to_string());
+                flags.push("hearing-impaired".to_owned());
             } else {
                 pending_hi = true;
             }
@@ -226,8 +232,8 @@ fn strip_extension_and_language(stem: &str) -> SubtitleNameInfo {
         }
         if is_flag_token(&lower) {
             flags.push(match lower.as_str() {
-                "sdh" => "hearing-impaired".to_string(),
-                other => other.to_string(),
+                "sdh" => "hearing-impaired".to_owned(),
+                other => other.to_owned(),
             });
             cut_index = index;
             continue;
@@ -236,7 +242,7 @@ fn strip_extension_and_language(stem: &str) -> SubtitleNameInfo {
             if language.is_none() {
                 language = Some(code);
             } else if code == "hi" {
-                flags.push("hearing-impaired".to_string());
+                flags.push("hearing-impaired".to_owned());
             }
             cut_index = index;
             continue;
@@ -247,13 +253,13 @@ fn strip_extension_and_language(stem: &str) -> SubtitleNameInfo {
         if language.is_none() {
             language = Some("hi");
         } else {
-            flags.push("hearing-impaired".to_string());
+            flags.push("hearing-impaired".to_owned());
         }
     }
     flags.sort();
     flags.dedup();
     SubtitleNameInfo {
-        language: language.map(|c| c.to_string()),
+        language: language.map(str::to_owned),
         flags,
         core_base: tokens[..cut_index].join("."),
     }
@@ -261,11 +267,13 @@ fn strip_extension_and_language(stem: &str) -> SubtitleNameInfo {
 
 /// Detect the subtitle language from its filename stem. Returns `None` when
 /// no language indicator is present instead of guessing.
+#[must_use]
 pub fn detect_language(path: &str) -> Option<String> {
     strip_extension_and_language(file_stem_of(path)).language
 }
 
 /// Flags such as hearing-impaired / forced from the filename.
+#[must_use]
 pub fn detect_flags(path: &str) -> Vec<String> {
     strip_extension_and_language(file_stem_of(path)).flags
 }
@@ -282,7 +290,7 @@ pub struct SubtitleAsset {
     pub flags: Vec<String>,
     /// The video file index this subtitle is associated with, if unambiguous.
     pub associated_video_index: Option<usize>,
-    /// VobSub `.sub` companion file index for an `.idx` primary.
+    /// `VobSub` `.sub` companion file index for an `.idx` primary.
     pub companion_file_index: Option<usize>,
     pub companion_path: Option<String>,
     /// Set when more than one video matched; the association is not automatic.
@@ -291,14 +299,16 @@ pub struct SubtitleAsset {
 }
 
 impl SubtitleAsset {
+    #[must_use]
     pub fn language_label(&self) -> String {
         match &self.language {
-            Some(code) => language_name(code).unwrap_or(code.as_str()).to_string(),
-            None => "Unknown".to_string(),
+            Some(code) => language_name(code).unwrap_or(code.as_str()).to_owned(),
+            None => "Unknown".to_owned(),
         }
     }
 
     /// Human label used in the player and library: language plus any flags.
+    #[must_use]
     pub fn display_label(&self) -> String {
         let mut label = self.language_label();
         if self.flags.iter().any(|f| f == "hearing-impaired") {
@@ -312,6 +322,7 @@ impl SubtitleAsset {
 
     /// True when this subtitle uses a companion `.sub` file that must be
     /// retrieved together with it.
+    #[must_use]
     pub fn has_companion(&self) -> bool {
         self.companion_file_index.is_some()
     }
@@ -320,8 +331,9 @@ impl SubtitleAsset {
 /// Associate subtitle files with video files.
 ///
 /// `videos` and `subtitles` are the already-filtered torrent file lists. The
-/// result contains one asset per subtitle file (companion VobSub `.sub`
+/// result contains one asset per subtitle file (companion `VobSub` `.sub`
 /// files are folded into their `.idx` asset).
+#[must_use]
 pub fn associate_subtitles(
     videos: &[MediaFile],
     subtitle_files: &[MediaFile],
@@ -371,7 +383,7 @@ pub fn associate_subtitles(
             && let Some(sub) = sub_by_key.get(&key)
         {
             companion = Some(*sub);
-            flags.push("vobsub".to_string());
+            flags.push("vobsub".to_owned());
         }
         flags.sort();
         flags.dedup();
@@ -380,7 +392,7 @@ pub fn associate_subtitles(
             relative_path: file.path.clone(),
             size: file.size,
             format,
-            language: info.language.clone(),
+            language: info.language,
             flags,
             associated_video_index: None,
             companion_file_index: companion.map(|c| c.index),

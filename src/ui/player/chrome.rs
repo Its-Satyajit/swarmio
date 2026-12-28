@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 /// Transient/empty state label for the video canvas.
+#[must_use]
 pub fn overlay_label(status: PlaybackStatus) -> Option<&'static str> {
     match status {
         PlaybackStatus::Opening => Some("Opening video…"),
@@ -46,7 +47,7 @@ fn top_gradient() -> gpui::Background {
 
 impl AppView {
     pub(crate) fn set_player_pointer_over_controls(&mut self, over: bool, cx: &mut Context<Self>) {
-        let now = std::time::Instant::now();
+        let now = Instant::now();
         let mut changed = self.player_controls.set_pointer_over_controls(over, now);
         if over {
             changed |= self.player_controls.record_activity(now);
@@ -99,7 +100,7 @@ impl AppView {
             Some(next) => next.episode_entry_label(),
             None => {
                 if subtitle.is_empty() {
-                    title.to_string()
+                    title.to_owned()
                 } else {
                     format!("{title} · {subtitle}")
                 }
@@ -153,7 +154,7 @@ impl AppView {
                 None => format!("Playback finished: {label}"),
             })
             .accessibility_id("player.end_card")
-            .debug_selector(|| "player.end_card".to_string())
+            .debug_selector(|| "player.end_card".to_owned())
             .occlude()
             .absolute()
             .bottom(px(if compact { 96.0 } else { 104.0 }))
@@ -193,7 +194,7 @@ impl AppView {
                     .role(gpui::Role::Heading)
                     .aria_label(label.clone())
                     .accessibility_id("player.end_card.label")
-                    .debug_selector(|| "player.end_card.label".to_string())
+                    .debug_selector(|| "player.end_card.label".to_owned())
                     .text_size(px(14.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::player_text()))
@@ -206,7 +207,7 @@ impl AppView {
                     .role(gpui::Role::Status)
                     .aria_label(format!("Playing in {seconds} seconds"))
                     .accessibility_id("player.end_card.countdown")
-                    .debug_selector(|| "player.end_card.countdown".to_string())
+                    .debug_selector(|| "player.end_card.countdown".to_owned())
                     .text_size(px(12.5))
                     .text_color(rgb(theme::player_text_muted()))
                     .child(format!("Playing in {seconds}s")),
@@ -230,7 +231,7 @@ impl AppView {
             .role(gpui::Role::Group)
             .aria_label("Video canvas")
             .accessibility_id("player.video_canvas")
-            .debug_selector(|| "player.video_canvas".to_string())
+            .debug_selector(|| "player.video_canvas".to_owned())
             .absolute()
             .top_0()
             .left_0()
@@ -325,7 +326,7 @@ impl AppView {
                 div()
                     .text_color(rgb(theme::player_text_muted()))
                     .text_size(px(12.5))
-                    .child(subtitle.to_string()),
+                    .child(subtitle.to_owned()),
             );
         }
         if let Some(percent) = torrent_badge.and_then(|badge| badge.progress) {
@@ -335,7 +336,7 @@ impl AppView {
                     .role(gpui::Role::Status)
                     .aria_label(format!("Torrent download progress {percent} percent"))
                     .accessibility_id("player.torrent_progress")
-                    .debug_selector(|| "player.torrent_progress".to_string())
+                    .debug_selector(|| "player.torrent_progress".to_owned())
                     .flex()
                     .items_center()
                     .gap(px(5.0))
@@ -362,7 +363,7 @@ impl AppView {
                     .role(gpui::Role::Status)
                     .aria_label(badge.aria_label())
                     .accessibility_id("player.torrent_network")
-                    .debug_selector(|| "player.torrent_network".to_string())
+                    .debug_selector(|| "player.torrent_network".to_owned())
                     .flex()
                     .items_center()
                     .gap(px(6.0))
@@ -395,9 +396,9 @@ impl AppView {
         let title_block = div()
             .id("player.title")
             .role(gpui::Role::Group)
-            .aria_label(accessible_title.to_string())
+            .aria_label(accessible_title.to_owned())
             .accessibility_id("player.title")
-            .debug_selector(|| "player.title".to_string())
+            .debug_selector(|| "player.title".to_owned())
             .flex()
             .flex_col()
             .gap(px(3.0))
@@ -409,7 +410,7 @@ impl AppView {
                     .text_size(px(16.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .truncate()
-                    .child(title.to_string()),
+                    .child(title.to_owned()),
             )
             .when(!subtitle.is_empty() || torrent_badge.is_some(), |el| {
                 el.child(meta)
@@ -431,7 +432,7 @@ impl AppView {
             .role(gpui::Role::Group)
             .aria_label("Player header")
             .accessibility_id("player.top_overlay")
-            .debug_selector(|| "player.top_overlay".to_string())
+            .debug_selector(|| "player.top_overlay".to_owned())
             .occlude()
             .absolute()
             .top_0()
@@ -456,7 +457,7 @@ impl AppView {
         torrent: Option<&TorrentView>,
         _window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> AnyElement {
         let close = player_icon_button(
             self,
             cx,
@@ -487,14 +488,14 @@ impl AppView {
                 meta.push_str(&format!("  ·  {resolution}"));
             }
             let subtitle_line = if item.subtitles.is_empty() {
-                "No external subtitles detected".to_string()
+                "No external subtitles detected".to_owned()
             } else {
                 format!(
                     "{} subtitle file(s): {}",
                     item.subtitles.len(),
                     item.subtitles
                         .iter()
-                        .map(|subtitle| subtitle.display_label())
+                        .map(crate::media::model::SubtitleAssetRecord::display_label)
                         .collect::<Vec<_>>()
                         .join(", ")
                 )
@@ -506,7 +507,7 @@ impl AppView {
                         .role(gpui::Role::Group)
                         .aria_label(meta.clone())
                         .accessibility_id("player.diagnostics.media")
-                        .debug_selector(|| "player.diagnostics.media".to_string())
+                        .debug_selector(|| "player.diagnostics.media".to_owned())
                         .text_color(rgb(theme::player_text()))
                         .child(meta),
                 )
@@ -548,7 +549,7 @@ impl AppView {
             .role(gpui::Role::Group)
             .aria_label("Diagnostics")
             .accessibility_id("player.diagnostics")
-            .debug_selector(|| "player.diagnostics".to_string())
+            .debug_selector(|| "player.diagnostics".to_owned())
             .occlude()
             .absolute()
             .top(px(68.0))
@@ -584,7 +585,7 @@ impl AppView {
                     .overflow_y_scroll()
                     .child(body),
             );
-        Some(panel.into_any_element())
+        panel.into_any_element()
     }
 }
 
@@ -600,7 +601,7 @@ fn render_state_overlay(
                 .role(gpui::Role::Status)
                 .aria_label("No video loaded")
                 .accessibility_id("player.state_overlay")
-                .debug_selector(|| "player.state_overlay".to_string())
+                .debug_selector(|| "player.state_overlay".to_owned())
                 .flex()
                 .flex_col()
                 .items_center()
@@ -636,7 +637,7 @@ fn render_state_overlay(
                     .role(gpui::Role::Status)
                     .aria_label(format!("Playback failed: {message}"))
                     .accessibility_id("player.state_overlay")
-                    .debug_selector(|| "player.state_overlay".to_string())
+                    .debug_selector(|| "player.state_overlay".to_owned())
                     .flex()
                     .flex_col()
                     .items_center()
@@ -682,7 +683,7 @@ fn render_state_overlay(
                     .role(gpui::Role::Status)
                     .aria_label(label)
                     .accessibility_id("player.state_overlay")
-                    .debug_selector(|| "player.state_overlay".to_string())
+                    .debug_selector(|| "player.state_overlay".to_owned())
                     .flex()
                     .items_center()
                     .gap(px(8.0))

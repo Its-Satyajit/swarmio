@@ -93,6 +93,7 @@ impl AmbientBackground {
         true
     }
 
+    #[must_use]
     pub fn render(&self, viewport: Size<gpui::Pixels>) -> AnyElement {
         let width = viewport.width.as_f32().max(1.0);
         let height = viewport.height.as_f32().max(1.0);
@@ -113,7 +114,7 @@ impl AmbientBackground {
                     .bg(linear_gradient(
                         180.0,
                         linear_color_stop(rgba(theme::ambient_wash()), 0.0),
-                        linear_color_stop(rgba(0x00000000), 0.5),
+                        linear_color_stop(rgba(0x0000_0000), 0.5),
                     )),
             )
             .child(
@@ -125,7 +126,7 @@ impl AmbientBackground {
                     .bg(linear_gradient(
                         0.0,
                         linear_color_stop(rgba(theme::ambient_wash()), 0.0),
-                        linear_color_stop(rgba(0x00000000), 0.45),
+                        linear_color_stop(rgba(0x0000_0000), 0.45),
                     )),
             );
         for blob in &self.blobs {

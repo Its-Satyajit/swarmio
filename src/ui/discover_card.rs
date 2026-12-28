@@ -27,7 +27,7 @@ const ACTIONS_COLUMN: f32 = 300.0;
 
 fn format_size(size_bytes: i64) -> String {
     if size_bytes <= 0 {
-        "-".to_string()
+        "-".to_owned()
     } else {
         format_bytes(size_bytes as u64)
     }
@@ -35,13 +35,14 @@ fn format_size(size_bytes: i64) -> String {
 
 fn format_count(value: i64) -> String {
     if value < 0 {
-        "-".to_string()
+        "-".to_owned()
     } else {
         value.to_string()
     }
 }
 
 /// Confidence note used on cards and in details: never hides uncertainty.
+#[must_use]
 pub fn confidence_note(confidence: f32) -> Option<&'static str> {
     match confidence_band(confidence) {
         ConfidenceBand::High => None,
@@ -66,7 +67,7 @@ fn skeleton_block(animation_id: String, height: f32, width: Option<f32>) -> AnyE
             Animation::new(Duration::from_millis(1100))
                 .repeat()
                 .with_easing(pulsating_between(0.35, 0.8)),
-            |el, delta| el.opacity(delta),
+            Styled::opacity,
         )
         .into_any_element()
 }
@@ -80,7 +81,7 @@ pub(crate) fn render_discover_skeleton_row(index: usize) -> AnyElement {
         .role(Role::Group)
         .aria_label("Loading result")
         .accessibility_id(accessibility_id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .w_full()
         .h(px(70.0))
         .flex()
@@ -184,7 +185,7 @@ fn numeric_cell(
     let mut cell = div()
         .id(id.clone())
         .accessibility_id(id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .flex()
         .items_center()
         .justify_end()
@@ -229,7 +230,7 @@ fn row_icon_button(id: String, label: &'static str, icon_kind: LucideIcon) -> St
             .role(Role::Button)
             .aria_label(label)
             .accessibility_id(id)
-            .debug_selector(move || debug_id.clone())
+            .debug_selector(move || debug_id)
             .flex()
             .items_center()
             .justify_center()
@@ -241,7 +242,7 @@ fn row_icon_button(id: String, label: &'static str, icon_kind: LucideIcon) -> St
             .border_color(rgba(theme::subtle_border()))
             .cursor_pointer()
             .hover(|style| style.bg(rgb(theme::elevated())))
-            .tooltip(tooltip_text(label.to_string()))
+            .tooltip(tooltip_text(label.to_owned()))
             .child(
                 icon(icon_kind)
                     .size(px(13.0))
@@ -270,7 +271,7 @@ impl AppView {
         let engine_library = result.engine.clone();
         let desc_link = result.desc_link.clone();
         let key = crate::search::organize::result_key(result);
-        let key_details = key.clone();
+        let key_details = key;
         let link_check = result.link.clone();
         let engine_check = result.engine.clone();
 
@@ -293,7 +294,7 @@ impl AppView {
                     Some(note) => {
                         format!("{} ({note})", classification.primary_category.label())
                     }
-                    None => classification.primary_category.label().to_string(),
+                    None => classification.primary_category.label().to_owned(),
                 };
                 (
                     Some(category),
@@ -324,7 +325,7 @@ impl AppView {
             match &entry.inspection {
                 ResultInspection::Confirmed(_) => (
                     "",
-                    "Verified: video detected".to_string(),
+                    "Verified: video detected".to_owned(),
                     info_chip(),
                     Some(LucideIcon::CircleCheck),
                     false,
@@ -332,7 +333,7 @@ impl AppView {
                 ),
                 ResultInspection::Pending => (
                     "Queued",
-                    "Queued for checking…".to_string(),
+                    "Queued for checking…".to_owned(),
                     quiet_chip(),
                     Some(LucideIcon::Clock),
                     false,
@@ -340,7 +341,7 @@ impl AppView {
                 ),
                 ResultInspection::Resolving => (
                     "Checking…",
-                    "Resolving magnet metadata and checking video contents…".to_string(),
+                    "Resolving magnet metadata and checking video contents…".to_owned(),
                     info_chip(),
                     Some(LucideIcon::Loader),
                     false,
@@ -348,7 +349,7 @@ impl AppView {
                 ),
                 ResultInspection::Deferred => (
                     "Not checked",
-                    "Not checked yet".to_string(),
+                    "Not checked yet".to_owned(),
                     quiet_chip(),
                     None,
                     false,
@@ -356,7 +357,7 @@ impl AppView {
                 ),
                 ResultInspection::NoVideo(_) => (
                     "No video",
-                    "No supported video found".to_string(),
+                    "No supported video found".to_owned(),
                     danger_chip(),
                     Some(LucideIcon::CircleSlash),
                     true,
@@ -386,12 +387,12 @@ impl AppView {
                 .role(Role::Status)
                 .aria_label(state_full.clone())
                 .accessibility_id(accessibility_id)
-                .debug_selector(move || debug_id.clone())
+                .debug_selector(move || debug_id)
                 .flex()
                 .items_center()
                 .flex_none()
                 .gap(px(3.0))
-                .tooltip(tooltip_text(state_full.clone()))
+                .tooltip(tooltip_text(state_full))
                 .child(
                     icon(LucideIcon::CircleCheck)
                         .size(px(13.0))
@@ -411,9 +412,9 @@ impl AppView {
             let mut badge = div()
                 .id(state_id)
                 .role(Role::Status)
-                .aria_label(state_full.clone())
+                .aria_label(state_full)
                 .accessibility_id(accessibility_id)
-                .debug_selector(move || debug_id.clone())
+                .debug_selector(move || debug_id)
                 .flex()
                 .items_center()
                 .gap(px(4.0))
@@ -455,7 +456,7 @@ impl AppView {
                     .role(Role::Status)
                     .aria_label(aria.clone())
                     .accessibility_id(format!("search.result.{index}.duplicate"))
-                    .debug_selector(move || debug_id.clone())
+                    .debug_selector(move || debug_id)
                     .flex_none()
                     .flex()
                     .items_center()
@@ -500,7 +501,7 @@ impl AppView {
             meta_parts.push(format!("{size_text} · ↑{seeds_text} ↓{leech_text}"));
         }
         let meta_text = if meta_parts.is_empty() {
-            "-".to_string()
+            "-".to_owned()
         } else {
             meta_parts.join(" · ")
         };
@@ -556,7 +557,7 @@ impl AppView {
             .aria_label("Play now")
             .aria_disabled(!play_enabled)
             .accessibility_id(play_id)
-            .debug_selector(move || play_debug.clone())
+            .debug_selector(move || play_debug)
             .flex()
             .items_center()
             .justify_center()
@@ -606,7 +607,7 @@ impl AppView {
             .aria_label("Add to library")
             .aria_disabled(!play_enabled)
             .accessibility_id(add_id)
-            .debug_selector(move || add_debug.clone())
+            .debug_selector(move || add_debug)
             .flex()
             .items_center()
             .justify_center()
@@ -655,7 +656,7 @@ impl AppView {
             .role(Role::Group)
             .aria_label(format!("Source: {provider_text}"))
             .accessibility_id(source_id)
-            .debug_selector(move || source_debug_id.clone())
+            .debug_selector(move || source_debug_id)
             .flex()
             .items_center()
             .flex_none()
@@ -689,38 +690,38 @@ impl AppView {
             format!("search.result.{index}.size"),
             None,
             None,
-            size_text.clone(),
+            size_text,
             theme::text(),
             SIZE_COLUMN,
             "Total size of this torrent",
         );
         let seeders_cell = numeric_cell(
-            seeders_id.clone(),
+            seeders_id,
             None,
             None,
-            seeds_text.clone(),
+            seeds_text,
             theme::success(),
             SEEDERS_COLUMN,
             "People sharing this torrent",
         );
         let leechers_cell = numeric_cell(
-            leechers_id.clone(),
+            leechers_id,
             None,
             None,
-            leech_text.clone(),
+            leech_text,
             theme::text_muted(),
             LEECHERS_COLUMN,
             "People downloading this torrent",
         );
         let quality_id = format!("search.result.{index}.quality");
         let quality_debug = quality_id.clone();
-        let quality_text = resolution.clone().unwrap_or_else(|| "-".to_string());
+        let quality_text = resolution.unwrap_or_else(|| "-".to_owned());
         let quality_cell = div()
             .id(quality_id.clone())
             .role(Role::Group)
             .aria_label(format!("Quality: {quality_text}"))
             .accessibility_id(quality_id)
-            .debug_selector(move || quality_debug.clone())
+            .debug_selector(move || quality_debug)
             .flex()
             .items_center()
             .flex_none()
@@ -757,9 +758,9 @@ impl AppView {
             .gap(px(8.0))
             .w_full()
             .min_w_0()
-            .when_some(confirmed_badge, |el, tick| el.child(tick))
-            .when_some(duplicate_badge, |el, badge| el.child(badge))
-            .when_some(state_badge, |el, badge| el.child(badge))
+            .when_some(confirmed_badge, ParentElement::child)
+            .when_some(duplicate_badge, ParentElement::child)
+            .when_some(state_badge, ParentElement::child)
             .child(
                 div()
                     .flex_1()
@@ -780,7 +781,7 @@ impl AppView {
                 .justify_center()
                 .flex_none()
                 .size(px(28.0))
-                .when_some(child, |el, child| el.child(child))
+                .when_some(child, ParentElement::child)
         };
         let actions = div()
             .flex()
@@ -791,9 +792,7 @@ impl AppView {
             .when(!compact, |el| el.w(px(ACTIONS_COLUMN)))
             .child(slot(check_action))
             .child(details_button)
-            .child(slot(
-                description_option.map(|button| button.into_any_element()),
-            ))
+            .child(slot(description_option.map(IntoElement::into_any_element)))
             .child(stream_button)
             .child(add_button);
 
@@ -805,7 +804,7 @@ impl AppView {
                 .role(Role::Group)
                 .aria_label(card_label)
                 .accessibility_id(card_accessibility)
-                .debug_selector(move || card_debug.clone())
+                .debug_selector(move || card_debug)
                 .w_full()
                 .flex()
                 .flex_col()
@@ -838,7 +837,7 @@ impl AppView {
             .role(Role::Group)
             .aria_label(card_label)
             .accessibility_id(card_accessibility)
-            .debug_selector(move || card_debug.clone())
+            .debug_selector(move || card_debug)
             .w_full()
             .h(px(layout::ROW_HEIGHT))
             .flex()

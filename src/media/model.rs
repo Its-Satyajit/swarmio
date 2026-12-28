@@ -36,6 +36,7 @@ pub struct SubtitleAssetRecord {
 }
 
 impl SubtitleAssetRecord {
+    #[must_use]
     pub fn from_asset(
         info_hash: &str,
         asset: &SubtitleAsset,
@@ -55,15 +56,17 @@ impl SubtitleAssetRecord {
         }
     }
 
+    #[must_use]
     pub fn language_label(&self) -> String {
         match &self.language {
             Some(code) => crate::media::subtitles::language_name(code)
                 .unwrap_or(code.as_str())
-                .to_string(),
-            None => "Unknown".to_string(),
+                .to_owned(),
+            None => "Unknown".to_owned(),
         }
     }
 
+    #[must_use]
     pub fn display_label(&self) -> String {
         let mut label = self.language_label();
         if self.flags.iter().any(|f| f == "hearing-impaired") {
@@ -102,6 +105,7 @@ pub struct ArtworkAssetRecord {
 }
 
 impl ArtworkAssetRecord {
+    #[must_use]
     pub fn available(&self) -> bool {
         self.validated
             && self
@@ -128,7 +132,7 @@ pub struct MetadataProvenance {
     #[serde(default)]
     pub confidence: f32,
     /// Item fields that this match actually supplied (title, year, genres,
-    /// overview, poster, episode_title, ...).
+    /// overview, poster, `episode_title`, ...).
     #[serde(default)]
     pub supplied_fields: Vec<String>,
     #[serde(default)]
@@ -157,8 +161,8 @@ impl MediaOrigin {
             return None;
         }
         Some(Self {
-            reference: reference.to_string(),
-            engine: engine.map(str::to_string),
+            reference: reference.to_owned(),
+            engine: engine.map(str::to_owned),
         })
     }
 }
@@ -217,6 +221,7 @@ impl MediaItem {
     }
 
     /// The stored add reference, when this item can be restored.
+    #[must_use]
     pub fn origin_reference(&self) -> Option<&str> {
         self.origin
             .as_ref()
@@ -224,16 +229,19 @@ impl MediaItem {
             .filter(|reference| !reference.is_empty())
     }
 
+    #[must_use]
     pub fn id_for(info_hash: &str, file_index: usize) -> String {
         format!("{info_hash}:{file_index}")
     }
 
     /// True when the classification confidence is not high.
+    #[must_use]
     pub fn is_uncertain(&self) -> bool {
         crate::media::classify::confidence_band(self.confidence)
             != crate::media::classify::ConfidenceBand::High
     }
 
+    #[must_use]
     pub fn is_series(&self) -> bool {
         matches!(
             self.format,
@@ -242,6 +250,7 @@ impl MediaItem {
     }
 
     /// Grouping key for series entries (normalized series title).
+    #[must_use]
     pub fn series_key(&self) -> Option<String> {
         if !self.is_series() {
             return None;
@@ -257,16 +266,19 @@ impl MediaItem {
     }
 
     /// Display title of the series entry (falls back to the item title).
+    #[must_use]
     pub fn series_display_title(&self) -> String {
         self.series_title
             .clone()
             .unwrap_or_else(|| self.title.clone())
     }
 
+    #[must_use]
     pub fn poster(&self) -> Option<&str> {
         self.poster_path.as_deref()
     }
 
+    #[must_use]
     pub fn subtitle_languages(&self) -> Vec<String> {
         let mut languages: Vec<String> = Vec::new();
         for subtitle in &self.subtitles {
@@ -280,6 +292,7 @@ impl MediaItem {
     }
 
     /// The subtitle to use automatically for a preferred language.
+    #[must_use]
     pub fn preferred_subtitle(
         &self,
         preferred_language: Option<&str>,
@@ -302,6 +315,7 @@ impl MediaItem {
     }
 
     /// Episode label like `S01E02` when known.
+    #[must_use]
     pub fn episode_label(&self) -> Option<String> {
         match (self.season, self.episode) {
             (Some(s), Some(e)) => Some(format!("S{s:02}E{e:02}")),
@@ -311,6 +325,7 @@ impl MediaItem {
     }
 
     /// Label for an episode entry in a playlist: `S01E02 · Title`.
+    #[must_use]
     pub fn episode_entry_label(&self) -> String {
         match self.episode_label() {
             Some(label) if !self.title.trim().is_empty() && self.title != label => {
@@ -326,7 +341,7 @@ impl MediaItem {
         self.source = ClassificationSource::UserCorrection;
         self.user_corrected = true;
         self.tags.retain(|t| t != "user-category");
-        self.tags.push("user-category".to_string());
+        self.tags.push("user-category".to_owned());
         self.updated_at = crate::core::state::now_unix();
     }
 
@@ -366,7 +381,7 @@ impl MediaItem {
             self.poster_path = asset.display_path.clone();
             self.poster_torrent_file_index = Some(asset.torrent_file_index);
         }
-        for other in self.artwork.iter_mut() {
+        for other in &mut self.artwork {
             if other.id != artwork_id {
                 other.user_selected = false;
             }
@@ -394,9 +409,7 @@ impl MediaItem {
         let mut available: Vec<&ArtworkAssetRecord> =
             self.artwork.iter().filter(|a| a.available()).collect();
         available.sort_by(|a, b| {
-            let external_rank = |art: &ArtworkAssetRecord| {
-                if art.external_url.is_some() { 0 } else { 1 }
-            };
+            let external_rank = |art: &ArtworkAssetRecord| i32::from(art.external_url.is_none());
             let role_rank = |role: ArtworkType| match role {
                 ArtworkType::SeriesPoster | ArtworkType::MoviePoster => 0,
                 ArtworkType::SeasonPoster => 1,
@@ -446,6 +459,7 @@ impl MediaItem {
     /// file (episodes become separate items grouped by series at display
     /// time). Sample files do not get an item unless they are the only
     /// videos.
+    #[must_use]
     pub fn from_inspection(inspection: &Inspection, torrent_id: &str) -> Vec<MediaItem> {
         let now = crate::core::state::now_unix();
         let mut videos: Vec<_> = inspection.videos.iter().collect();
@@ -460,7 +474,6 @@ impl MediaItem {
             let video_title = clean_title(&video.relative_path);
             let title = if is_series {
                 video_title
-                    .clone()
                     .or_else(|| inspection.classification.series_title.clone())
                     .unwrap_or_else(|| inspection.name.clone())
             } else {
@@ -528,7 +541,7 @@ impl MediaItem {
             let mut item = MediaItem {
                 id,
                 info_hash: inspection.info_hash.clone(),
-                torrent_id: torrent_id.to_string(),
+                torrent_id: torrent_id.to_owned(),
                 torrent_name: inspection.name.clone(),
                 // Stamped by the caller that holds the add reference.
                 origin: None,
@@ -596,26 +609,33 @@ impl MediaItem {
     /// everything the user corrected or that was already fetched: user
     /// category, user poster, downloaded subtitles, validated artwork and
     /// external metadata enrichment.
+    #[must_use]
     pub fn merge_with_existing(existing: &MediaItem, mut fresh: MediaItem) -> MediaItem {
         if existing.user_corrected {
             fresh.category = existing.category;
             fresh.source = ClassificationSource::UserCorrection;
             fresh.user_corrected = true;
-            fresh.tags = existing.tags.clone();
+            fresh.tags.clone_from(&existing.tags);
         }
-        fresh.preferred_subtitle_id = existing.preferred_subtitle_id.clone();
+        fresh
+            .preferred_subtitle_id
+            .clone_from(&existing.preferred_subtitle_id);
         fresh.created_at = existing.created_at;
         fresh.updated_at = crate::core::state::now_unix();
         if existing.external_provider.is_some() {
-            fresh.external_provider = existing.external_provider.clone();
-            fresh.external_id = existing.external_id.clone();
-            fresh.metadata_provenance = existing.metadata_provenance.clone();
-            fresh.title = existing.title.clone();
-            fresh.series_title = existing.series_title.clone();
+            fresh
+                .external_provider
+                .clone_from(&existing.external_provider);
+            fresh.external_id.clone_from(&existing.external_id);
+            fresh
+                .metadata_provenance
+                .clone_from(&existing.metadata_provenance);
+            fresh.title.clone_from(&existing.title);
+            fresh.series_title.clone_from(&existing.series_title);
             fresh.year = existing.year;
-            fresh.overview = existing.overview.clone();
+            fresh.overview.clone_from(&existing.overview);
             if !existing.genres.is_empty() {
-                fresh.genres = existing.genres.clone();
+                fresh.genres.clone_from(&existing.genres);
             }
         }
         for subtitle in &mut fresh.subtitles {
@@ -645,15 +665,17 @@ impl MediaItem {
                 }
             }
         }
-        fresh.poster_path = existing.poster_path.clone();
+        fresh.poster_path.clone_from(&existing.poster_path);
         fresh.poster_torrent_file_index = existing.poster_torrent_file_index;
-        fresh.user_poster_path = existing.user_poster_path.clone();
+        fresh
+            .user_poster_path
+            .clone_from(&existing.user_poster_path);
         fresh.user_poster_file_index = existing.user_poster_file_index;
-        fresh.backdrop_path = existing.backdrop_path.clone();
+        fresh.backdrop_path.clone_from(&existing.backdrop_path);
         // A fresh item carries the reference it was just added with; anything
         // else keeps the stored one so a re-inspection never loses it.
         if fresh.origin.is_none() {
-            fresh.origin = existing.origin.clone();
+            fresh.origin.clone_from(&existing.origin);
         }
         fresh
     }
@@ -709,6 +731,7 @@ fn series_key_matches(title: &str, key: &str) -> bool {
     expected.next().is_none()
 }
 
+#[must_use]
 pub fn series_playlist(items: &[MediaItem], current: &MediaItem) -> Vec<MediaItem> {
     let Some(key) = current.series_key() else {
         return Vec::new();
@@ -738,6 +761,7 @@ pub fn series_playlist(items: &[MediaItem], current: &MediaItem) -> Vec<MediaIte
 }
 
 /// The episodes before and after `current` in its series.
+#[must_use]
 pub fn episode_neighbors(
     items: &[MediaItem],
     current: &MediaItem,
@@ -765,6 +789,7 @@ pub struct MediaLibraryView {
 
 /// Group persisted media items into movies, TV/anime series (with seasons and
 /// episodes) and other videos. Adult items are hidden unless enabled.
+#[must_use]
 pub fn group_media_items(items: &[MediaItem], show_adult: bool) -> MediaLibraryView {
     let mut view = MediaLibraryView::default();
     let mut series_map: Vec<SeriesGroup> = Vec::new();
@@ -779,53 +804,51 @@ pub fn group_media_items(items: &[MediaItem], show_adult: bool) -> MediaLibraryV
             continue;
         }
         if let Some(key) = item.series_key() {
-            let group_at = match series_index.get(&key) {
-                Some(index) => *index,
-                None => {
-                    series_map.push(SeriesGroup {
-                        key: key.clone(),
-                        title: item.series_display_title(),
-                        category: if item.category == VideoCategory::Anime {
-                            VideoCategory::Anime
-                        } else {
-                            VideoCategory::TvShow
-                        },
-                        poster_path: None,
-                        backdrop_path: None,
-                        overview: None,
-                        seasons: Vec::new(),
-                        episode_count: 0,
-                    });
-                    let index = series_map.len() - 1;
-                    series_index.insert(key, index);
-                    index
-                }
+            let group_at = if let Some(index) = series_index.get(&key) {
+                *index
+            } else {
+                series_map.push(SeriesGroup {
+                    key: key.clone(),
+                    title: item.series_display_title(),
+                    category: if item.category == VideoCategory::Anime {
+                        VideoCategory::Anime
+                    } else {
+                        VideoCategory::TvShow
+                    },
+                    poster_path: None,
+                    backdrop_path: None,
+                    overview: None,
+                    seasons: Vec::new(),
+                    episode_count: 0,
+                });
+                let index = series_map.len() - 1;
+                series_index.insert(key, index);
+                index
             };
             let group = &mut series_map[group_at];
             if group.poster_path.is_none() {
-                group.poster_path = item.poster_path.clone();
+                group.poster_path.clone_from(&item.poster_path);
             }
             if group.backdrop_path.is_none() {
-                group.backdrop_path = item.backdrop_path.clone();
+                group.backdrop_path.clone_from(&item.backdrop_path);
             }
             if group.overview.is_none() {
-                group.overview = item.overview.clone();
+                group.overview.clone_from(&item.overview);
             }
             if group.category != VideoCategory::Anime && item.category == VideoCategory::Anime {
                 group.category = VideoCategory::Anime;
             }
-            let season_at = match season_index.get(&(group_at, item.season)) {
-                Some(index) => *index,
-                None => {
-                    group.seasons.push(SeasonGroup {
-                        season: item.season,
-                        poster_path: None,
-                        episodes: Vec::new(),
-                    });
-                    let index = group.seasons.len() - 1;
-                    season_index.insert((group_at, item.season), index);
-                    index
-                }
+            let season_at = if let Some(index) = season_index.get(&(group_at, item.season)) {
+                *index
+            } else {
+                group.seasons.push(SeasonGroup {
+                    season: item.season,
+                    poster_path: None,
+                    episodes: Vec::new(),
+                });
+                let index = group.seasons.len() - 1;
+                season_index.insert((group_at, item.season), index);
+                index
             };
             let season_entry = &mut series_map[group_at].seasons[season_at];
             if season_entry.poster_path.is_none()
@@ -833,7 +856,7 @@ pub fn group_media_items(items: &[MediaItem], show_adult: bool) -> MediaLibraryV
                     a.available() && a.role == ArtworkType::SeasonPoster && a.season == item.season
                 })
             {
-                season_entry.poster_path = art.display_path.clone();
+                season_entry.poster_path.clone_from(&art.display_path);
             }
             season_entry.episodes.push(item.clone());
             series_map[group_at].episode_count += 1;
@@ -933,7 +956,7 @@ mod tests {
             "Season 01/Show.S01E02.en.srt"
         );
         assert_eq!(items[0].subtitle_languages(), vec!["en"]);
-        assert_eq!(items[0].series_key(), Some("show".to_string()));
+        assert_eq!(items[0].series_key(), Some("show".to_owned()));
         assert!(items[0].is_series());
         // Episode thumbnail only keeps its role on the matching episode.
         let roles_e1: Vec<ArtworkType> = items[0].artwork.iter().map(|a| a.role).collect();
@@ -1026,8 +1049,8 @@ mod tests {
         let mut paths: Vec<String> = (1..=1155)
             .map(|episode| format!("[台配] 海贼王 - {episode:04}.mp4"))
             .collect();
-        paths.push("Special 01.mp4".to_string());
-        paths.push("One Piece Movie 2020.mp4".to_string());
+        paths.push("Special 01.mp4".to_owned());
+        paths.push("One Piece Movie 2020.mp4".to_owned());
         let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
         let batch = inspection(&refs, name);
         assert_eq!(batch.classification.format, VideoFormat::SeriesCollection);
@@ -1151,18 +1174,18 @@ mod tests {
         let playlist = series_playlist(&all, &lookup("S01E02"));
         let labels: Vec<String> = playlist
             .iter()
-            .filter_map(|item| item.episode_label())
+            .filter_map(MediaItem::episode_label)
             .collect();
         assert_eq!(labels, vec!["S01E01", "S01E02", "S02E01"]);
 
         let (previous, next) = episode_neighbors(&all, &lookup("S01E02"));
         assert_eq!(
             previous.and_then(|item| item.episode_label()),
-            Some("S01E01".to_string())
+            Some("S01E01".to_owned())
         );
         assert_eq!(
             next.and_then(|item| item.episode_label()),
-            Some("S02E01".to_string())
+            Some("S02E01".to_owned())
         );
         let (previous_first, _) = episode_neighbors(&all, &lookup("S01E01"));
         assert!(previous_first.is_none(), "first episode has no previous");
@@ -1170,7 +1193,7 @@ mod tests {
         assert!(next_last.is_none(), "last episode has no next");
 
         let movie_item = &movie[0];
-        assert!(series_playlist(&all, movie_item).is_empty());
+        assert_eq!(series_playlist(&all, movie_item), [] as [MediaItem; 0]);
         assert_eq!(episode_neighbors(&all, movie_item), (None, None));
         assert!(lookup("S01E02").episode_entry_label().contains("S01E02"));
     }
@@ -1267,15 +1290,15 @@ mod tests {
     fn merge_keeps_existing_provenance_and_user_corrections() {
         let inspection = inspection(&["Movie.2020.1080p.mkv"], "Movie.2020.1080p");
         let original = MediaItem::from_inspection(&inspection, "t").remove(0);
-        let mut existing = original.clone();
-        existing.external_provider = Some("tvmaze".to_string());
-        existing.external_id = Some("77".to_string());
+        let mut existing = original;
+        existing.external_provider = Some("tvmaze".to_owned());
+        existing.external_id = Some("77".to_owned());
         existing.metadata_provenance = Some(MetadataProvenance {
-            provider: "tvmaze".to_string(),
-            external_id: "77".to_string(),
-            matched_title: Some("Matched".to_string()),
+            provider: "tvmaze".to_owned(),
+            external_id: "77".to_owned(),
+            matched_title: Some("Matched".to_owned()),
             confidence: 0.9,
-            supplied_fields: vec!["title".to_string()],
+            supplied_fields: vec!["title".to_owned()],
             ..Default::default()
         });
         existing.apply_user_category(VideoCategory::Anime);

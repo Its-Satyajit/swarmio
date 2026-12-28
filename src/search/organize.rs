@@ -11,11 +11,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Reliable key for one result (magnet infohash or normalized link).
+#[must_use]
 pub fn result_key(result: &SearchResult) -> String {
     result.dedupe_key()
 }
 
 /// Key for a bare link (used before results are parsed).
+#[must_use]
 pub fn link_key(link: &str) -> String {
     if let Some(hash) = crate::media::infohash_from_magnet(link) {
         format!("btih:{hash}")
@@ -51,7 +53,7 @@ pub struct DiscoverFilters {
 impl Default for DiscoverFilters {
     fn default() -> Self {
         Self {
-            content_category: "all".to_string(),
+            content_category: "all".to_owned(),
             sort: SearchSort::Recommended,
             show_adult: false,
             engine: None,
@@ -69,7 +71,7 @@ impl Default for DiscoverFilters {
 /// language marker is one of these must not match an audio-language filter.
 fn split_release_tokens(text: &str) -> Vec<String> {
     text.split(|ch: char| !ch.is_ascii_alphanumeric())
-        .map(|token| token.to_ascii_lowercase())
+        .map(str::to_ascii_lowercase)
         .filter(|token| !token.is_empty())
         .collect()
 }
@@ -95,6 +97,7 @@ fn language_aliases(language: DiscoverAudioLanguage) -> &'static [&'static str] 
 
 /// Detect audio languages from release-title metadata. Language names and
 /// short codes count; subtitle markers such as SUBBED/ESUB/HARDSUB do not.
+#[must_use]
 pub fn detect_audio_languages(text: &str) -> Vec<DiscoverAudioLanguage> {
     let tokens = split_release_tokens(text);
     let mut languages = Vec::new();
@@ -115,7 +118,7 @@ pub fn detect_audio_languages(text: &str) -> Vec<DiscoverAudioLanguage> {
 fn entry_matches_custom_audio_language(entry: &DiscoverEntry, language: &str) -> bool {
     let needles: Vec<String> = language
         .split_whitespace()
-        .map(|token| token.to_ascii_lowercase())
+        .map(str::to_ascii_lowercase)
         .filter(|token| !token.is_empty())
         .collect();
     if needles.is_empty() {
@@ -226,7 +229,7 @@ fn title_closeness_score(query: &str, name: &str) -> f64 {
     let tokens: Vec<String> = query
         .split(|c: char| !c.is_alphanumeric())
         .filter(|token| token.len() > 1)
-        .map(|token| token.to_lowercase())
+        .map(str::to_lowercase)
         .collect();
     if tokens.is_empty() {
         return 0.0;
@@ -240,7 +243,7 @@ fn title_tokens(name: &str) -> Vec<String> {
     name.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|token| !token.is_empty())
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect()
 }
 
@@ -602,6 +605,7 @@ pub fn organize_results(
 
 /// Content category chips shown on Discover, in display order. Adult is only
 /// included when the setting is on.
+#[must_use]
 pub fn content_categories(show_adult: bool) -> Vec<(&'static str, &'static str)> {
     let mut out = vec![("all", "All Videos")];
     for category in [
@@ -1162,7 +1166,7 @@ mod tests {
             &results,
             &HashMap::new(),
             &DiscoverFilters {
-                custom_audio_language: Some("Marathi".to_string()),
+                custom_audio_language: Some("Marathi".to_owned()),
                 show_all: true,
                 ..Default::default()
             },
@@ -1328,7 +1332,7 @@ mod tests {
             "e1",
         );
         let inspections = HashMap::from([(
-            "btih:4141414141414141414141414141414141414141".to_string(),
+            "btih:4141414141414141414141414141414141414141".to_owned(),
             ResultInspection::Confirmed(inspection(
                 "4141414141414141414141414141414141414141",
                 "Dune.2021.1080p",

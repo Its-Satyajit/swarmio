@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 mod common;
 
 use common::{create_torrent_fixture, generate_video};
@@ -37,7 +65,7 @@ fn database_migrations_settings_torrents_and_history() {
     assert_eq!(db.get_setting("volume").unwrap().as_deref(), Some("42"));
 
     let db = Arc::new(db);
-    let library = LibraryManager::new(Some(db.clone()));
+    let library = LibraryManager::new(Some(Arc::clone(&db)));
     let settings = AppSettings {
         download_dir: tmp.path().join("downloads"),
         max_concurrent_downloads: 2,
@@ -60,7 +88,7 @@ fn database_migrations_settings_torrents_and_history() {
         name: "Test Torrent".into(),
         source_reference: "/tmp/test.torrent".into(),
         source_engine: Some("Demo Engine".into()),
-        download_dir: settings.download_dir.clone(),
+        download_dir: settings.download_dir,
         status: TorrentStatus::Downloading,
         priority: 0,
         files: vec![TorrentFileEntry {
@@ -147,7 +175,10 @@ fn database_migrations_settings_torrents_and_history() {
     assert!((found.position - 7.0).abs() < 0.01);
 
     library.remove_torrent(&view.info_hash).unwrap();
-    assert!(db.list_torrents().unwrap().is_empty());
+    assert_eq!(
+        db.list_torrents().unwrap(),
+        [] as [swarmio::persistence::torrents::SavedTorrent; 0]
+    );
     // Removing a torrent should not wipe history.
     assert!(!db.list_history(10).unwrap().is_empty());
 }
@@ -194,8 +225,7 @@ fn local_playback_position_persists_and_restores_across_restart() {
     drop(coordinator);
 
     // Restart with the same data dir: history must be loaded from SQLite.
-    let mut coordinator =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
     let history = coordinator.state().history.clone();
     assert!(!history.is_empty(), "history should survive restart");
     let entry = history
@@ -243,9 +273,7 @@ fn the_app_starts_on_home_and_never_resumes_playback_by_itself() {
         let mut coordinator =
             AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
         coordinator.ensure_headless_player_for_test().unwrap();
-        coordinator.execute(Command::OpenLocalFile {
-            path: video.clone(),
-        });
+        coordinator.execute(Command::OpenLocalFile { path: video });
         wait_until(
             || {
                 coordinator.process_events();
@@ -381,8 +409,7 @@ fn torrent_state_and_queue_restore_on_startup() {
         }
     }
 
-    let mut coordinator =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
     wait_until(
         || {
             coordinator.process_events();
@@ -574,7 +601,7 @@ fn playback_state_and_settings_commands() {
     // not reset the live volume set from the player controls.
     settings.volume = 70.0;
     coordinator.execute(Command::SaveSettings {
-        settings: Box::new(settings.clone()),
+        settings: Box::new(settings),
     });
     assert_eq!(coordinator.state().settings.max_concurrent_downloads, 5);
     assert!((coordinator.state().player.volume - 25.0).abs() < 0.5);
@@ -605,7 +632,7 @@ fn upgrading_v2_database_to_latest_preserves_rows() {
     {
         let conn = rusqlite::Connection::open(&db_path).unwrap();
         conn.execute_batch(
-            r#"
+            r"
 CREATE TABLE torrents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     info_hash TEXT NOT NULL UNIQUE,
@@ -648,7 +675,7 @@ CREATE UNIQUE INDEX idx_playback_history_source
 INSERT INTO torrents(info_hash, source_reference, torrent_name, download_directory, status, selected_file, added_at, updated_at)
 VALUES ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '/tmp/a.torrent', 'Old torrent', '/tmp/dl', 'paused', 0, 1000, 1000);
 PRAGMA user_version = 2;
-"#,
+",
         )
         .unwrap();
     }
@@ -833,8 +860,7 @@ fn resume_after_failed_restore_retries_source_instead_of_sticking_queued() {
         };
         library.save_torrent(&view).unwrap();
     }
-    let mut coordinator =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
     wait_until(
         || {
             coordinator.process_events();
@@ -898,8 +924,7 @@ fn history_fallback_plays_removed_torrent_file() {
         )
         .unwrap();
     }
-    let mut coordinator =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
     let entry = coordinator
         .state()
         .history
@@ -945,11 +970,9 @@ fn dropping_coordinator_persists_playback_position_without_shutdown_command() {
     let video = generate_video(tmp.path(), "drop-save.mp4", "mp4", 5.0, None);
     {
         let mut coordinator =
-            AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+            AppCoordinator::new_local_test(data_dir.clone(), download_dir).unwrap();
         coordinator.ensure_headless_player_for_test().unwrap();
-        coordinator.execute(Command::OpenLocalFile {
-            path: video.clone(),
-        });
+        coordinator.execute(Command::OpenLocalFile { path: video });
         wait_until(
             || {
                 coordinator.process_events();
@@ -993,7 +1016,7 @@ fn remove_during_metadata_resolution_cancels_and_cleans_late_handle() {
     let mut coordinator = AppCoordinator::new_local_test(data_dir, download_dir.clone()).unwrap();
     coordinator.execute(Command::AddTorrent {
         reference: fixture.torrent_path.to_string_lossy().to_string(),
-        download_dir: Some(download_dir.clone()),
+        download_dir: Some(download_dir),
     });
     assert_eq!(coordinator.state().torrents.len(), 1);
     let provisional = coordinator.state().torrents[0].id.clone();
@@ -1092,8 +1115,7 @@ fn library_backup_and_restore_round_trip() {
     let data_dir = tmp.path().join("data");
     let download_dir = tmp.path().join("downloads");
     std::fs::create_dir_all(&data_dir).unwrap();
-    let mut coordinator =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir.clone(), download_dir).unwrap();
 
     let engines = data_dir.join("search").join("nova3").join("engines");
     std::fs::create_dir_all(&engines).unwrap();
@@ -1183,7 +1205,7 @@ fn restoring_a_foreign_file_is_rejected() {
     let data_dir = tmp.path().join("data");
     let download_dir = tmp.path().join("downloads");
     std::fs::create_dir_all(&data_dir).unwrap();
-    let mut coordinator = AppCoordinator::new_local_test(data_dir.clone(), download_dir).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
     let not_a_backup = tmp.path().join("random.swarmiobackup");
     std::fs::write(&not_a_backup, b"not a zip at all").unwrap();
 
@@ -1288,7 +1310,7 @@ fn saved_default_search_category_applies_after_restart() {
     let mut coordinator =
         AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
     let mut settings = coordinator.state().settings.clone();
-    settings.search_default_category = "tv".to_string();
+    settings.search_default_category = "tv".to_owned();
     coordinator.execute(Command::SaveSettings {
         settings: Box::new(settings),
     });
@@ -1315,8 +1337,7 @@ fn saved_default_search_category_applies_after_restart() {
         );
     }
 
-    let mut restarted =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut restarted = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
     assert_eq!(
         restarted.state().settings.search_default_category,
         "tv",
@@ -1370,7 +1391,7 @@ fn unsupported_search_category_is_reported_repaired_and_rejected() {
         );
         let error = library
             .save_settings(&AppSettings {
-                search_default_category: "games".to_string(),
+                search_default_category: "games".to_owned(),
                 ..Default::default()
             })
             .expect_err("unsupported category must not be saved");
@@ -1422,7 +1443,7 @@ fn unsupported_search_category_is_reported_repaired_and_rejected() {
     // Saving an unsupported category is rejected: previous state, discover
     // selection and stored preference stay untouched.
     let mut invalid = coordinator.state().settings.clone();
-    invalid.search_default_category = "games".to_string();
+    invalid.search_default_category = "games".to_owned();
     coordinator.execute(Command::SaveSettings {
         settings: Box::new(invalid),
     });
@@ -1516,21 +1537,21 @@ fn clear_library_command_removes_persisted_media_history_and_torrents_but_keeps_
 
     let mut coordinator =
         AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
-    assert!(!coordinator.state().media_items.is_empty());
+    assert_ne!(coordinator.state().media_items, [] as [MediaItem; 0]);
     assert!(!coordinator.state().history.is_empty());
     assert!(!coordinator.state().torrents.is_empty());
 
     coordinator.execute(Command::ClearLibrary {
         delete_files: false,
     });
-    assert!(coordinator.state().media_items.is_empty());
+    assert_eq!(coordinator.state().media_items, [] as [MediaItem; 0]);
     assert!(coordinator.state().history.is_empty());
     assert!(coordinator.state().torrents.is_empty());
     assert!(keep.exists(), "downloaded/local files must be left on disk");
     drop(coordinator);
 
     let reloaded = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
-    assert!(reloaded.state().media_items.is_empty());
+    assert_eq!(reloaded.state().media_items, [] as [MediaItem; 0]);
     assert!(reloaded.state().history.is_empty());
     assert!(reloaded.state().torrents.is_empty());
     assert!(keep.exists());
@@ -1569,14 +1590,16 @@ fn clear_library_command_with_delete_files_removes_managed_downloads_but_keeps_l
         .unwrap();
     }
 
-    let mut coordinator =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir.clone(), download_dir).unwrap();
     // Explicit deletion must still work when automatic retention cleanup is off.
     coordinator.state_mut().settings.keep_downloaded_files = true;
 
     coordinator.execute(Command::ClearLibrary { delete_files: true });
 
-    assert!(coordinator.state().media_items.is_empty());
+    assert_eq!(
+        coordinator.state().media_items,
+        [] as [swarmio::media::model::MediaItem; 0]
+    );
     assert!(coordinator.state().history.is_empty());
     assert!(coordinator.state().torrents.is_empty());
     assert!(!managed.exists(), "managed download must be deleted");
@@ -1604,17 +1627,17 @@ fn library_item(hash: &str, path: &str) -> swarmio::media::model::MediaItem {
 
 fn restorable_torrent(hash: &str, reference: &str) -> TorrentView {
     TorrentView {
-        id: hash.to_string(),
-        info_hash: hash.to_string(),
-        name: "Source.Movie.2021.1080p".to_string(),
-        source_reference: reference.to_string(),
-        source_engine: Some("demo".to_string()),
+        id: hash.to_owned(),
+        info_hash: hash.to_owned(),
+        name: "Source.Movie.2021.1080p".to_owned(),
+        source_reference: reference.to_owned(),
+        source_engine: Some("demo".to_owned()),
         download_dir: std::path::PathBuf::from("/tmp"),
         status: TorrentStatus::Completed,
         priority: 0,
         files: vec![TorrentFileEntry {
             file_index: 0,
-            relative_path: "Source.Movie.2021.1080p.mkv".to_string(),
+            relative_path: "Source.Movie.2021.1080p.mkv".to_owned(),
             size: 2_000,
             selected: true,
             is_video: true,
@@ -1645,8 +1668,7 @@ fn library_item_source_survives_restart_and_backfills_from_a_restored_torrent() 
         db.save_media_item(&legacy).unwrap();
     }
 
-    let mut coordinator =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir.clone(), download_dir).unwrap();
     let restorable = coordinator
         .state()
         .media_items
@@ -1717,11 +1739,10 @@ fn restoring_a_library_item_re_adds_its_source_and_downloads_only_that_file() {
         &tmp.path().join("show.torrent"),
         Some(16 * 1024),
     );
-    let mut coordinator =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir, download_dir.clone()).unwrap();
     coordinator.execute(Command::AddTorrent {
         reference: fixture.torrent_path.to_string_lossy().to_string(),
-        download_dir: Some(download_dir.clone()),
+        download_dir: Some(download_dir),
     });
     wait_until(
         || {
@@ -1816,8 +1837,7 @@ fn restoring_an_item_without_a_source_reports_it_and_adds_nothing() {
         db.save_media_item(&library_item(&hash, "Orphan.Movie.2021.1080p.mkv"))
             .unwrap();
     }
-    let mut coordinator =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
     let item_id = coordinator
         .state()
         .media_items
@@ -1873,8 +1893,7 @@ fn removing_a_history_entry_leaves_the_library_item_restorable() {
         )
         .unwrap();
     }
-    let mut coordinator =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
     let history_id = coordinator
         .state()
         .history

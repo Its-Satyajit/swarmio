@@ -4,6 +4,7 @@
 //! native window embedding (`wid`) cannot attach, most notably native Wayland.
 //! Frames are rendered by mpv into an aligned CPU buffer and wrapped in a
 //! [`gpui::RenderImage`] for GPUI to paint in the video surface area.
+#![allow(unsafe_code)] // SAFETY: dedicated libmpv render-context FFI module (extern "C" callbacks and pixel buffers).
 
 use crate::core::errors::{AppError, Result};
 use crate::playback::backend::Mpv;
@@ -54,6 +55,7 @@ impl SoftwareFrame {
 
 /// Target pixel size for a software-rendered frame from a physical surface
 /// rectangle. Keeps the aspect ratio and caps the longest side.
+#[must_use]
 pub fn software_render_size(surface_width: u32, surface_height: u32) -> (u32, u32) {
     let width = surface_width.max(2) as f32;
     let height = surface_height.max(2) as f32;
@@ -94,7 +96,7 @@ fn or_opaque_alpha(buffer: &mut [u8]) {
     if buffer.len().is_multiple_of(8) && (buffer.as_ptr() as usize).is_multiple_of(8) {
         // SAFETY: length and alignment checked above.
         let words = unsafe {
-            std::slice::from_raw_parts_mut(buffer.as_mut_ptr() as *mut u64, buffer.len() / 8)
+            std::slice::from_raw_parts_mut(buffer.as_mut_ptr().cast::<u64>(), buffer.len() / 8)
         };
         for word in words.iter_mut() {
             *word |= ALPHA;
@@ -145,7 +147,7 @@ impl SoftwareRenderSurface {
         let mut params = [
             sys::mpv_render_param {
                 type_: sys::mpv_render_param_type_MPV_RENDER_PARAM_API_TYPE,
-                data: api_type.as_mut_ptr() as *mut c_void,
+                data: api_type.as_mut_ptr().cast::<c_void>(),
             },
             sys::mpv_render_param {
                 type_: 0,
@@ -153,7 +155,7 @@ impl SoftwareRenderSurface {
             },
         ];
         let mut ctx: *mut sys::mpv_render_context = ptr::null_mut();
-        let rc = unsafe { sys::mpv_render_context_create(&mut ctx, mpv, params.as_mut_ptr()) };
+        let rc = unsafe { sys::mpv_render_context_create(&raw mut ctx, mpv, params.as_mut_ptr()) };
         if rc < 0 {
             return Err(AppError::Player(format!(
                 "failed to create mpv software renderer: {}",
@@ -234,13 +236,13 @@ impl SoftwareRenderSurface {
             self.buffer = vec![AlignedChunk([0; 8]); needed_chunks];
         }
         let stride = self.stride;
-        let pointer = self.buffer.as_mut_ptr() as *mut u8;
+        let pointer = self.buffer.as_mut_ptr().cast::<u8>();
         self.render_into("bgr0", width, height, stride, pointer)?;
 
         // SAFETY: the buffer was just filled by mpv for `stride * height` bytes.
         let src = unsafe {
             std::slice::from_raw_parts(
-                self.buffer.as_ptr() as *const u8,
+                self.buffer.as_ptr().cast::<u8>(),
                 self.stride * height as usize,
             )
         };
@@ -268,7 +270,7 @@ impl SoftwareRenderSurface {
         let mut params = [
             sys::mpv_render_param {
                 type_: MPV_RENDER_PARAM_SW_SIZE,
-                data: size.as_mut_ptr() as *mut c_void,
+                data: size.as_mut_ptr().cast::<c_void>(),
             },
             sys::mpv_render_param {
                 type_: MPV_RENDER_PARAM_SW_FORMAT,
@@ -276,15 +278,15 @@ impl SoftwareRenderSurface {
             },
             sys::mpv_render_param {
                 type_: MPV_RENDER_PARAM_SW_STRIDE,
-                data: (&mut stride_value as *mut usize) as *mut c_void,
+                data: (&raw mut stride_value).cast::<c_void>(),
             },
             sys::mpv_render_param {
                 type_: MPV_RENDER_PARAM_SW_POINTER,
-                data: pointer as *mut c_void,
+                data: pointer.cast::<c_void>(),
             },
             sys::mpv_render_param {
                 type_: sys::mpv_render_param_type_MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
-                data: (&mut block_for_target_time as *mut c_int) as *mut c_void,
+                data: (&raw mut block_for_target_time).cast::<c_void>(),
             },
             sys::mpv_render_param {
                 type_: 0,

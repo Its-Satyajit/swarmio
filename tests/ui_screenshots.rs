@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 //! Renders the real UI offscreen into PNG files so the pixels can be reviewed,
 //! and diffs them against a stored baseline so a regression fails the run.
 //!
@@ -58,7 +86,7 @@ impl Harness {
             });
         cx.update(register_keybindings);
         let built: Rc<RefCell<Option<Entity<AppView>>>> = Rc::new(RefCell::new(None));
-        let slot = built.clone();
+        let slot = Rc::clone(&built);
         let window = cx
             .open_window(
                 gpui::size(gpui::px(1280.0), gpui::px(800.0)),
@@ -80,7 +108,7 @@ impl Harness {
             root.update(cx, |view, cx| {
                 f(view, cx);
                 cx.notify();
-            })
+            });
         });
     }
 
@@ -97,7 +125,7 @@ impl Harness {
                 view.coordinator_mut().process_events();
                 view.tick_player_ui_for_test(cx);
                 cx.notify();
-            })
+            });
         });
         self.frame();
     }
@@ -105,7 +133,7 @@ impl Harness {
     fn frame(&mut self) {
         self.cx
             .update_window(self.window, |_, window, cx| {
-                actions::ensure_frame(window, cx)
+                actions::ensure_frame(window, cx);
             })
             .expect("draw frame");
     }
@@ -166,8 +194,7 @@ fn out_dir() -> PathBuf {
 
 fn baseline_dir() -> PathBuf {
     let dir = std::env::var_os("SWARMIO_UI_BASELINE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| out_dir().join("baseline"));
+        .map_or_else(|| out_dir().join("baseline"), PathBuf::from);
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -179,7 +206,7 @@ fn screenshot_lock() -> std::sync::MutexGuard<'static, ()> {
     static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
     LOCK.get_or_init(|| std::sync::Mutex::new(()))
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// A per-channel difference at or below this is anti-aliasing or dithering
@@ -339,7 +366,7 @@ fn seeded_library(data_dir: &Path, download_dir: &Path) {
         (3, "My.Show.S01/Notes.txt"),
     ]
     .into_iter()
-    .map(|(index, path)| (index, path.to_string(), 1_048_576, index < 3, index < 3))
+    .map(|(index, path)| (index, path.to_owned(), 1_048_576, index < 3, index < 3))
     .collect();
     db.save_torrent(
         SHOW_HASH,
@@ -384,7 +411,7 @@ fn seeded_library(data_dir: &Path, download_dir: &Path) {
             "completed",
             Some(0),
             0,
-            &[(0, file.to_string(), 1_048_576, true, true)],
+            &[(0, file.to_owned(), 1_048_576, true, true)],
             1_700_000_000,
             1_700_000_000,
         )
@@ -409,7 +436,7 @@ fn render_library_downloads_details_and_discover() {
     harness.shot("02-library");
     harness.update(|view, _| view.coordinator_mut().navigate(Screen::Downloads));
     harness.shot("03-downloads");
-    harness.update(|view, _| view.coordinator_mut().select_torrent(SHOW_HASH.to_string()));
+    harness.update(|view, _| view.coordinator_mut().select_torrent(SHOW_HASH.to_owned()));
     // The details fixture must really carry the folder tree, otherwise the shot
     // would silently go back to a flat list.
     assert_eq!(
@@ -428,7 +455,7 @@ fn render_library_downloads_details_and_discover() {
     let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plugins/discover.py");
     harness.update(|view, _| {
         view.coordinator_mut()
-            .execute(Command::SearchInstallPluginFromFile { path: plugin })
+            .execute(Command::SearchInstallPluginFromFile { path: plugin });
     });
     wait_for(&mut harness, "test plugin installed", |harness| {
         harness.read(|view| {
@@ -461,7 +488,7 @@ fn render_library_downloads_details_and_discover() {
             "Demo.Movie.2020.1080p.mkv",
             2_147_483_648,
         )];
-        ResultInspection::Confirmed(std::sync::Arc::new(Inspection::from_files(
+        ResultInspection::Confirmed(Arc::new(Inspection::from_files(
             hash,
             "Demo.Movie.2020.1080p",
             &files,
@@ -484,8 +511,7 @@ fn render_library_downloads_details_and_discover() {
     harness.shot("05-discover-duplicates");
 
     harness.update(|view, _| {
-        view.coordinator_mut()
-            .execute(swarmio::core::commands::Command::Shutdown)
+        view.coordinator_mut().execute(Command::Shutdown);
     });
 }
 
@@ -508,7 +534,7 @@ fn render_compact_layouts() {
     let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plugins/discover.py");
     harness.update(|view, _| {
         view.coordinator_mut()
-            .execute(Command::SearchInstallPluginFromFile { path: plugin })
+            .execute(Command::SearchInstallPluginFromFile { path: plugin });
     });
     wait_for(&mut harness, "test plugin installed", |harness| {
         harness.read(|view| {
@@ -536,7 +562,7 @@ fn render_compact_layouts() {
         }];
         state.search.inspections = HashMap::from([(
             format!("btih:{hash}"),
-            ResultInspection::Confirmed(std::sync::Arc::new(Inspection::from_files(
+            ResultInspection::Confirmed(Arc::new(Inspection::from_files(
                 &hash,
                 "Compact.Movie.2021.1080p",
                 &[MediaFile::new(
@@ -558,8 +584,7 @@ fn render_compact_layouts() {
     harness.shot("28-discover-smallest");
 
     harness.update(|view, _| {
-        view.coordinator_mut()
-            .execute(swarmio::core::commands::Command::Shutdown)
+        view.coordinator_mut().execute(Command::Shutdown);
     });
 }
 
@@ -657,7 +682,7 @@ fn render_player_with_episode_controls_and_end_card() {
     harness.update(|view, _| {
         view.coordinator_mut().execute(Command::PlaybackSeek {
             position: (duration - 0.3).max(0.0),
-        })
+        });
     });
     wait_for(&mut harness, "end of episode", |harness| {
         harness.read(|view| view.coordinator().state().player.status == PlaybackStatus::Ended)
@@ -710,7 +735,7 @@ fn seed_discover_states(harness: &mut Harness) {
     let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plugins/discover.py");
     harness.update(|view, _| {
         view.coordinator_mut()
-            .execute(Command::SearchInstallPluginFromFile { path: plugin })
+            .execute(Command::SearchInstallPluginFromFile { path: plugin });
     });
     wait_for(harness, "test plugin installed", |harness| {
         harness.read(|view| {
@@ -749,7 +774,7 @@ fn seed_discover_states(harness: &mut Harness) {
             .collect();
         let rules = MediaRules::default();
         let inspection = |hash: &str| {
-            std::sync::Arc::new(Inspection::from_files(
+            Arc::new(Inspection::from_files(
                 &hash.repeat(40),
                 "Fixture",
                 &[MediaFile::new(0, "Fixture.1080p.mkv", 1_048_576)],
@@ -779,7 +804,7 @@ fn seed_discover_states(harness: &mut Harness) {
             ),
             (
                 format!("btih:{}", "f".repeat(40)),
-                ResultInspection::Unavailable("metadata timeout".to_string()),
+                ResultInspection::Unavailable("metadata timeout".to_owned()),
             ),
         ]);
         // Show every state, including the rows the default video-only filter
@@ -861,8 +886,8 @@ fn seed_download_states(harness: &mut Harness) {
                 info_hash: format!("{:040x}", index + 1),
                 name: name.to_string(),
                 source_reference: format!("magnet:?xt=urn:btih:{:040x}", index + 1),
-                source_engine: Some("Demo Engine".to_string()),
-                download_dir: std::path::PathBuf::from("/tmp/downloads"),
+                source_engine: Some("Demo Engine".to_owned()),
+                download_dir: PathBuf::from("/tmp/downloads"),
                 status: *status,
                 priority: 5,
                 files: vec![TorrentFileEntry {
@@ -889,15 +914,15 @@ fn seed_download_states(harness: &mut Harness) {
                     peers: 7,
                     peers_known: 12,
                     finished: *status == TorrentStatus::Completed,
-                    engine_state: "fixture".to_string(),
+                    engine_state: "fixture".to_owned(),
                     error: if *status == TorrentStatus::Failed {
-                        Some("tracker refused the connection".to_string())
+                        Some("tracker refused the connection".to_owned())
                     } else {
                         None
                     },
                 },
                 error: if *status == TorrentStatus::Failed {
-                    Some("tracker refused the connection".to_string())
+                    Some("tracker refused the connection".to_owned())
                 } else {
                     None
                 },
@@ -976,17 +1001,17 @@ fn render_plugin_states() {
             ),
         ] {
             db.save_search_plugin(&SavedSearchPlugin {
-                engine: engine.to_string(),
-                name: name.to_string(),
-                site_url: "https://example.org".to_string(),
-                categories: "movies tv".to_string(),
-                version: Some("1.2.0".to_string()),
-                author: Some("Example".to_string()),
+                engine: engine.to_owned(),
+                name: name.to_owned(),
+                site_url: "https://example.org".to_owned(),
+                categories: "movies tv".to_owned(),
+                version: Some("1.2.0".to_owned()),
+                author: Some("Example".to_owned()),
                 source_url: Some(format!("https://example.org/{engine}.py")),
                 enabled,
                 installed_at: 1_700_000_000,
                 updated_at: 1_700_000_000,
-                last_error: error.map(str::to_string),
+                last_error: error.map(str::to_owned),
             })
             .unwrap();
         }
@@ -1016,17 +1041,17 @@ fn render_plugin_states() {
             ),
         ] {
             db.save_search_plugin(&SavedSearchPlugin {
-                engine: engine.to_string(),
-                name: name.to_string(),
-                site_url: "https://example.org".to_string(),
-                categories: "movies tv".to_string(),
-                version: Some("1.2.0".to_string()),
-                author: Some("Example".to_string()),
+                engine: engine.to_owned(),
+                name: name.to_owned(),
+                site_url: "https://example.org".to_owned(),
+                categories: "movies tv".to_owned(),
+                version: Some("1.2.0".to_owned()),
+                author: Some("Example".to_owned()),
                 source_url: Some(format!("https://example.org/{engine}.py")),
                 enabled,
                 installed_at: 1_700_000_000,
                 updated_at: 1_700_000_000,
-                last_error: error.map(str::to_string),
+                last_error: error.map(str::to_owned),
             })
             .unwrap();
         }
@@ -1075,7 +1100,7 @@ fn render_long_titles_dialogs_and_wide_window() {
     {
         let db = Database::open(&data_dir.join("library.sqlite3")).unwrap();
         let long_name = "The.Extraordinarily.Long.Release.Name.That.Keeps.Going.And.Going.                         Director's.Cut.Remastered.2024.2160p.HDR.TrueHD.Atmos.7.1.x265-GROUP.mkv";
-        for (index, hash) in ["4444444444444444444444444444444444444444".to_string()]
+        for (index, hash) in ["4444444444444444444444444444444444444444".to_owned()]
             .into_iter()
             .enumerate()
         {
@@ -1088,7 +1113,7 @@ fn render_long_titles_dialogs_and_wide_window() {
                 "downloading",
                 Some(0),
                 5,
-                &[(0, long_name.to_string(), 8_589_934_592, true, true)],
+                &[(0, long_name.to_owned(), 8_589_934_592, true, true)],
                 1_700_000_000,
                 1_700_000_000 + index as i64,
             )
@@ -1255,8 +1280,8 @@ fn seed_active_downloads(harness: &mut Harness) {
                 info_hash: format!("{:040x}", 90 + index),
                 name: name.to_string(),
                 source_reference: format!("magnet:?xt=urn:btih:{:040x}", 90 + index),
-                source_engine: Some("Demo Engine".to_string()),
-                download_dir: std::path::PathBuf::from("/tmp/downloads"),
+                source_engine: Some("Demo Engine".to_owned()),
+                download_dir: PathBuf::from("/tmp/downloads"),
                 status: *status,
                 priority: 5,
                 files: vec![TorrentFileEntry {
@@ -1275,7 +1300,7 @@ fn seed_active_downloads(harness: &mut Harness) {
                     peers: 7,
                     peers_known: 12,
                     finished: false,
-                    engine_state: "fixture".to_string(),
+                    engine_state: "fixture".to_owned(),
                     error: None,
                 },
                 error: None,
@@ -1405,7 +1430,7 @@ fn render_discover_stage_c() {
             state.search.results.clear();
             state.search.inspections.clear();
             state.search.running = true;
-            state.search.last_query = Some("fixture".to_string());
+            state.search.last_query = Some("fixture".to_owned());
         });
         harness.shot_to(&dir, &format!("discover-loading-{theme}-1440x900"));
     }
@@ -1424,7 +1449,7 @@ fn render_discover_stage_c() {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plugins/discover.py");
         harness.update(|view, _| {
             view.coordinator_mut()
-                .execute(Command::SearchInstallPluginFromFile { path: plugin })
+                .execute(Command::SearchInstallPluginFromFile { path: plugin });
         });
         wait_for(&mut harness, "test plugin installed", |harness| {
             harness.read(|view| {
@@ -1503,17 +1528,17 @@ fn seed_library_screen(harness: &mut Harness) {
     harness.update(|view, _| {
         let state = view.coordinator_mut().state_mut();
         let make_torrent = |id: &str, name: &str, file: &str, added_at: i64| TorrentView {
-            id: id.to_string(),
-            info_hash: id.to_string(),
-            name: name.to_string(),
+            id: id.to_owned(),
+            info_hash: id.to_owned(),
+            name: name.to_owned(),
             source_reference: format!("magnet:?xt=urn:btih:{id}"),
             source_engine: None,
-            download_dir: std::path::PathBuf::from("/tmp"),
+            download_dir: PathBuf::from("/tmp"),
             status: TorrentStatus::Completed,
             priority: 0,
             files: vec![TorrentFileEntry {
                 file_index: 0,
-                relative_path: file.to_string(),
+                relative_path: file.to_owned(),
                 size: 1_000,
                 selected: true,
                 is_video: true,
@@ -1660,9 +1685,9 @@ fn render_history_stage_c() {
             state.history = vec![
                 HistoryEntry {
                     id: 1,
-                    torrent_id: Some(SHOW_HASH.to_string()),
+                    torrent_id: Some(SHOW_HASH.to_owned()),
                     file_index: Some(0),
-                    title: "My.Show.S01E01.1080p.mkv".to_string(),
+                    title: "My.Show.S01E01.1080p.mkv".to_owned(),
                     source_path: None,
                     fallback_path: None,
                     position: 620.0,
@@ -1673,8 +1698,8 @@ fn render_history_stage_c() {
                     id: 2,
                     torrent_id: None,
                     file_index: None,
-                    title: "Another.Movie.2021.1080p.mkv".to_string(),
-                    source_path: Some("/tmp/Another.Movie.2021.1080p.mkv".to_string()),
+                    title: "Another.Movie.2021.1080p.mkv".to_owned(),
+                    source_path: Some("/tmp/Another.Movie.2021.1080p.mkv".to_owned()),
                     fallback_path: None,
                     position: 7_180.0,
                     duration: 7_180.0,
@@ -1684,8 +1709,8 @@ fn render_history_stage_c() {
                     id: 3,
                     torrent_id: None,
                     file_index: None,
-                    title: "My.Show.S01E01.1080p.mkv".to_string(),
-                    source_path: Some("/tmp/My.Show.S01E01.1080p.mkv".to_string()),
+                    title: "My.Show.S01E01.1080p.mkv".to_owned(),
+                    source_path: Some("/tmp/My.Show.S01E01.1080p.mkv".to_owned()),
                     fallback_path: None,
                     position: 12.0,
                     duration: 1400.0,
@@ -1693,9 +1718,9 @@ fn render_history_stage_c() {
                 },
                 HistoryEntry {
                     id: 4,
-                    torrent_id: Some(SHOW_HASH.to_string()),
+                    torrent_id: Some(SHOW_HASH.to_owned()),
                     file_index: Some(1),
-                    title: "My.Show.S01E02.1080p.mkv".to_string(),
+                    title: "My.Show.S01E02.1080p.mkv".to_owned(),
                     source_path: None,
                     fallback_path: None,
                     position: 0.0,
@@ -1754,17 +1779,17 @@ fn seed_plugin_screen(data_dir: &Path) {
         ),
     ] {
         db.save_search_plugin(&SavedSearchPlugin {
-            engine: engine.to_string(),
-            name: name.to_string(),
-            site_url: "https://example.org".to_string(),
-            categories: "movies tv".to_string(),
-            version: Some("1.2.0".to_string()),
-            author: Some("Example".to_string()),
+            engine: engine.to_owned(),
+            name: name.to_owned(),
+            site_url: "https://example.org".to_owned(),
+            categories: "movies tv".to_owned(),
+            version: Some("1.2.0".to_owned()),
+            author: Some("Example".to_owned()),
             source_url: Some(format!("https://example.org/{engine}.py")),
             enabled,
             installed_at: 1_700_000_000,
             updated_at: 1_700_000_000,
-            last_error: error.map(str::to_string),
+            last_error: error.map(str::to_owned),
         })
         .unwrap();
     }
@@ -2038,7 +2063,7 @@ fn render_final_collection() {
                     view.toggle_compact_nav_for_test(cx);
                 });
                 harness.shot_to(&dir, &format!("drawer-{theme}-600x700"));
-                harness.update(|view, cx| view.toggle_compact_nav_for_test(cx));
+                harness.update(AppView::toggle_compact_nav_for_test);
             }
         }
         harness.update(|view, _| view.coordinator_mut().execute(Command::Shutdown));

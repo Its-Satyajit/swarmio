@@ -54,27 +54,24 @@ fn action_names(node: &Node) -> Vec<String> {
 }
 
 fn node_provenance(node: &Node) -> (Option<String>, Value, bool, String) {
-    let id = node.author_id().map(str::to_string);
+    let id = node.author_id().map(str::to_owned);
     let role = format!("{:?}", node.role());
-    match id.as_deref().and_then(component_registry::lookup) {
-        Some(meta) => {
-            let metadata = json!({
-                "registered": true,
-                "component_type": meta.component_type,
-                "screen": meta.screen,
-                "description": meta.description,
-                "shortcut": meta.shortcut,
-            });
-            (id, metadata, true, meta.component_type)
-        }
-        None => {
-            let metadata = json!({
-                "registered": false,
-                "component_type": "unregistered",
-                "role": role,
-            });
-            (id, metadata, false, "unregistered".to_string())
-        }
+    if let Some(meta) = id.as_deref().and_then(component_registry::lookup) {
+        let metadata = json!({
+            "registered": true,
+            "component_type": meta.component_type,
+            "screen": meta.screen,
+            "description": meta.description,
+            "shortcut": meta.shortcut,
+        });
+        (id, metadata, true, meta.component_type)
+    } else {
+        let metadata = json!({
+            "registered": false,
+            "component_type": "unregistered",
+            "role": role,
+        });
+        (id, metadata, false, "unregistered".to_owned())
     }
 }
 
@@ -145,13 +142,12 @@ fn build_node(
 fn stable_children(node: &Value) -> Vec<String> {
     node.get("children")
         .and_then(Value::as_array)
-        .map(|children| {
+        .map_or_default(|children| {
             children
                 .iter()
-                .filter_map(|child| child.get("id").and_then(Value::as_str).map(str::to_string))
+                .filter_map(|child| child.get("id").and_then(Value::as_str).map(str::to_owned))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 fn flatten_components(node: &Value, parent_id: Option<&str>, out: &mut Vec<Value>) {
@@ -351,7 +347,7 @@ pub fn bounds_snapshot(
     Ok(json!({
         "id": element_id,
         "bounds": component.get("bounds").cloned().unwrap_or(Value::Null),
-        "visible": component.get("bounds").map(|b| !b.is_null()).unwrap_or(false),
+        "visible": component.get("bounds").is_some_and(|b| !b.is_null()),
         "overflow": component.get("overflow").cloned().unwrap_or(json!(false)),
         "window": {
             "width": window.viewport_size().width.as_f32(),
@@ -596,10 +592,10 @@ pub fn state_snapshot(view: &AppView, window: &Window, _cx: &gpui::App) -> Value
                     "item_id": redact(item_id),
                     "region": region,
                     "has_data": info.is_some(),
-                    "offers": info.as_ref().map(|info| info.offers.iter().map(|offer| json!({
+                    "offers": info.as_ref().map_or_default(|info| info.offers.iter().map(|offer| json!({
                         "provider_name": redact(&offer.provider_name),
                         "offer_type": offer.offer_type,
-                    })).collect::<Vec<_>>()).unwrap_or_default(),
+                    })).collect::<Vec<_>>()),
                     "has_link": info.as_ref().and_then(|info| info.link.as_ref()).is_some(),
                 }),
                 crate::core::state::AvailabilityState::Failed { item_id, region, message } => json!({
@@ -865,7 +861,7 @@ pub fn state_snapshot(view: &AppView, window: &Window, _cx: &gpui::App) -> Value
         "media": media_snapshot,
         "providers": {
             "enabled": state.settings.external_metadata_enabled,
-            "testing": state.provider_testing.map(|provider| provider.as_str()),
+            "testing": state.provider_testing.map(super::super::media::providers::ProviderId::as_str),
             "cache_entries": view.coordinator.provider_statuses().iter().map(|status| status.cached_responses).sum::<usize>(),
             "services": state.providers.iter().map(|status| json!({
                 "provider": status.provider.as_str(),

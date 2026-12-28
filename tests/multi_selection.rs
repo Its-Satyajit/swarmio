@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 mod common;
 
 use common::{Seeder, create_torrent_fixture, generate_video};
@@ -134,7 +162,7 @@ fn multi_selection_downloads_persists_restores_and_keeps_selection_on_play() {
         {
             let v = coord.state().torrent(&info_hash).unwrap();
             assert_eq!(v.selected_file, None);
-            assert!(v.selected_file_indices().is_empty());
+            assert_eq!(v.selected_file_indices(), [] as [usize; 0]);
             assert_eq!(v.status, TorrentStatus::AwaitingSelection);
         }
         assert_eq!(sorted_only_files(&coord, &info_hash), Some(vec![]));
@@ -383,7 +411,7 @@ fn select_all_videos_and_deselect_all_persist_and_restore() {
             .find(|f| f.relative_path.ends_with("notes.txt"))
             .unwrap()
             .file_index;
-        assert!(view.selected_file_indices().is_empty());
+        assert_eq!(view.selected_file_indices(), [] as [usize; 0]);
 
         // Select every video: only the two videos are selected and the first
         // becomes the primary file.
@@ -436,7 +464,7 @@ fn select_all_videos_and_deselect_all_persist_and_restore() {
         });
         {
             let v = coord.state().torrent(&info_hash).unwrap();
-            assert!(v.selected_file_indices().is_empty());
+            assert_eq!(v.selected_file_indices(), [] as [usize; 0]);
             assert_eq!(v.selected_file, None);
             assert_eq!(v.status, TorrentStatus::AwaitingSelection);
         }

@@ -14,7 +14,7 @@ use std::sync::mpsc::Sender;
 
 struct ManagerInner {
     session: TorrentSession,
-    handles: Mutex<HashMap<String, std::sync::Arc<librqbit::ManagedTorrent>>>,
+    handles: Mutex<HashMap<String, Arc<librqbit::ManagedTorrent>>>,
 }
 
 #[derive(Clone)]
@@ -23,15 +23,15 @@ pub struct TorrentManager {
 }
 
 impl TorrentManager {
-    pub fn new(config: SessionConfig) -> Result<Self> {
+    pub fn new(config: &SessionConfig) -> Result<Self> {
         Self::with_tracker(config, None)
     }
 
     pub fn with_tracker(
-        config: SessionConfig,
+        config: &SessionConfig,
         tracker: Option<Arc<dyn ManagedFileTracker>>,
     ) -> Result<Self> {
-        let session = TorrentSession::new_with_tracker(config, tracker)?;
+        let session = TorrentSession::new_with_tracker(&config, tracker)?;
         Ok(Self {
             inner: Arc::new(ManagerInner {
                 session,
@@ -46,6 +46,7 @@ impl TorrentManager {
     }
 
     /// The session-wide download cap currently in force, in bytes per second.
+    #[must_use]
     pub fn download_limit_bps(&self) -> Option<u64> {
         self.session()
             .session()
@@ -54,11 +55,12 @@ impl TorrentManager {
             .map(|bps| u64::from(bps.get()))
     }
 
+    #[must_use]
     pub fn session(&self) -> &TorrentSession {
         &self.inner.session
     }
 
-    pub fn register(&self, handle: std::sync::Arc<librqbit::ManagedTorrent>) -> String {
+    pub fn register(&self, handle: Arc<librqbit::ManagedTorrent>) -> String {
         let id = handle.info_hash().as_string();
         if let Ok(mut handles) = self.inner.handles.lock() {
             handles.insert(id.clone(), handle);
@@ -66,7 +68,8 @@ impl TorrentManager {
         id
     }
 
-    pub fn handle(&self, id: &str) -> Option<std::sync::Arc<librqbit::ManagedTorrent>> {
+    #[must_use]
+    pub fn handle(&self, id: &str) -> Option<Arc<librqbit::ManagedTorrent>> {
         self.inner
             .handles
             .lock()
@@ -74,12 +77,12 @@ impl TorrentManager {
             .and_then(|h| h.get(id).cloned())
     }
 
+    #[must_use]
     pub fn ids(&self) -> Vec<String> {
         self.inner
             .handles
             .lock()
-            .map(|h| h.keys().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|h| h.keys().cloned().collect())
     }
 
     pub async fn add_torrent_async(
@@ -93,7 +96,7 @@ impl TorrentManager {
             .session
             .add_paused(input, download_dir, params)
             .await?;
-        self.register(added.handle.clone());
+        self.register(Arc::clone(&added.handle));
         Ok(added)
     }
 
@@ -133,7 +136,7 @@ impl TorrentManager {
                 FailureEventGuard::new(events.clone(), move || AppEvent::TorrentResolveFailed {
                     request_id: failure_request_id,
                     reference: failure_reference,
-                    error: "Torrent resolution failed unexpectedly".to_string(),
+                    error: "Torrent resolution failed unexpectedly".to_owned(),
                 });
             let _ = events.send(AppEvent::TorrentResolveStarted {
                 request_id: request_id.clone(),
@@ -177,7 +180,7 @@ impl TorrentManager {
     pub fn select_files(&self, id: &str, file_indices: &[usize]) -> Result<()> {
         let handle = self
             .handle(id)
-            .ok_or_else(|| AppError::TorrentNotFound(id.to_string()))?;
+            .ok_or_else(|| AppError::TorrentNotFound(id.to_owned()))?;
         self.inner
             .session
             .block_on(self.inner.session.update_only_files(&handle, file_indices))
@@ -186,7 +189,7 @@ impl TorrentManager {
     pub fn start_download(&self, id: &str) -> Result<()> {
         let handle = self
             .handle(id)
-            .ok_or_else(|| AppError::TorrentNotFound(id.to_string()))?;
+            .ok_or_else(|| AppError::TorrentNotFound(id.to_owned()))?;
         self.inner
             .session
             .block_on(self.inner.session.unpause(&handle))
@@ -195,7 +198,7 @@ impl TorrentManager {
     pub fn pause_download(&self, id: &str) -> Result<()> {
         let handle = self
             .handle(id)
-            .ok_or_else(|| AppError::TorrentNotFound(id.to_string()))?;
+            .ok_or_else(|| AppError::TorrentNotFound(id.to_owned()))?;
         self.inner
             .session
             .block_on(self.inner.session.pause(&handle))
@@ -204,7 +207,7 @@ impl TorrentManager {
     pub fn remove_torrent(&self, id: &str, delete_files: bool) -> Result<()> {
         let handle = self
             .handle(id)
-            .ok_or_else(|| AppError::TorrentNotFound(id.to_string()))?;
+            .ok_or_else(|| AppError::TorrentNotFound(id.to_owned()))?;
         self.inner
             .session
             .block_on(self.inner.session.delete(&handle, delete_files))?;
@@ -214,10 +217,12 @@ impl TorrentManager {
         Ok(())
     }
 
+    #[must_use]
     pub fn stats(&self, id: &str) -> Option<TorrentStats> {
         self.handle(id).map(|h| h.stats())
     }
 
+    #[must_use]
     pub fn status_and_stats(&self, id: &str) -> Option<(TorrentStatus, DownloadStats)> {
         let handle = self.handle(id)?;
         let stats = handle.stats();
@@ -255,20 +260,20 @@ impl TorrentManager {
         Some((status, view))
     }
 
+    #[must_use]
     pub fn is_file_complete(&self, id: &str, file_index: usize) -> bool {
-        self.handle(id)
-            .map(|h| {
-                h.stats()
-                    .file_progress
-                    .get(file_index)
-                    .copied()
+        self.handle(id).is_some_and(|h| {
+            h.stats()
+                .file_progress
+                .get(file_index)
+                .copied()
+                .unwrap_or(0)
+                >= h.with_metadata(|m| m.file_infos.get(file_index).map_or(0, |f| f.len))
                     .unwrap_or(0)
-                    >= h.with_metadata(|m| m.file_infos.get(file_index).map(|f| f.len).unwrap_or(0))
-                        .unwrap_or(0)
-            })
-            .unwrap_or(false)
+        })
     }
 
+    #[must_use]
     pub fn output_path(&self, id: &str, file_index: usize) -> Option<PathBuf> {
         let handle = self.handle(id)?;
         handle
@@ -296,7 +301,7 @@ impl TorrentManager {
         use tokio::io::AsyncReadExt;
         let handle = self
             .handle(id)
-            .ok_or_else(|| AppError::TorrentNotFound(id.to_string()))?;
+            .ok_or_else(|| AppError::TorrentNotFound(id.to_owned()))?;
         let len = handle
             .with_metadata(|m| {
                 m.file_infos.get(file_index).map(|f| f.len).ok_or_else(|| {
@@ -321,7 +326,7 @@ impl TorrentManager {
             .await?;
         self.inner.session.unpause(&handle).await?;
 
-        let handle_for_read = handle.clone();
+        let handle_for_read = Arc::clone(&handle);
         let read_result = tokio::time::timeout(timeout, async {
             let stream = handle_for_read
                 .stream(file_index)
@@ -363,7 +368,7 @@ impl TorrentManager {
         timeout: std::time::Duration,
     ) -> Result<Vec<u8>> {
         let manager = self.clone();
-        let id = id.to_string();
+        let id = id.to_owned();
         self.inner.session.block_on(async move {
             manager
                 .fetch_file_bytes(&id, file_index, max_bytes, timeout)
@@ -377,10 +382,10 @@ impl TorrentManager {
         id: &str,
         file_index: usize,
         label: String,
-    ) -> Result<(std::sync::Arc<dyn crate::streaming::VideoSource>, u64)> {
+    ) -> Result<(Arc<dyn crate::streaming::VideoSource>, u64)> {
         let handle = self
             .handle(id)
-            .ok_or_else(|| AppError::TorrentNotFound(id.to_string()))?;
+            .ok_or_else(|| AppError::TorrentNotFound(id.to_owned()))?;
         let len = handle
             .with_metadata(|m| {
                 m.file_infos.get(file_index).map(|f| f.len).ok_or_else(|| {
@@ -392,7 +397,7 @@ impl TorrentManager {
             .stream(file_index)
             .await
             .map_err(|e| AppError::Torrent(format!("failed to open torrent stream: {e:#}")))?;
-        let source: std::sync::Arc<dyn crate::streaming::VideoSource> = std::sync::Arc::new(
+        let source: Arc<dyn crate::streaming::VideoSource> = Arc::new(
             crate::streaming::TorrentVideoSource::new(stream, len, label),
         );
         Ok((source, len))
@@ -403,14 +408,15 @@ impl TorrentManager {
         id: &str,
         file_index: usize,
         label: String,
-    ) -> Result<(std::sync::Arc<dyn crate::streaming::VideoSource>, u64)> {
+    ) -> Result<(Arc<dyn crate::streaming::VideoSource>, u64)> {
         let manager = self.clone();
-        let id = id.to_string();
+        let id = id.to_owned();
         self.inner
             .session
             .block_on(async move { manager.open_video_source(&id, file_index, label).await })
     }
 
+    #[must_use]
     pub fn file_entries(&self, id: &str) -> Option<Vec<TorrentFileEntry>> {
         let handle = self.handle(id)?;
         handle
@@ -426,6 +432,7 @@ impl TorrentManager {
             .flatten()
     }
 
+    #[must_use]
     pub fn to_view(
         &self,
         id: &str,
@@ -437,7 +444,7 @@ impl TorrentManager {
         let name = handle
             .name()
             .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| "Unnamed torrent".to_string());
+            .unwrap_or_else(|| "Unnamed torrent".to_owned());
         let mut files = self.file_entries(id).unwrap_or_default();
         let (mut status, stats) = self.status_and_stats(id)?;
         let only_files = handle.only_files().unwrap_or_default();
@@ -450,10 +457,10 @@ impl TorrentManager {
         }
         let dir = download_dir.unwrap_or_else(|| handle.output_folder().to_path_buf());
         Some(TorrentView {
-            id: id.to_string(),
-            info_hash: id.to_string(),
+            id: id.to_owned(),
+            info_hash: id.to_owned(),
             name,
-            source_reference: source_reference.to_string(),
+            source_reference: source_reference.to_owned(),
             source_engine: None,
             download_dir: dir,
             status,

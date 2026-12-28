@@ -19,6 +19,7 @@ use crate::media::providers::ProviderService;
 use crate::persistence::Database;
 use crate::playback::PlayerController;
 use crate::search::{SearchPluginManager, SearchRequest};
+use crate::torrent::files::is_blocked_file;
 use crate::torrent::manager::TorrentManager;
 use crate::torrent::metadata::{TorrentInput, parse_torrent_input, torrent_file_infohash};
 use crate::torrent::ownership::DatabaseFileTracker;
@@ -100,6 +101,7 @@ fn restore_library_backup_at(
 }
 
 impl AppPaths {
+    #[must_use]
     pub fn app_default() -> Self {
         let base = dirs::data_dir()
             .or_else(|| dirs::home_dir().map(|h| h.join(".local/share")))
@@ -122,6 +124,7 @@ impl AppPaths {
         }
     }
 
+    #[must_use]
     pub fn custom(data_dir: PathBuf, download_dir: PathBuf) -> Self {
         Self {
             database_path: data_dir.join("library.sqlite3"),
@@ -152,7 +155,7 @@ struct RestoreTarget {
     added_at: i64,
     priority: i64,
     /// True for an explicit user Retry/Resume; false for startup restore,
-    /// which must honour resume_downloads_on_start.
+    /// which must honour `resume_downloads_on_start`.
     resume: bool,
 }
 
@@ -183,10 +186,10 @@ enum PlaybackIdentity {
 }
 
 /// How often automatic plugin update checks run while the app stays open.
-pub const PLUGIN_AUTO_UPDATE_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+pub const PLUGIN_AUTO_UPDATE_INTERVAL: Duration = Duration::from_hours(24);
 
 /// How often the background release check runs while the app stays open.
-pub const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+pub const UPDATE_CHECK_INTERVAL: Duration = Duration::from_hours(24);
 
 pub struct AppCoordinator {
     state: AppState,
@@ -280,7 +283,7 @@ pub(crate) struct PendingOpen {
 }
 
 impl AppCoordinator {
-    pub fn new(paths: AppPaths) -> Result<Self> {
+    pub fn new(paths: &AppPaths) -> Result<Self> {
         log("coordinator", "AppCoordinator::new starting");
         let thumbnail_dir = paths.data_dir.join("thumbnails");
         let mut startup_error: Option<String> = None;
@@ -298,8 +301,7 @@ impl AppCoordinator {
             Err(e) => {
                 log("db", format!("database open failed: {e}"));
                 startup_error = Some(format!(
-                    "database unavailable ({}), running without persistence",
-                    e
+                    "database unavailable ({e}), running without persistence"
                 ));
                 None
             }
@@ -308,7 +310,9 @@ impl AppCoordinator {
         let search_db = db.clone();
         let (mut settings, settings_issues) = library.load_settings_report();
         if settings.download_dir.as_os_str().is_empty() {
-            settings.download_dir = paths.default_download_dir.clone();
+            settings
+                .download_dir
+                .clone_from(&paths.default_download_dir);
         }
         log(
             "coordinator",
@@ -329,7 +333,7 @@ impl AppCoordinator {
             Some(paths.torrent_state_dir.clone()),
         );
         let ownership_tracker = Arc::new(DatabaseFileTracker::new(db.clone()));
-        let manager = TorrentManager::with_tracker(session_config, Some(ownership_tracker))
+        let manager = TorrentManager::with_tracker(&session_config, Some(ownership_tracker))
             .map_err(|e| AppError::Torrent(format!("failed to start torrent engine: {e}")))?;
         log(
             "torrent",
@@ -375,8 +379,12 @@ impl AppCoordinator {
             pending_restores: HashMap::new(),
             cancelled_requests: HashSet::new(),
             next_request_id: 1,
-            last_stats_poll: Instant::now() - Duration::from_secs(10),
-            last_position_save: Instant::now() - Duration::from_secs(10),
+            last_stats_poll: Instant::now()
+                .checked_sub(Duration::from_secs(10))
+                .unwrap_or_else(Instant::now),
+            last_position_save: Instant::now()
+                .checked_sub(Duration::from_secs(10))
+                .unwrap_or_else(Instant::now),
             playback_identity: None,
             player_return_screen: Screen::Home,
             playback_downloads: playback_downloads::PlaybackDownloads::default(),
@@ -390,7 +398,7 @@ impl AppCoordinator {
             local_thumbnail_attempts: HashSet::new(),
             thumbnail_inflight: HashSet::new(),
             local_thumbnail_inflight: HashSet::new(),
-            search: SearchPluginManager::new(&paths.data_dir, db.clone()),
+            search: SearchPluginManager::new(&paths.data_dir, db),
             search_data_dir: paths.data_dir.clone(),
             search_db,
             search_cancel: None,
@@ -433,7 +441,7 @@ impl AppCoordinator {
     pub fn new_local_test(data_dir: PathBuf, download_dir: PathBuf) -> Result<Self> {
         let paths = AppPaths::custom(data_dir, download_dir.clone());
         let thumbnail_dir = paths.data_dir.join("thumbnails");
-        crate::backup::apply_pending_restore(&paths.data_dir);
+        let _ = crate::backup::apply_pending_restore(&paths.data_dir);
         let db = Database::open(&paths.database_path).ok().map(Arc::new);
         let search_db = db.clone();
         let provider_db = db.clone();
@@ -443,7 +451,7 @@ impl AppCoordinator {
         let session_config =
             SessionConfig::local_test(download_dir, Some(([127, 0, 0, 1], 0).into()));
         let ownership_tracker = Arc::new(DatabaseFileTracker::new(ownership_db));
-        let manager = TorrentManager::with_tracker(session_config, Some(ownership_tracker))?;
+        let manager = TorrentManager::with_tracker(&session_config, Some(ownership_tracker))?;
         let (event_tx, event_rx) = mpsc::channel();
         let player = PlayerController::new();
         let mut state = AppState::new(settings);
@@ -471,8 +479,12 @@ impl AppCoordinator {
             pending_restores: HashMap::new(),
             cancelled_requests: HashSet::new(),
             next_request_id: 1,
-            last_stats_poll: Instant::now() - Duration::from_secs(10),
-            last_position_save: Instant::now() - Duration::from_secs(10),
+            last_stats_poll: Instant::now()
+                .checked_sub(Duration::from_secs(10))
+                .unwrap_or_else(Instant::now),
+            last_position_save: Instant::now()
+                .checked_sub(Duration::from_secs(10))
+                .unwrap_or_else(Instant::now),
             playback_identity: None,
             player_return_screen: Screen::Home,
             playback_downloads: playback_downloads::PlaybackDownloads::default(),
@@ -603,17 +615,20 @@ impl AppCoordinator {
     }
 
     /// Application data directory (parent of the thumbnail cache).
+    #[must_use]
     pub fn data_dir(&self) -> &Path {
         self.thumbnail_dir
             .parent()
             .unwrap_or_else(|| Path::new("."))
     }
 
+    #[must_use]
     pub fn thumbnail_for_torrent(&self, info_hash: &str, file_index: usize) -> Option<PathBuf> {
         let path = thumbnails::torrent_thumbnail_path(&self.thumbnail_dir, info_hash, file_index);
         path.exists().then_some(path)
     }
 
+    #[must_use]
     pub fn thumbnail_for_local(&self, source: &Path) -> Option<PathBuf> {
         let path = thumbnails::local_thumbnail_path(&self.thumbnail_dir, source);
         path.exists().then_some(path)
@@ -641,7 +656,7 @@ impl AppCoordinator {
                         })
                         .map(|item| item.info_hash.clone())
                 })
-                .unwrap_or_else(|| torrent_id.to_string());
+                .unwrap_or_else(|| torrent_id.to_owned());
             let path =
                 thumbnails::torrent_last_frame_path(&self.thumbnail_dir, &info_hash, file_index);
             if path.is_file() {
@@ -737,7 +752,7 @@ impl AppCoordinator {
         self.spawn_thumbnail(
             source,
             output,
-            Some((torrent_id.to_string(), file_index)),
+            Some((torrent_id.to_owned(), file_index)),
             None,
         );
     }
@@ -805,12 +820,12 @@ impl AppCoordinator {
     #[doc(hidden)]
     pub fn mark_thumbnail_inflight_for_test(&mut self, info_hash: &str, file_index: usize) {
         self.thumbnail_inflight
-            .insert((info_hash.to_string(), file_index));
+            .insert((info_hash.to_owned(), file_index));
     }
 
     /// Test hook: mark a provider metadata lookup as in flight for an item.
     pub fn mark_metadata_inflight_for_test(&mut self, info_hash: &str) {
-        self.external_inflight.insert(info_hash.to_string());
+        self.external_inflight.insert(info_hash.to_owned());
     }
 
     /// Test hook: deliver an event as if a background worker sent it.
@@ -819,6 +834,7 @@ impl AppCoordinator {
     }
 
     /// Presentation state of a torrent's generated thumbnail.
+    #[must_use]
     pub fn artwork_state_for_torrent(&self, info_hash: &str, file_index: usize) -> ArtworkState {
         let path = thumbnails::torrent_thumbnail_path(&self.thumbnail_dir, info_hash, file_index);
         if path.exists() {
@@ -826,7 +842,7 @@ impl AppCoordinator {
         }
         if self
             .thumbnail_inflight
-            .contains(&(info_hash.to_string(), file_index))
+            .contains(&(info_hash.to_owned(), file_index))
         {
             ArtworkState::Pending
         } else {
@@ -835,6 +851,7 @@ impl AppCoordinator {
     }
 
     /// Presentation state of a local file's generated thumbnail.
+    #[must_use]
     pub fn artwork_state_for_local(&self, source: &Path) -> ArtworkState {
         let path = thumbnails::local_thumbnail_path(&self.thumbnail_dir, source);
         if path.exists() {
@@ -850,18 +867,22 @@ impl AppCoordinator {
         }
     }
 
+    #[must_use]
     pub fn state(&self) -> &AppState {
         &self.state
     }
 
+    #[must_use]
     pub fn manager(&self) -> &TorrentManager {
         &self.manager
     }
 
+    #[must_use]
     pub fn library(&self) -> &LibraryManager {
         &self.library
     }
 
+    #[must_use]
     pub fn player(&self) -> &PlayerController {
         &self.player
     }
@@ -870,6 +891,7 @@ impl AppCoordinator {
         &mut self.player
     }
 
+    #[must_use]
     pub fn event_sender(&self) -> Sender<AppEvent> {
         self.event_tx.clone()
     }
@@ -893,6 +915,7 @@ impl AppCoordinator {
     }
 
     /// Screen Back in the player returns to.
+    #[must_use]
     pub fn player_return_screen(&self) -> Screen {
         self.player_return_screen
     }
@@ -991,7 +1014,7 @@ impl AppCoordinator {
         self.search_db
             .clone()
             .or_else(|| self.library.db().cloned())
-            .ok_or_else(|| "the library database is not available".to_string())
+            .ok_or_else(|| "the library database is not available".to_owned())
     }
 
     /// Write a `.swarmiobackup` of the library database, plugins, posters and
@@ -1033,6 +1056,7 @@ impl AppCoordinator {
         self.spawn_library_backup_inner(target, false);
     }
 
+    #[allow(clippy::panic)] // test hook: injects a worker panic when a test asks for it
     fn spawn_library_backup_inner(&mut self, target: PathBuf, panic_for_test: bool) {
         let Some(db) = self.backup_database().ok() else {
             self.state
@@ -1046,11 +1070,9 @@ impl AppCoordinator {
         std::thread::spawn(move || {
             let mut guard = FailureEventGuard::new(tx.clone(), || AppEvent::BackupCreated {
                 ok: false,
-                message: "Backup failed: worker panicked unexpectedly".to_string(),
+                message: "Backup failed: worker panicked unexpectedly".to_owned(),
             });
-            if panic_for_test {
-                panic!("injected backup worker panic");
-            }
+            assert!(!panic_for_test, "injected backup worker panic");
             let event = match create_library_backup_at(&data_dir, &download_dir, &db, &target) {
                 Ok(manifest) => AppEvent::BackupCreated {
                     ok: true,
@@ -1077,6 +1099,7 @@ impl AppCoordinator {
         self.spawn_library_restore_inner(source, false);
     }
 
+    #[allow(clippy::panic)] // test hook: injects a worker panic when a test asks for it
     fn spawn_library_restore_inner(&mut self, source: PathBuf, panic_for_test: bool) {
         let Some(db) = self.backup_database().ok() else {
             self.state
@@ -1090,11 +1113,9 @@ impl AppCoordinator {
         std::thread::spawn(move || {
             let mut guard = FailureEventGuard::new(tx.clone(), || AppEvent::BackupRestored {
                 ok: false,
-                message: "Restore failed: worker panicked unexpectedly".to_string(),
+                message: "Restore failed: worker panicked unexpectedly".to_owned(),
             });
-            if panic_for_test {
-                panic!("injected restore worker panic");
-            }
+            assert!(!panic_for_test, "injected restore worker panic");
             let event = match restore_library_backup_at(&data_dir, &download_dir, &db, &source) {
                 Ok(manifest) => AppEvent::BackupRestored {
                     ok: true,
@@ -1121,7 +1142,7 @@ impl AppCoordinator {
         if self.state.settings.theme == theme {
             return;
         }
-        self.state.settings.theme = theme.to_string();
+        theme.clone_into(&mut self.state.settings.theme);
         if let Err(e) = self.library.save_settings(&self.state.settings) {
             self.state
                 .error(format!("Failed to save theme preference: {e}"));
@@ -1129,6 +1150,7 @@ impl AppCoordinator {
     }
 
     /// Persisted state of the collapsible left navigation rail.
+    #[must_use]
     pub fn sidebar_collapsed(&self) -> bool {
         self.library
             .db()
@@ -1377,10 +1399,7 @@ impl AppCoordinator {
     ) -> Option<String> {
         log(
             "torrent",
-            format!(
-                "submit reference={} download_dir={:?}",
-                reference, download_dir
-            ),
+            format!("submit reference={reference} download_dir={download_dir:?}"),
         );
         let input = match parse_torrent_input(&reference) {
             Ok(input) => input,
@@ -1479,7 +1498,7 @@ impl AppCoordinator {
         crate::logging::with_scope("cmd", || {
             log("command", format!("{command:?}"));
             match command {
-                Command::OpenLocalFile { path } => self.open_local(path, 0.0),
+                Command::OpenLocalFile { path } => self.open_local(&path, 0.0),
                 Command::AddTorrent {
                     reference,
                     download_dir,
@@ -1651,7 +1670,7 @@ impl AppCoordinator {
                 Command::SearchInstallPluginFromUrl { url } => {
                     self.state.search.plugin_message = None;
                     self.state.search.plugin_progress = Some(PluginProgress {
-                        label: "Installing plugin".to_string(),
+                        label: "Installing plugin".to_owned(),
                         done: 0,
                         total: 1,
                         current: url.clone(),
@@ -1665,9 +1684,9 @@ impl AppCoordinator {
                     self.state.search.plugin_progress =
                         (!urls.is_empty()).then(|| PluginProgress {
                             label: if total == 1 {
-                                "Installing plugin".to_string()
+                                "Installing plugin".to_owned()
                             } else {
-                                "Installing plugins".to_string()
+                                "Installing plugins".to_owned()
                             },
                             done: 0,
                             total,
@@ -1678,7 +1697,7 @@ impl AppCoordinator {
                 Command::SearchInstallPluginFromFile { path } => {
                     self.state.search.plugin_message = None;
                     self.state.search.plugin_progress = Some(PluginProgress {
-                        label: "Installing plugin".to_string(),
+                        label: "Installing plugin".to_owned(),
                         done: 0,
                         total: 1,
                         current: path.display().to_string(),
@@ -1802,11 +1821,11 @@ impl AppCoordinator {
                         self.state
                             .error(format!("no installed plugin named '{engine}'"));
                         self.state.search.plugin_tests.insert(
-                            engine.clone(),
+                            engine,
                             PluginTestState {
                                 running: false,
                                 report: None,
-                                error: Some("Plugin is no longer installed".to_string()),
+                                error: Some("Plugin is no longer installed".to_owned()),
                             },
                         );
                         return;
@@ -1833,14 +1852,14 @@ impl AppCoordinator {
                 }
                 Command::SearchCheckPluginUpdates => {
                     self.state.search.plugin_message =
-                        Some(("Checking plugin updates...".to_string(), false));
+                        Some(("Checking plugin updates...".to_owned(), false));
                     self.state.search.plugins_checking_updates = true;
                     self.spawn_plugin_updates_check_notifying();
                 }
                 Command::SearchSetContentCategory { category } => {
                     self.set_content_category(category);
                 }
-                Command::SearchSetSort { sort } => self.set_search_sort(sort),
+                Command::SearchSetSort { sort } => self.set_search_sort(&sort),
                 Command::SearchSetMinSeeders { min_seeders } => {
                     self.state.search.min_seeders = min_seeders.max(0);
                 }
@@ -1854,7 +1873,7 @@ impl AppCoordinator {
                         let custom = custom.trim();
                         if !custom.is_empty() {
                             self.state.search.audio_language = DiscoverAudioLanguage::Any;
-                            self.state.search.audio_language_custom = Some(custom.to_string());
+                            self.state.search.audio_language_custom = Some(custom.to_owned());
                         }
                     } else if let Some(parsed) = DiscoverAudioLanguage::parse(&language) {
                         self.state.search.audio_language = parsed;
@@ -1993,7 +2012,7 @@ impl AppCoordinator {
         self.state.player.available_subtitles = available_subtitles;
     }
 
-    fn open_local(&mut self, path: PathBuf, position: f64) {
+    fn open_local(&mut self, path: &Path, position: f64) {
         log(
             "player",
             format!(
@@ -2009,12 +2028,12 @@ impl AppCoordinator {
         self.save_playback_position(true);
         match self.player.open_local_at(&path, position) {
             Ok(()) => {
-                let title = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_else(|| path.to_string_lossy().to_string());
+                let title = path.file_name().map_or_else(
+                    || path.to_string_lossy().to_string(),
+                    |n| n.to_string_lossy().to_string(),
+                );
                 self.playback_identity = Some(PlaybackIdentity::Local {
-                    path: path.clone(),
+                    path: path.to_path_buf(),
                     title: title.clone(),
                 });
                 if self.state.settings.autoplay_on_open {
@@ -2047,8 +2066,12 @@ impl AppCoordinator {
             self.state.error("Torrent not found");
             return;
         };
-        if !view.files.iter().any(|f| f.file_index == file_index) {
+        let Some(file) = view.files.iter().find(|f| f.file_index == file_index) else {
             self.state.error("Selected file does not exist in torrent");
+            return;
+        };
+        if is_blocked_file(Path::new(&file.relative_path)) {
+            self.state.error(blocked_file_message(&file.relative_path));
             return;
         }
         if let Err(e) = self.manager.select_file(torrent_id, file_index) {
@@ -2080,6 +2103,16 @@ impl AppCoordinator {
         }
         let mut selected = view.selected_file_indices();
         let was_selected = selected.contains(&file_index);
+        if !was_selected {
+            let Some(file) = view.files.iter().find(|f| f.file_index == file_index) else {
+                self.state.error("Selected file does not exist in torrent");
+                return;
+            };
+            if is_blocked_file(Path::new(&file.relative_path)) {
+                self.state.error(blocked_file_message(&file.relative_path));
+                return;
+            }
+        }
         if was_selected {
             selected.retain(|idx| *idx != file_index);
         } else {
@@ -2108,14 +2141,32 @@ impl AppCoordinator {
             self.state.error("Torrent not found");
             return;
         };
-        let known: Vec<usize> = view
+        let requested: Vec<&TorrentFileEntry> = view
             .files
             .iter()
-            .map(|f| f.file_index)
-            .filter(|index| file_indices.contains(index))
+            .filter(|f| file_indices.contains(&f.file_index))
             .collect();
+        let blocked: Vec<&str> = if selected {
+            requested
+                .iter()
+                .filter(|f| is_blocked_file(Path::new(&f.relative_path)))
+                .map(|f| f.relative_path.as_str())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let known: Vec<usize> = requested
+            .iter()
+            .filter(|f| !selected || !is_blocked_file(Path::new(&f.relative_path)))
+            .map(|f| f.file_index)
+            .collect();
+        if !blocked.is_empty() {
+            self.state.error(blocked_selection_message(&blocked));
+        }
         if known.is_empty() {
-            self.state.error("No files selected by that action");
+            if blocked.is_empty() {
+                self.state.error("No files selected by that action");
+            }
             return;
         }
         let mut selection = view.selected_file_indices();
@@ -2148,7 +2199,15 @@ impl AppCoordinator {
             .map(|f| f.file_index)
             .collect();
         if videos.is_empty() {
-            self.state.error("No video files in this torrent");
+            if view
+                .files
+                .iter()
+                .any(|f| is_blocked_file(Path::new(&f.relative_path)))
+            {
+                self.state.error(MALWARE_TORRENT_MESSAGE);
+            } else {
+                self.state.error("No video files in this torrent");
+            }
             return;
         }
         let primary = view
@@ -2185,6 +2244,40 @@ impl AppCoordinator {
         };
         selected.sort_unstable();
         selected.dedup();
+        // Last line of defence: a blocked file can never reach the engine,
+        // even from older persisted selections or a caller that skipped the
+        // per-command checks above.
+        let blocked: Vec<&str> = selected
+            .iter()
+            .filter_map(|index| view.files.iter().find(|f| f.file_index == *index))
+            .filter(|f| is_blocked_file(Path::new(&f.relative_path)))
+            .map(|f| f.relative_path.as_str())
+            .collect();
+        if !blocked.is_empty() {
+            let rejected: Vec<usize> = selected
+                .iter()
+                .copied()
+                .filter(|index| {
+                    view.files
+                        .iter()
+                        .find(|f| f.file_index == *index)
+                        .is_some_and(|f| is_blocked_file(Path::new(&f.relative_path)))
+                })
+                .collect();
+            selected.retain(|index| !rejected.contains(index));
+            if let Some(view) = self.state.torrent_mut(torrent_id) {
+                for file in &mut view.files {
+                    if rejected.contains(&file.file_index) {
+                        file.selected = false;
+                    }
+                }
+            }
+            self.state.error(blocked_selection_message(&blocked));
+            if selected.is_empty() {
+                self.persist_torrent(torrent_id);
+                return;
+            }
+        }
         if let Err(e) = self.manager.select_files(torrent_id, &selected) {
             self.state.error(e.to_string());
             return;
@@ -2239,6 +2332,17 @@ impl AppCoordinator {
         if selected.is_empty() {
             self.state
                 .error("Select at least one video file before starting the download");
+            return;
+        }
+        let blocked: Vec<&str> = view
+            .files
+            .iter()
+            .filter(|f| selected.contains(&f.file_index))
+            .filter(|f| is_blocked_file(Path::new(&f.relative_path)))
+            .map(|f| f.relative_path.as_str())
+            .collect();
+        if !blocked.is_empty() {
+            self.state.error(blocked_selection_message(&blocked));
             return;
         }
         if let Err(e) = self.manager.select_files(torrent_id, &selected) {
@@ -2296,8 +2400,7 @@ impl AppCoordinator {
         let engine_failed = self
             .manager
             .status_and_stats(torrent_id)
-            .map(|(status, _)| status == TorrentStatus::Failed)
-            .unwrap_or(false);
+            .is_some_and(|(status, _)| status == TorrentStatus::Failed);
         if self.manager.handle(torrent_id).is_none() || engine_failed {
             // The torrent failed before a handle was created (e.g. startup
             // re-resolution failed) or its engine handle is in the fatal
@@ -2360,7 +2463,7 @@ impl AppCoordinator {
         let deleted_cleanup = if delete_files {
             self.delete_all_managed_downloads()
         } else {
-            crate::coordinator::cleanup::ManagedDeleteSummary::default()
+            cleanup::ManagedDeleteSummary::default()
         };
         self.state.torrents.clear();
         self.state.selected_torrent = None;
@@ -2388,12 +2491,9 @@ impl AppCoordinator {
             self.state
                 .error(format!("Could not clear playback history: {e}"));
         }
-        if !delete_files {
-            self.state
-                .notify("Home and Library cleared; downloaded files were kept");
-        } else {
+        if delete_files {
             let deleted = if deleted_cleanup.deleted == 1 {
-                "1 downloaded file deleted".to_string()
+                "1 downloaded file deleted".to_owned()
             } else {
                 format!("{} downloaded files deleted", deleted_cleanup.deleted)
             };
@@ -2406,6 +2506,9 @@ impl AppCoordinator {
                 self.state
                     .notify(format!("Home and Library cleared; {deleted}"));
             }
+        } else {
+            self.state
+                .notify("Home and Library cleared; downloaded files were kept");
         }
     }
 
@@ -2506,7 +2609,7 @@ impl AppCoordinator {
             self.state.error("That library item no longer exists");
             return;
         };
-        let Some(reference) = item.origin_reference().map(str::to_string) else {
+        let Some(reference) = item.origin_reference().map(str::to_owned) else {
             self.state
                 .error("Source unavailable: this item has no saved magnet link or torrent address");
             return;
@@ -2599,7 +2702,7 @@ impl AppCoordinator {
                 item.info_hash == view.info_hash && item.video.torrent_file_index == file_index
             })
             .and_then(|item| item.origin_reference())
-            .map(str::to_string);
+            .map(str::to_owned);
         let reference = item_reference.or_else(|| {
             (!view.source_reference.trim().is_empty()).then(|| view.source_reference.clone())
         });
@@ -2668,7 +2771,7 @@ impl AppCoordinator {
         self.pending.insert(
             request_id.clone(),
             PendingRequest {
-                provisional_id: torrent_id.to_string(),
+                provisional_id: torrent_id.to_owned(),
                 source_engine: view.source_engine.clone(),
                 restore: Some(RestoreTarget {
                     selected_file: view.selected_file,
@@ -2693,16 +2796,19 @@ impl AppCoordinator {
     }
 
     /// Installed search plugins (from the manager; cheap to call from UI).
+    #[must_use]
     pub fn search_plugins(&self) -> &[crate::search::InstalledPlugin] {
         self.search.plugins()
     }
 
     /// Directory holding installed search plugin `.py` files.
-    pub fn search_plugins_dir(&self) -> &std::path::Path {
+    #[must_use]
+    pub fn search_plugins_dir(&self) -> &Path {
         &self.search.paths().engines_dir
     }
 
     /// Per `(engine, category)` reliability scores the search queue is ordered by.
+    #[must_use]
     pub fn search_reliability(&self) -> Vec<(String, String, crate::search::Reliability)> {
         self.search.reliability_snapshot()
     }
@@ -2716,7 +2822,7 @@ impl AppCoordinator {
         }
         let details = disabled
             .iter()
-            .map(|plugin| plugin.summary())
+            .map(super::search::manager::AutoDisabledPlugin::summary)
             .collect::<Vec<_>>()
             .join("; ");
         let message = format!(
@@ -2734,7 +2840,7 @@ impl AppCoordinator {
     pub fn search_runtime_status(&self) -> std::result::Result<String, String> {
         match self.search.python() {
             Ok(runtime) => Ok(format!("Python {}", runtime.version)),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(error.to_owned()),
         }
     }
 
@@ -2748,7 +2854,7 @@ impl AppCoordinator {
             let mut guard =
                 FailureEventGuard::new(tx.clone(), move || AppEvent::SearchPluginsChanged {
                     ok: false,
-                    message: "Loading plugins failed unexpectedly".to_string(),
+                    message: "Loading plugins failed unexpectedly".to_owned(),
                     op: PluginOp::Background,
                 });
             let mut manager = SearchPluginManager::new(&data_dir, db);
@@ -2786,6 +2892,7 @@ impl AppCoordinator {
         self.spawn_search_plugin_refresh_notifying_inner(op, false);
     }
 
+    #[allow(clippy::panic)] // test hook: injects a worker panic when a test asks for it
     fn spawn_search_plugin_refresh_notifying_inner(&self, op: PluginOp, panic_for_test: bool) {
         let data_dir = self.search_data_dir.clone();
         let db = self.search_db.clone();
@@ -2794,12 +2901,10 @@ impl AppCoordinator {
             let mut guard =
                 FailureEventGuard::new(tx.clone(), move || AppEvent::SearchPluginsChanged {
                     ok: false,
-                    message: "Reloading plugins failed unexpectedly".to_string(),
+                    message: "Reloading plugins failed unexpectedly".to_owned(),
                     op,
                 });
-            if panic_for_test {
-                panic!("injected plugin refresh worker panic");
-            }
+            assert!(!panic_for_test, "injected plugin refresh worker panic");
             let mut manager = SearchPluginManager::new(&data_dir, db);
             manager.refresh();
             let count = manager
@@ -2826,7 +2931,7 @@ impl AppCoordinator {
         std::thread::spawn(move || {
             let mut guard =
                 FailureEventGuard::new(tx.clone(), || AppEvent::PluginAutoUpdateFinished {
-                    message: "Automatic plugin update failed unexpectedly.".to_string(),
+                    message: "Automatic plugin update failed unexpectedly.".to_owned(),
                 });
             let mut manager = SearchPluginManager::new(&data_dir, db);
             let summary = manager.update_all_from_sources();
@@ -2849,7 +2954,7 @@ impl AppCoordinator {
         std::thread::spawn(move || {
             let mut guard = FailureEventGuard::new(tx.clone(), || AppEvent::SearchPluginsChanged {
                 ok: false,
-                message: "Installing plugins failed unexpectedly".to_string(),
+                message: "Installing plugins failed unexpectedly".to_owned(),
                 op: PluginOp::Management,
             });
             // Deduplicate exact URLs (the UI parser already does this, but the
@@ -2858,13 +2963,13 @@ impl AppCoordinator {
             for url in urls {
                 let url = url.trim();
                 if !url.is_empty() && !unique_urls.iter().any(|existing| existing == url) {
-                    unique_urls.push(url.to_string());
+                    unique_urls.push(url.to_owned());
                 }
             }
             if unique_urls.is_empty() {
                 let _ = tx.send(AppEvent::SearchPluginsChanged {
                     ok: false,
-                    message: "Enter one or more plugin URLs".to_string(),
+                    message: "Enter one or more plugin URLs".to_owned(),
                     op: PluginOp::Management,
                 });
                 guard.disarm();
@@ -2879,14 +2984,14 @@ impl AppCoordinator {
                     plugin
                         .source_url
                         .as_ref()
-                        .map(|url| (url.trim().to_string(), plugin.name.clone()))
+                        .map(|url| (url.trim().to_owned(), plugin.name.clone()))
                 })
                 .collect();
 
             if unique_urls.len() == 1 {
                 let url = &unique_urls[0];
                 let _ = tx.send(AppEvent::PluginProgress {
-                    label: "Installing plugin".to_string(),
+                    label: "Installing plugin".to_owned(),
                     done: 0,
                     total: 1,
                     current: url.clone(),
@@ -2929,7 +3034,7 @@ impl AppCoordinator {
             let mut failures: Vec<String> = Vec::new();
             for (index, url) in unique_urls.iter().enumerate() {
                 let _ = tx.send(AppEvent::PluginProgress {
-                    label: "Installing plugins".to_string(),
+                    label: "Installing plugins".to_owned(),
                     done: index,
                     total: unique_urls.len(),
                     current: url.clone(),
@@ -2997,7 +3102,7 @@ impl AppCoordinator {
             let mut guard =
                 FailureEventGuard::new(tx.clone(), move || AppEvent::PluginTestFinished {
                     engine: engine_for_failure,
-                    outcome: Err("Plugin self-test failed unexpectedly".to_string()),
+                    outcome: Err("Plugin self-test failed unexpectedly".to_owned()),
                 });
             let manager = SearchPluginManager::new(&data_dir, db);
             let outcome = manager.test_plugin(&engine);
@@ -3014,7 +3119,7 @@ impl AppCoordinator {
         std::thread::spawn(move || {
             let mut guard = FailureEventGuard::new(tx.clone(), || AppEvent::SearchPluginsChanged {
                 ok: false,
-                message: "Updating the plugin failed unexpectedly".to_string(),
+                message: "Updating the plugin failed unexpectedly".to_owned(),
                 op: PluginOp::Management,
             });
             let mut manager = SearchPluginManager::new(&data_dir, db);
@@ -3040,7 +3145,7 @@ impl AppCoordinator {
         std::thread::spawn(move || {
             let mut guard = FailureEventGuard::new(tx.clone(), || AppEvent::SearchPluginsChanged {
                 ok: false,
-                message: "Checking plugin updates failed unexpectedly".to_string(),
+                message: "Checking plugin updates failed unexpectedly".to_owned(),
                 op: PluginOp::CheckUpdates,
             });
             let mut manager = SearchPluginManager::new(&data_dir, db);
@@ -3071,7 +3176,7 @@ impl AppCoordinator {
         std::thread::spawn(move || {
             let mut guard = FailureEventGuard::new(tx.clone(), || AppEvent::SearchPluginsChanged {
                 ok: false,
-                message: "Installing the plugin failed unexpectedly".to_string(),
+                message: "Installing the plugin failed unexpectedly".to_owned(),
                 op: PluginOp::Management,
             });
             let mut manager = SearchPluginManager::new(&data_dir, db);
@@ -3100,7 +3205,7 @@ impl AppCoordinator {
     }
 
     fn start_search(&mut self) {
-        let query = self.state.search.query.trim().to_string();
+        let query = self.state.search.query.trim().to_owned();
         if query.is_empty() {
             self.state.error("Enter something to search for");
             return;
@@ -3137,11 +3242,11 @@ impl AppCoordinator {
         if targets.is_empty() {
             self.state.search.running = false;
             let message = if self.search.plugins().is_empty() {
-                "No search plugins installed yet".to_string()
+                "No search plugins installed yet".to_owned()
             } else if let Some(runtime_error) = self.search.runtime_error() {
-                runtime_error.to_string()
+                runtime_error.to_owned()
             } else if let Err(runtime_error) = self.search.python() {
-                runtime_error.to_string()
+                runtime_error.to_owned()
             } else {
                 format!("No enabled plugin supports the category '{category}'")
             };
@@ -3156,7 +3261,7 @@ impl AppCoordinator {
         self.state.search.running = true;
         self.state.search.engines_total = targets.len();
         let cancel = Arc::new(AtomicBool::new(false));
-        self.search_cancel = Some(cancel.clone());
+        self.search_cancel = Some(Arc::clone(&cancel));
         log(
             "search",
             format!(
@@ -3220,6 +3325,10 @@ impl AppCoordinator {
             self.state.error("Selected file does not exist in torrent");
             return;
         };
+        if is_blocked_file(Path::new(&file.relative_path)) {
+            self.state.error(blocked_file_message(&file.relative_path));
+            return;
+        }
         if self.manager.handle(torrent_id).is_none() {
             if self.state.cleaned_torrents.contains(&view.info_hash)
                 || self.is_torrent_cleaned(&view.info_hash)
@@ -3271,11 +3380,11 @@ impl AppCoordinator {
         self.pending_play_position = start_position;
         self.prepare_playback_subtitles(torrent_id, file_index);
         let manager = self.manager.clone();
-        let registry = self.player.stream_registry().clone();
+        let registry = Arc::clone(self.player.stream_registry());
         let runtime = self.manager.session().runtime_handle();
         let runtime_for_task = runtime.clone();
         let events = self.event_tx.clone();
-        let id = torrent_id.to_string();
+        let id = torrent_id.to_owned();
         let label_for_task = label.clone();
         runtime.spawn(async move {
             match manager
@@ -3329,14 +3438,14 @@ impl AppCoordinator {
             }
             let fallback_allowed = matches!(
                 status,
-                None | Some(TorrentStatus::Completed) | Some(TorrentStatus::Failed)
+                None | Some(TorrentStatus::Completed | TorrentStatus::Failed)
             );
             if fallback_allowed && self.open_history_fallback(entry) {
                 return;
             }
             self.play_torrent(torrent_id, file_index, resume);
         } else if let Some(path) = &entry.source_path {
-            self.open_local(PathBuf::from(path), resume.unwrap_or(0.0));
+            self.open_local(Path::new(&path), resume.unwrap_or(0.0));
         } else {
             self.state
                 .error("This history entry has no playable source");
@@ -3361,7 +3470,7 @@ impl AppCoordinator {
             ),
         );
         let resume = crate::library::manager::resume_position(entry.position, entry.duration);
-        self.open_local(path, resume.unwrap_or(0.0));
+        self.open_local(&path, resume.unwrap_or(0.0));
         true
     }
 
@@ -3483,8 +3592,7 @@ impl AppCoordinator {
             .filter(|t| {
                 playback_targets
                     .as_ref()
-                    .map(|targets| targets.contains(&t.id))
-                    .unwrap_or(true)
+                    .is_none_or(|targets| targets.contains(&t.id))
             })
             .map(|t| (t.id.clone(), t.priority, t.added_at))
             .collect();
@@ -3516,7 +3624,7 @@ impl AppCoordinator {
             match self
                 .manager
                 .select_files(&id, &selected)
-                .and_then(|_| self.manager.start_download(&id))
+                .and_then(|()| self.manager.start_download(&id))
             {
                 Ok(()) => {
                     if let Some(v) = self.state.torrent_mut(&id) {
@@ -3546,7 +3654,7 @@ impl AppCoordinator {
         }
     }
 
-    pub fn play_local_for_test(&mut self, path: PathBuf) {
+    pub fn play_local_for_test(&mut self, path: &Path) {
         if !self.player.has_backend() {
             let _ = self
                 .player
@@ -3669,17 +3777,13 @@ impl AppCoordinator {
                     .as_ref()
                     .and_then(|r| r.selected_file)
                     .filter(|sel| available(*sel));
-                let mut selected_files: Vec<usize> = pending
-                    .restore
-                    .as_ref()
-                    .map(|r| {
-                        r.selected_files
-                            .iter()
-                            .copied()
-                            .filter(|idx| available(*idx))
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let mut selected_files: Vec<usize> = pending.restore.as_ref().map_or_default(|r| {
+                    r.selected_files
+                        .iter()
+                        .copied()
+                        .filter(|idx| available(*idx))
+                        .collect()
+                });
                 // New torrents with exactly one video file are unambiguous: select
                 // it automatically and start it so playback can begin right away.
                 // Multi-video torrents keep the manual selection screen.
@@ -3714,14 +3818,12 @@ impl AppCoordinator {
                 for f in &mut files {
                     f.selected = selected_files.contains(&f.file_index);
                 }
-                let added = pending
-                    .restore
-                    .as_ref()
-                    .map(|r| r.added_at)
-                    .unwrap_or(added_at);
-                let priority = pending.restore.as_ref().map(|r| r.priority).unwrap_or(0);
+                let added = pending.restore.as_ref().map_or(added_at, |r| r.added_at);
+                let priority = pending.restore.as_ref().map_or(0, |r| r.priority);
                 let status = if let Some(restore) = &pending.restore {
-                    if !selected_files.is_empty() {
+                    if selected_files.is_empty() {
+                        TorrentStatus::AwaitingSelection
+                    } else {
                         let should_resume =
                             crate::library::manager::should_resume(restore.saved_status);
                         if restore.resume
@@ -3733,8 +3835,6 @@ impl AppCoordinator {
                         } else {
                             restore.saved_status
                         }
-                    } else {
-                        TorrentStatus::AwaitingSelection
                     }
                 } else if auto_video.is_some() {
                     TorrentStatus::Queued
@@ -3750,7 +3850,7 @@ impl AppCoordinator {
                 }
                 let view = TorrentView {
                     id: id.clone(),
-                    info_hash: info_hash.clone(),
+                    info_hash,
                     name,
                     source_reference,
                     source_engine: pending.source_engine.clone(),
@@ -3783,8 +3883,7 @@ impl AppCoordinator {
                     let (media_name, media_files) = self
                         .state
                         .torrent(&id)
-                        .map(|v| (v.name.clone(), v.files.clone()))
-                        .unwrap_or_default();
+                        .map_or_default(|v| (v.name.clone(), v.files.clone()));
                     self.register_media_for_torrent(&id, &media_name, &media_files, &request_id);
                 }
                 if was_selected || pending.restore.is_some() {
@@ -3826,9 +3925,7 @@ impl AppCoordinator {
                 self.enforce_queue();
                 let playback_idle = matches!(
                     self.state.player.status,
-                    crate::core::state::PlaybackStatus::Idle
-                        | crate::core::state::PlaybackStatus::Ended
-                        | crate::core::state::PlaybackStatus::Failed
+                    PlaybackStatus::Idle | PlaybackStatus::Ended | PlaybackStatus::Failed
                 );
                 let want_autoplay = pending
                     .autoplay
@@ -4205,7 +4302,7 @@ impl AppCoordinator {
                 outcome,
                 prefetched_torrent,
             } => {
-                self.handle_inspection_finished(request_id, key, outcome, prefetched_torrent);
+                self.handle_inspection_finished(request_id, &key, outcome, prefetched_torrent);
             }
             AppEvent::ArtworkReady {
                 info_hash,
@@ -4228,7 +4325,7 @@ impl AppCoordinator {
                 self.handle_external_metadata_finished(&info_hash, *outcome);
             }
             AppEvent::ProviderTestFinished { provider, result } => {
-                self.handle_provider_test_finished(provider, result);
+                self.handle_provider_test_finished(provider, &result);
             }
             AppEvent::AvailabilityFinished { item_id, outcome } => {
                 self.handle_availability_finished(&item_id, outcome);
@@ -4418,8 +4515,7 @@ impl AppCoordinator {
             let name = self
                 .state
                 .torrent(&id)
-                .map(|v| v.name.clone())
-                .unwrap_or_else(|| id.clone());
+                .map_or_else(|| id.clone(), |v| v.name.clone());
             log(
                 "torrent",
                 format!("download completed id={id} name={name:?}"),
@@ -4429,8 +4525,7 @@ impl AppCoordinator {
             let info_hash = self
                 .state
                 .torrent(&id)
-                .map(|v| v.info_hash.clone())
-                .unwrap_or_else(|| id.clone());
+                .map_or_else(|| id.clone(), |v| v.info_hash.clone());
             self.refresh_managed_fingerprints(&info_hash);
             self.cleanup_managed_downloads("download completed");
             changed = true;
@@ -4531,6 +4626,7 @@ impl AppCoordinator {
             .collect()
     }
 
+    #[must_use]
     pub fn local_entries(&self) -> Vec<LibraryEntry> {
         let mut entries: Vec<LibraryEntry> = self
             .state
@@ -4553,7 +4649,7 @@ impl AppCoordinator {
                     total_bytes: 0,
                     download_bps: 0,
                     upload_bps: 0,
-                    download_dir: path.parent().map(|p| p.to_path_buf()).unwrap_or_default(),
+                    download_dir: path.parent().map_or_default(Path::to_path_buf),
                     file_index: None,
                     local_path: Some(path),
                     is_local: true,
@@ -4600,13 +4696,34 @@ impl AppCoordinator {
             );
             return;
         }
-        let session = self.manager.session().session().clone();
+        let session = Arc::clone(self.manager.session().session());
         let runtime = self.manager.session().runtime_handle();
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             runtime.block_on(async move {
                 session.stop().await;
             });
         }));
+    }
+}
+
+/// Shown when a torrent carries only executables/archives and no video.
+const MALWARE_TORRENT_MESSAGE: &str = "This torrent contains only executable or archive files, no video — it is likely malware. Do not open any file it downloaded.";
+
+fn blocked_file_message(name: &str) -> String {
+    format!(
+        "Blocked {name}: executable and archive files are never downloaded because torrent payloads like this are usually malware"
+    )
+}
+
+fn blocked_selection_message(blocked: &[&str]) -> String {
+    let first = blocked.first().copied().unwrap_or("file");
+    if blocked.len() == 1 {
+        blocked_file_message(first)
+    } else {
+        format!(
+            "Blocked {} executable/archive files (including {first}): torrent payloads like this are usually malware",
+            blocked.len()
+        )
     }
 }
 
@@ -4633,6 +4750,112 @@ impl Drop for AppCoordinator {
             self.stop_torrent_session_best_effort();
             log("shutdown", "AppCoordinator drop shutdown complete");
         }
+    }
+}
+
+#[cfg(test)]
+mod malware_guard_tests {
+    use super::*;
+    use crate::core::state::{DownloadStats, TorrentFileEntry, TorrentStatus, TorrentView};
+
+    fn coordinator_with(files: &[(&str, bool)]) -> (AppCoordinator, tempfile::TempDir) {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut coord =
+            AppCoordinator::new_local_test(tmp.path().join("data"), tmp.path().join("downloads"))
+                .unwrap();
+        coord.state.torrents = vec![TorrentView {
+            id: "t1".into(),
+            info_hash: "hash".into(),
+            name: "show".into(),
+            source_reference: "magnet:?xt=urn:btih:hash".into(),
+            source_engine: None,
+            download_dir: tmp.path().join("downloads"),
+            status: TorrentStatus::AwaitingSelection,
+            priority: 0,
+            files: files
+                .iter()
+                .enumerate()
+                .map(|(index, (path, is_video))| TorrentFileEntry {
+                    file_index: index,
+                    relative_path: (*path).to_owned(),
+                    size: 10,
+                    selected: false,
+                    is_video: *is_video,
+                })
+                .collect(),
+            selected_file: None,
+            stats: DownloadStats::default(),
+            error: None,
+            added_at: 0,
+            updated_at: 0,
+        }];
+        coord.state.selected_torrent = Some("t1".into());
+        (coord, tmp)
+    }
+
+    fn notification(coord: &AppCoordinator) -> String {
+        coord
+            .state
+            .notification
+            .as_ref()
+            .map_or_default(|n| n.message.clone())
+    }
+
+    #[test]
+    fn blocks_selecting_executable_and_archive_files() {
+        let (mut coord, _tmp) = coordinator_with(&[
+            ("Devils.Crest.S01E01.mkv", true),
+            ("Devils.Crest.S01E01.zip", false),
+            ("setup.exe", false),
+        ]);
+        coord.toggle_file_selection("t1", 1);
+        assert!(notification(&coord).contains("Blocked"));
+        assert!(!coord.state.torrents[0].files[1].selected);
+
+        coord.toggle_file_selection("t1", 2);
+        assert!(notification(&coord).contains("Blocked"));
+        assert!(!coord.state.torrents[0].files[2].selected);
+    }
+
+    #[test]
+    fn batch_selection_skips_blocked_files() {
+        let (mut coord, _tmp) = coordinator_with(&[
+            ("episode.mkv", true),
+            ("dropper.exe", false),
+            ("payload.zip", false),
+        ]);
+        coord.set_file_selection("t1", &[1, 2], true);
+        assert!(!coord.state.torrents[0].files[1].selected);
+        assert!(!coord.state.torrents[0].files[2].selected);
+        assert!(notification(&coord).contains("Blocked"));
+    }
+
+    #[test]
+    fn malware_only_torrent_reports_malware_message() {
+        let (mut coord, _tmp) =
+            coordinator_with(&[("Devils.Crest.S01E01.zip", false), ("setup.exe", false)]);
+        coord.select_all_videos("t1");
+        assert!(notification(&coord).contains("likely malware"));
+    }
+
+    #[test]
+    fn start_download_refuses_persisted_blocked_selection() {
+        let (mut coord, _tmp) = coordinator_with(&[("episode.mkv", true), ("setup.exe", false)]);
+        coord.state.torrents[0].files[0].selected = true;
+        coord.state.torrents[0].files[1].selected = true;
+        coord.start_download("t1");
+        assert!(notification(&coord).contains("Blocked"));
+        assert_eq!(
+            coord.state.torrents[0].status,
+            TorrentStatus::AwaitingSelection
+        );
+    }
+
+    #[test]
+    fn apply_selection_filters_blocked_files() {
+        let (mut coord, _tmp) = coordinator_with(&[("episode.mkv", true), ("evil.exe", false)]);
+        coord.apply_file_selection("t1", vec![0, 1], Some(0));
+        assert!(!coord.state.torrents[0].files[1].selected);
     }
 }
 
@@ -4683,7 +4906,7 @@ mod artwork_state_tests {
         );
         // Once a generation thread is registered the same key is actively
         // pending.
-        coord.thumbnail_inflight.insert(("hashb".to_string(), 0));
+        coord.thumbnail_inflight.insert(("hashb".to_owned(), 0));
         assert_eq!(
             coord.artwork_state_for_torrent("hashb", 0),
             ArtworkState::Pending
@@ -4693,8 +4916,8 @@ mod artwork_state_tests {
     #[test]
     fn failed_generation_settles_to_unavailable_and_keeps_the_attempt() {
         let (mut coord, _tmp) = coordinator();
-        coord.thumbnail_inflight.insert(("hashc".to_string(), 0));
-        coord.thumbnail_attempts.insert(("hashc".to_string(), 0));
+        coord.thumbnail_inflight.insert(("hashc".to_owned(), 0));
+        coord.thumbnail_attempts.insert(("hashc".to_owned(), 0));
         coord.apply_event(AppEvent::ThumbnailFailed {
             torrent_id: None,
             file_index: Some(0),
@@ -4702,7 +4925,7 @@ mod artwork_state_tests {
         });
         // A failure without a torrent id cannot clear a torrent key, but the
         // local path form must clear the local in-flight entry.
-        let local = std::path::PathBuf::from("/tmp/movie.mkv");
+        let local = PathBuf::from("/tmp/movie.mkv");
         coord.local_thumbnail_inflight.insert(local.clone());
         coord.local_thumbnail_attempts.insert(local.clone());
         coord.apply_event(AppEvent::ThumbnailFailed {
@@ -4724,11 +4947,11 @@ mod artwork_state_tests {
     #[test]
     fn stale_completion_for_a_removed_torrent_is_ignored() {
         let (mut coord, _tmp) = coordinator();
-        coord.thumbnail_inflight.insert(("gone".to_string(), 0));
+        coord.thumbnail_inflight.insert(("gone".to_owned(), 0));
         // The torrent no longer exists in state, so the id cannot be mapped to
         // an info hash; the event must not panic or touch other entries.
         coord.apply_event(AppEvent::ThumbnailReady {
-            torrent_id: Some("missing-torrent".to_string()),
+            torrent_id: Some("missing-torrent".to_owned()),
             file_index: Some(0),
             local_path: None,
         });
@@ -4742,7 +4965,7 @@ mod artwork_state_tests {
     #[test]
     fn local_failure_does_not_restart_generation() {
         let (mut coord, _tmp) = coordinator();
-        let local = std::path::PathBuf::from("/tmp/failing.mkv");
+        let local = PathBuf::from("/tmp/failing.mkv");
         coord.local_thumbnail_attempts.insert(local.clone());
         coord.local_thumbnail_inflight.insert(local.clone());
         coord.apply_event(AppEvent::ThumbnailFailed {
@@ -4766,16 +4989,16 @@ mod artwork_state_tests {
         let (mut coord, _tmp) = coordinator();
         let make = |hash: &str| TorrentView {
             id: format!("id-{hash}"),
-            info_hash: hash.to_string(),
-            name: "show.mkv".to_string(),
+            info_hash: hash.to_owned(),
+            name: "show.mkv".to_owned(),
             source_reference: format!("magnet:?xt=urn:btih:{hash}"),
             source_engine: None,
-            download_dir: std::path::PathBuf::from("/tmp"),
+            download_dir: PathBuf::from("/tmp"),
             status: TorrentStatus::Completed,
             priority: 0,
             files: vec![TorrentFileEntry {
                 file_index: 0,
-                relative_path: "show.mkv".to_string(),
+                relative_path: "show.mkv".to_owned(),
                 size: 1,
                 selected: true,
                 is_video: true,
@@ -4791,10 +5014,10 @@ mod artwork_state_tests {
         let out = thumbnails::torrent_thumbnail_path(&coord.thumbnail_dir, "aa", 0);
         std::fs::create_dir_all(out.parent().unwrap()).unwrap();
         std::fs::write(&out, b"png").unwrap();
-        coord.thumbnail_inflight.insert(("aa".to_string(), 0));
-        coord.thumbnail_inflight.insert(("bb".to_string(), 0));
+        coord.thumbnail_inflight.insert(("aa".to_owned(), 0));
+        coord.thumbnail_inflight.insert(("bb".to_owned(), 0));
         coord.apply_event(AppEvent::ThumbnailReady {
-            torrent_id: Some("id-aa".to_string()),
+            torrent_id: Some("id-aa".to_owned()),
             file_index: Some(0),
             local_path: None,
         });
@@ -4813,8 +5036,8 @@ mod artwork_state_tests {
     #[test]
     fn unrelated_completion_keeps_other_inflight_entries() {
         let (mut coord, _tmp) = coordinator();
-        coord.thumbnail_inflight.insert(("hashd".to_string(), 0));
-        let other = std::path::PathBuf::from("/tmp/unrelated.mkv");
+        coord.thumbnail_inflight.insert(("hashd".to_owned(), 0));
+        let other = PathBuf::from("/tmp/unrelated.mkv");
         coord.local_thumbnail_inflight.insert(other.clone());
         coord.apply_event(AppEvent::ThumbnailReady {
             torrent_id: None,
@@ -4835,7 +5058,7 @@ mod artwork_state_tests {
     #[test]
     fn navigation_does_not_change_artwork_state() {
         let (mut coord, _tmp) = coordinator();
-        coord.thumbnail_inflight.insert(("hashe".to_string(), 0));
+        coord.thumbnail_inflight.insert(("hashe".to_owned(), 0));
         coord.state.screen = Screen::Library;
         assert_eq!(
             coord.artwork_state_for_torrent("hashe", 0),
@@ -4852,7 +5075,7 @@ mod artwork_state_tests {
     #[test]
     fn ready_event_for_a_local_file() {
         let (mut coord, _tmp) = coordinator();
-        let local = std::path::PathBuf::from("/tmp/other.mkv");
+        let local = PathBuf::from("/tmp/other.mkv");
         let out = thumbnails::local_thumbnail_path(&coord.thumbnail_dir, &local);
         std::fs::create_dir_all(out.parent().unwrap()).unwrap();
         std::fs::write(&out, b"png").unwrap();
@@ -4901,7 +5124,7 @@ mod plugin_busy_tests {
         coord.state.search.plugins_refreshing = true;
         coord.apply_event(AppEvent::SearchPluginsChanged {
             ok: false,
-            message: "network down".to_string(),
+            message: "network down".to_owned(),
             op: PluginOp::CheckUpdates,
         });
         assert!(coord.state.search.plugins_refreshing);
@@ -4961,7 +5184,7 @@ mod backup_busy_tests {
 
         coord.apply_event(AppEvent::BackupCreated {
             ok: false,
-            message: "Backup failed: disk full".to_string(),
+            message: "Backup failed: disk full".to_owned(),
         });
         assert!(!coord.state.backup_creating);
         assert!(
@@ -4979,7 +5202,7 @@ mod backup_busy_tests {
 
         coord.apply_event(AppEvent::BackupRestored {
             ok: true,
-            message: "Restored".to_string(),
+            message: "Restored".to_owned(),
         });
         assert!(!coord.state.backup_restoring);
     }
@@ -5047,7 +5270,7 @@ mod metadata_busy_tests {
         assert!(!coord.media_details_closing());
 
         coord.begin_close_media_details();
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(200));
         coord.process_events();
         assert!(!coord.media_details_open());
         assert!(!coord.media_details_closing());
@@ -5062,10 +5285,10 @@ mod metadata_busy_tests {
         coord.state.upsert_torrent(TorrentView {
             id: hash.clone(),
             info_hash: hash.clone(),
-            name: "Lookup.Movie.2024".to_string(),
+            name: "Lookup.Movie.2024".to_owned(),
             source_reference: format!("magnet:?xt=urn:btih:{hash}"),
             source_engine: None,
-            download_dir: std::path::PathBuf::from("/tmp"),
+            download_dir: PathBuf::from("/tmp"),
             status: TorrentStatus::Completed,
             priority: 0,
             files: Vec::new(),
@@ -5075,12 +5298,11 @@ mod metadata_busy_tests {
             added_at: 0,
             updated_at: 0,
         });
-        let poster =
-            crate::library::thumbnails::torrent_thumbnail_path(&coord.thumbnail_dir, &hash, 0);
+        let poster = thumbnails::torrent_thumbnail_path(&coord.thumbnail_dir, &hash, 0);
         std::fs::create_dir_all(poster.parent().unwrap()).unwrap();
         std::fs::write(&poster, b"png").unwrap();
         coord.apply_event(AppEvent::ThumbnailReady {
-            torrent_id: Some(hash.clone()),
+            torrent_id: Some(hash),
             file_index: Some(0),
             local_path: None,
         });
@@ -5121,7 +5343,7 @@ mod metadata_busy_tests {
         assert!(coord.metadata_enrichment_in_flight(&id));
         coord.apply_event(AppEvent::ExternalMetadataFinished {
             info_hash: "f".repeat(40),
-            outcome: Box::new(Err("network timeout".to_string())),
+            outcome: Box::new(Err("network timeout".to_owned())),
         });
         assert!(!coord.metadata_enrichment_in_flight(&id));
     }
@@ -5141,9 +5363,9 @@ mod restoring_torrent_tests {
         coord
             .state
             .restoring_torrents
-            .insert("req-restore".to_string(), hash.clone());
+            .insert("req-restore".to_owned(), hash.clone());
         coord.pending.insert(
-            "req-restore".to_string(),
+            "req-restore".to_owned(),
             PendingRequest {
                 provisional_id: hash.clone(),
                 restore: None,
@@ -5152,18 +5374,18 @@ mod restoring_torrent_tests {
             },
         );
         coord.pending_restores.insert(
-            "req-restore".to_string(),
+            "req-restore".to_owned(),
             PendingRestore {
-                info_hash: hash.clone(),
+                info_hash: hash,
                 file_index: 0,
                 autoplay: true,
                 start_position: None,
             },
         );
         coord.apply_event(AppEvent::TorrentResolveFailed {
-            request_id: "req-restore".to_string(),
-            reference: "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
-            error: "no peers".to_string(),
+            request_id: "req-restore".to_owned(),
+            reference: "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned(),
+            error: "no peers".to_owned(),
         });
         assert!(coord.state.restoring_torrents.is_empty());
         assert!(
@@ -5181,9 +5403,9 @@ mod restoring_torrent_tests {
         let old_hash = "1".repeat(40);
         let new_hash = "2".repeat(40);
         coord.pending.insert(
-            "req-new".to_string(),
+            "req-new".to_owned(),
             PendingRequest {
-                provisional_id: "new".to_string(),
+                provisional_id: "new".to_owned(),
                 restore: None,
                 source_engine: None,
                 autoplay: None,
@@ -5194,9 +5416,9 @@ mod restoring_torrent_tests {
             ("req-new", new_hash.as_str()),
         ] {
             coord.pending_restores.insert(
-                request_id.to_string(),
+                request_id.to_owned(),
                 PendingRestore {
-                    info_hash: info_hash.to_string(),
+                    info_hash: info_hash.to_owned(),
                     file_index: 0,
                     autoplay: true,
                     start_position: None,
@@ -5204,9 +5426,9 @@ mod restoring_torrent_tests {
             );
         }
         coord.apply_event(AppEvent::TorrentResolveFailed {
-            request_id: "req-new".to_string(),
+            request_id: "req-new".to_owned(),
             reference: format!("magnet:?xt=urn:btih:{new_hash}"),
-            error: "timed out".to_string(),
+            error: "timed out".to_owned(),
         });
         assert!(
             coord.pending_restores.contains_key("req-old"),
@@ -5223,7 +5445,7 @@ mod restoring_torrent_tests {
                 .unwrap();
         let hash = "3".repeat(40);
         coord.pending_restores.insert(
-            "req-old".to_string(),
+            "req-old".to_owned(),
             PendingRestore {
                 info_hash: hash.clone(),
                 file_index: 0,
@@ -5249,7 +5471,7 @@ mod restoring_torrent_tests {
         coord.state.torrents.push(TorrentView {
             id: hash.clone(),
             info_hash: hash.clone(),
-            name: "Saved.mkv".to_string(),
+            name: "Saved.mkv".to_owned(),
             source_reference: format!("magnet:?xt=urn:btih:{hash}"),
             source_engine: None,
             download_dir: tmp.path().join("downloads"),
@@ -5265,9 +5487,9 @@ mod restoring_torrent_tests {
         coord
             .state
             .restoring_torrents
-            .insert("req-cancel".to_string(), hash.clone());
+            .insert("req-cancel".to_owned(), hash.clone());
         coord.pending.insert(
-            "req-cancel".to_string(),
+            "req-cancel".to_owned(),
             PendingRequest {
                 provisional_id: hash.clone(),
                 restore: None,
@@ -5276,7 +5498,7 @@ mod restoring_torrent_tests {
             },
         );
         coord.pending_restores.insert(
-            "req-cancel".to_string(),
+            "req-cancel".to_owned(),
             PendingRestore {
                 info_hash: hash.clone(),
                 file_index: 0,
@@ -5285,7 +5507,7 @@ mod restoring_torrent_tests {
             },
         );
         coord.execute(Command::RemoveTorrent {
-            torrent_id: hash.clone(),
+            torrent_id: hash,
             delete_files: false,
         });
         assert!(
@@ -5308,7 +5530,7 @@ mod restoring_torrent_tests {
         coord
             .state
             .restoring_torrents
-            .insert("req-independent".to_string(), hash.clone());
+            .insert("req-independent".to_owned(), hash.clone());
         assert!(coord.state.restoring_torrents.values().any(|v| v == &hash));
         // No TorrentView exists yet for this saved torrent: the marker is its
         // own set so nothing about the persisted status has been touched.
@@ -5328,10 +5550,10 @@ mod plugin_progress_isolation_tests {
             AppCoordinator::new_local_test(tmp.path().join("data"), tmp.path().join("downloads"))
                 .unwrap();
         coord.state.search.plugin_progress = Some(PluginProgress {
-            label: "Installing plugins".to_string(),
+            label: "Installing plugins".to_owned(),
             done: 1,
             total: 3,
-            current: "demo".to_string(),
+            current: "demo".to_owned(),
         });
         coord.state.search.plugins_refreshing = true;
         coord.apply_event(AppEvent::SearchPluginsChanged {
@@ -5454,11 +5676,9 @@ mod worker_panic_tests {
             let mut guard =
                 FailureEventGuard::new(tx, move || AppEvent::ExternalMetadataFinished {
                     info_hash: failure_hash,
-                    outcome: Box::new(Err("controlled worker failure".to_string())),
+                    outcome: Box::new(Err("controlled worker failure".to_owned())),
                 });
-            if true {
-                panic!("injected async worker panic");
-            }
+            assert!(false, "injected async worker panic");
             #[allow(unreachable_code)]
             guard.disarm();
         });

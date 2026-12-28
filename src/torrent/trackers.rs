@@ -1,4 +1,4 @@
-//! Auto-append a curated public BitTorrent tracker list to every added
+//! Auto-append a curated public `BitTorrent` tracker list to every added
 //! torrent.
 //!
 //! The list comes from the `ngosang/trackerslist` `trackers_best_ip.txt` file.
@@ -28,6 +28,7 @@ const RETRY_FAILED_FETCH_AFTER: Duration = Duration::from_secs(300);
 
 /// Parse one tracker URL per line, ignoring blank lines, comments, duplicate
 /// entries, unsupported schemes and excess entries.
+#[must_use]
 pub fn parse_tracker_list(text: &str) -> Vec<String> {
     let mut seen = HashSet::new();
     let mut trackers = Vec::new();
@@ -46,8 +47,8 @@ pub fn parse_tracker_list(text: &str) -> Vec<String> {
         {
             continue;
         }
-        if seen.insert(line.to_string()) {
-            trackers.push(line.to_string());
+        if seen.insert(line.to_owned()) {
+            trackers.push(line.to_owned());
             if trackers.len() >= MAX_TRACKERS {
                 break;
             }
@@ -57,6 +58,7 @@ pub fn parse_tracker_list(text: &str) -> Vec<String> {
 }
 
 /// Trackers already present in a magnet URI, in their original order.
+#[must_use]
 pub fn magnet_trackers(raw: &str) -> Vec<String> {
     let Ok(url) = url::Url::parse(raw) else {
         return Vec::new();
@@ -82,7 +84,7 @@ pub fn prepend_trackers_to_torrent(bytes: &[u8], trackers: &[String]) -> Vec<u8>
     let embedded: Vec<String> = meta
         .iter_announce()
         .filter_map(|tracker| std::str::from_utf8(tracker.as_ref()).ok())
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect();
     let mut ordered: Vec<String> = Vec::new();
     for tracker in trackers.iter().chain(embedded.iter()) {
@@ -93,7 +95,7 @@ pub fn prepend_trackers_to_torrent(bytes: &[u8], trackers: &[String]) -> Vec<u8>
     if ordered.is_empty() {
         return bytes.to_vec();
     }
-    rewrite_torrent_trackers(bytes, &ordered).unwrap_or_else(|_| bytes.to_vec())
+    rewrite_torrent_trackers(bytes, &ordered).unwrap_or_else(|()| bytes.to_vec())
 }
 
 fn valid_tracker(raw: &str) -> bool {
@@ -135,7 +137,7 @@ fn parse_bencode_string(bytes: &[u8], start: usize) -> std::result::Result<(Stri
     let end = pos.checked_add(len).ok_or(())?;
     let value = std::str::from_utf8(bytes.get(pos..end).ok_or(())?)
         .map_err(|_| ())?
-        .to_string();
+        .to_owned();
     Ok((value, end))
 }
 
@@ -258,10 +260,11 @@ pub struct TrackerList {
 }
 
 impl TrackerList {
+    #[must_use]
     pub fn new(persistence_folder: Option<&Path>) -> Self {
         let sources = TRACKER_LIST_URLS
             .iter()
-            .map(|url| (*url).to_string())
+            .map(|url| (*url).to_owned())
             .collect();
         let cache_path = persistence_folder.map(|folder| folder.join(TRACKER_CACHE_FILE));
         Self::with_sources(sources, cache_path, FETCH_TIMEOUT)
@@ -327,7 +330,7 @@ impl TrackerList {
         };
         let trackers = Arc::new(list);
         if let Ok(mut cache) = self.cache.lock() {
-            cache.trackers = Some(trackers.clone());
+            cache.trackers = Some(Arc::clone(&trackers));
             cache.fetched_at = Some(Instant::now());
         }
         (*trackers).clone()
@@ -474,8 +477,8 @@ mod tests {
     fn appends_trackers_to_magnets_without_losing_existing_data() {
         let magnet = "magnet:?xt=urn:btih:cab507494d02ebb1178b38f2e9d7be299c86b862&dn=Big%20Buck%20Bunny&tr=udp://existing:80/announce";
         let trackers = vec![
-            "udp://tracker.example:6969/announce".to_string(),
-            "udp://existing:80/announce".to_string(),
+            "udp://tracker.example:6969/announce".to_owned(),
+            "udp://existing:80/announce".to_owned(),
         ];
         let appended = append_trackers_to_magnet(magnet, &trackers).unwrap();
         let parsed = librqbit::Magnet::parse(&appended).unwrap();
@@ -499,7 +502,7 @@ mod tests {
         let original = b"d8:announce13:udp://old:80/4:infod4:name1:xee";
         let rewritten = rewrite_torrent_trackers(
             original,
-            &["udp://curated:80/".to_string(), "udp://old:80/".to_string()],
+            &["udp://curated:80/".to_owned(), "udp://old:80/".to_owned()],
         )
         .unwrap();
         let text = String::from_utf8_lossy(&rewritten);
@@ -514,7 +517,7 @@ mod tests {
     fn tracker_list_races_mirrors_and_falls_back_to_cache() {
         let tmp = tempfile::tempdir().unwrap();
         let cache_path = tmp.path().join("cache").join(TRACKER_CACHE_FILE);
-        let bad = "http://127.0.0.1:1/trackers.txt".to_string();
+        let bad = "http://127.0.0.1:1/trackers.txt".to_owned();
         let good = http_server(
             "udp://tracker.good:80/announce\n\nhttp://tracker.good:1337/announce\n",
             "200 OK",
@@ -554,6 +557,9 @@ mod tests {
             Some(tmp.path().join("missing-trackers.txt")),
             Duration::from_millis(200),
         );
-        assert!(runtime.block_on(list.get_or_fetch(&client)).is_empty());
+        assert_eq!(
+            runtime.block_on(list.get_or_fetch(&client)),
+            [] as [String; 0]
+        );
     }
 }

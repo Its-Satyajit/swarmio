@@ -12,6 +12,7 @@ use gpui::{
 };
 use gpui_icons::LucideIcon;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// Dropped paths grouped by how the app handles them.
@@ -24,6 +25,7 @@ pub struct DroppedPaths {
 
 /// Classify external file-drop paths: `.torrent` files are added as torrents,
 /// video files open in the player, everything else is reported unsupported.
+#[must_use]
 pub fn classify_dropped_paths(paths: &[PathBuf]) -> DroppedPaths {
     let mut dropped = DroppedPaths::default();
     for path in paths {
@@ -186,13 +188,13 @@ impl DestructiveAction {
                     format!("Remove \"{name}\"?")
                 }
             }
-            Self::RemoveHistoryEntry { .. } => "Remove history entry?".to_string(),
-            Self::ClearHistory { .. } => "Clear all playback history?".to_string(),
+            Self::RemoveHistoryEntry { .. } => "Remove history entry?".to_owned(),
+            Self::ClearHistory { .. } => "Clear all playback history?".to_owned(),
             Self::ClearLibrary { delete_files, .. } => {
                 if *delete_files {
-                    "Clear Home and Library and delete downloaded files?".to_string()
+                    "Clear Home and Library and delete downloaded files?".to_owned()
                 } else {
-                    "Clear Home and Library?".to_string()
+                    "Clear Home and Library?".to_owned()
                 }
             }
             Self::DeleteMediaItem { title, .. } => {
@@ -201,11 +203,11 @@ impl DestructiveAction {
             Self::ResetPoster { title, .. } => {
                 format!("Reset the poster for \"{title}\"?")
             }
-            Self::ClearProviderCache { .. } => "Clear cached provider responses?".to_string(),
+            Self::ClearProviderCache { .. } => "Clear cached provider responses?".to_owned(),
             Self::RemoveProviderKey { provider } => {
                 format!("Remove the {} API key?", provider.display_name())
             }
-            Self::RestoreBackup { .. } => "Restore your library from this backup?".to_string(),
+            Self::RestoreBackup { .. } => "Restore your library from this backup?".to_owned(),
             Self::RemovePlugin { name, .. } => format!("Remove the \"{name}\" plugin?"),
             Self::RemovePlugins { names, .. } => {
                 if names.len() == 1 {
@@ -217,7 +219,7 @@ impl DestructiveAction {
             Self::ResetPluginScore { name, .. } => {
                 format!("Reset the reliability score for \"{name}\"?")
             }
-            Self::DiscardSettingsChanges { .. } => "Discard unsaved settings changes?".to_string(),
+            Self::DiscardSettingsChanges { .. } => "Discard unsaved settings changes?".to_owned(),
         }
     }
 
@@ -281,7 +283,7 @@ impl DestructiveAction {
                 provider.display_name(),
                 provider.display_name()
             ),
-            Self::RestoreBackup { .. } => "This replaces your current library, playback history and installed plugins with the contents of this backup. Plugins are code and will run after you restart. A pre-restore snapshot is saved next to the backup.".to_string(),
+            Self::RestoreBackup { .. } => "This replaces your current library, playback history and installed plugins with the contents of this backup. Plugins are code and will run after you restart. A pre-restore snapshot is saved next to the backup.".to_owned(),
             Self::RemovePlugin { name, .. } => format!(
                 "The installed \"{name}\" plugin file and its reliability history are deleted. Discover searches stop using it until you install it again."
             ),
@@ -302,8 +304,7 @@ impl DestructiveAction {
                 "The recorded search reliability history for \"{name}\" is cleared and it returns to the neutral starting score."
             ),
             Self::DiscardSettingsChanges { .. } => {
-                "You have unsaved changes in Settings. Leaving now will discard them."
-                    .to_string()
+                "You have unsaved changes in Settings. Leaving now will discard them.".to_owned()
             }
         }
     }
@@ -332,35 +333,35 @@ impl DestructiveAction {
         match self {
             Self::RemoveTorrent {
                 delete_files: true, ..
-            } => "Delete torrent and files".to_string(),
+            } => "Delete torrent and files".to_owned(),
             Self::RemoveTorrent {
                 delete_files: false,
                 ..
-            } => "Remove torrent".to_string(),
-            Self::RemoveHistoryEntry { .. } => "Remove entry".to_string(),
-            Self::ClearHistory { .. } => "Clear history".to_string(),
+            } => "Remove torrent".to_owned(),
+            Self::RemoveHistoryEntry { .. } => "Remove entry".to_owned(),
+            Self::ClearHistory { .. } => "Clear history".to_owned(),
             Self::ClearLibrary { delete_files, .. } => {
                 if *delete_files {
-                    "Clear and delete files".to_string()
+                    "Clear and delete files".to_owned()
                 } else {
-                    "Clear Home and Library".to_string()
+                    "Clear Home and Library".to_owned()
                 }
             }
-            Self::DeleteMediaItem { .. } => "Remove from library".to_string(),
-            Self::ResetPoster { .. } => "Reset poster".to_string(),
-            Self::ClearProviderCache { .. } => "Clear cache".to_string(),
-            Self::RemoveProviderKey { .. } => "Remove API key".to_string(),
-            Self::RestoreBackup { .. } => "Restore and replace data".to_string(),
-            Self::RemovePlugin { .. } => "Remove plugin".to_string(),
+            Self::DeleteMediaItem { .. } => "Remove from library".to_owned(),
+            Self::ResetPoster { .. } => "Reset poster".to_owned(),
+            Self::ClearProviderCache { .. } => "Clear cache".to_owned(),
+            Self::RemoveProviderKey { .. } => "Remove API key".to_owned(),
+            Self::RestoreBackup { .. } => "Restore and replace data".to_owned(),
+            Self::RemovePlugin { .. } => "Remove plugin".to_owned(),
             Self::RemovePlugins { names, .. } => {
                 if names.len() == 1 {
-                    "Remove plugin".to_string()
+                    "Remove plugin".to_owned()
                 } else {
-                    "Remove plugins".to_string()
+                    "Remove plugins".to_owned()
                 }
             }
-            Self::ResetPluginScore { .. } => "Reset score".to_string(),
-            Self::DiscardSettingsChanges { .. } => "Discard changes".to_string(),
+            Self::ResetPluginScore { .. } => "Reset score".to_owned(),
+            Self::DiscardSettingsChanges { .. } => "Discard changes".to_owned(),
         }
     }
 
@@ -461,7 +462,7 @@ pub(crate) fn parse_plugin_urls(input: &str) -> Vec<String> {
         if url.is_empty() || urls.iter().any(|existing| existing == url) {
             continue;
         }
-        urls.push(url.to_string());
+        urls.push(url.to_owned());
     }
     urls
 }
@@ -489,7 +490,7 @@ pub(crate) struct CachedEpisodeContext {
     pub(crate) fingerprint: u64,
     pub(crate) torrent_id: Option<String>,
     pub(crate) file_index: Option<usize>,
-    pub(crate) context: Option<std::rc::Rc<crate::ui::player::EpisodeContext>>,
+    pub(crate) context: Option<Rc<crate::ui::player::EpisodeContext>>,
 }
 
 pub struct AppView {
@@ -576,7 +577,7 @@ pub struct AppView {
     /// Countdown to the next episode while an episode's end card is showing.
     pub(crate) up_next: Option<UpNext>,
     /// How long "Up next" waits before starting the next episode.
-    pub(crate) up_next_delay: std::time::Duration,
+    pub(crate) up_next_delay: Duration,
     pub(crate) player_focus_handles: std::collections::HashMap<String, FocusHandle>,
     pub(crate) last_rendered_screen: Option<Screen>,
     /// Last title pushed to the platform window, to avoid redundant updates.
@@ -593,7 +594,7 @@ pub struct AppView {
     pub(crate) downloads_view_cache: Option<(
         u64,
         crate::ui::downloads::DownloadsFilter,
-        std::rc::Rc<crate::ui::downloads::DownloadsData>,
+        Rc<crate::ui::downloads::DownloadsData>,
     )>,
     pub(crate) downloads_list_state: gpui::ListState,
     pub(crate) downloads_rows_shape: (
@@ -621,7 +622,7 @@ pub struct AppView {
         crate::ui::library::LibrarySource,
         crate::ui::library::LibrarySort,
         String,
-        std::rc::Rc<crate::ui::library::LibraryData>,
+        Rc<crate::ui::library::LibraryData>,
     )>,
     /// What the current library rows were built from, so the list is only reset
     /// or remeasured when they actually change.
@@ -641,10 +642,9 @@ pub struct AppView {
     /// [`AppCoordinator::discover_summary_fingerprint`]. The Discover screen is
     /// redrawn ~10-30 times a second and organising every result is far too
     /// expensive to do per frame.
-    pub(crate) discover_cache: Option<(u64, std::rc::Rc<crate::search::organize::DiscoverSummary>)>,
+    pub(crate) discover_cache: Option<(u64, Rc<crate::search::organize::DiscoverSummary>)>,
     /// Grouped media library cache, keyed by the media-library fingerprint.
-    pub(crate) media_library_cache:
-        Option<(u64, std::rc::Rc<crate::media::model::MediaLibraryView>)>,
+    pub(crate) media_library_cache: Option<(u64, Rc<crate::media::model::MediaLibraryView>)>,
     /// Episode context for the playing item, keyed by the media-library
     /// fingerprint plus the torrent/file being played. The player redraws ~30
     /// times a second and building the playlist is a full scan plus clones.
@@ -729,25 +729,25 @@ impl AppView {
                 "search.query_input",
                 "Search movies, anime, shows, torrents...",
             )
-            .with_leading_icon(gpui_icons::LucideIcon::Search)
+            .with_leading_icon(LucideIcon::Search)
             .with_large_style()
             .with_trailing_hint("Ctrl K")
         });
         let discover_source_filter = cx.new(|cx| {
             TextInput::new(cx, "search.source_filter_input", "Find a source...")
-                .with_leading_icon(gpui_icons::LucideIcon::Search)
+                .with_leading_icon(LucideIcon::Search)
         });
         let library_search_input = cx.new(|cx| {
             TextInput::new(cx, "library.search_input", "Search your library...")
-                .with_leading_icon(gpui_icons::LucideIcon::Search)
+                .with_leading_icon(LucideIcon::Search)
         });
         let plugins_search_input = cx.new(|cx| {
             TextInput::new(cx, "plugins.search_input", "Search plugins...")
-                .with_leading_icon(gpui_icons::LucideIcon::Search)
+                .with_leading_icon(LucideIcon::Search)
         });
         let settings_search_input = cx.new(|cx| {
             TextInput::new(cx, "settings.search_input", "Search settings...")
-                .with_leading_icon(gpui_icons::LucideIcon::Search)
+                .with_leading_icon(LucideIcon::Search)
         });
         let confirm_input =
             cx.new(|cx| TextInput::new(cx, "confirm.input", "Type the confirmation word"));
@@ -782,7 +782,7 @@ impl AppView {
             cx.new(|cx| TextInput::new(cx, "settings.download_dir_input", "Download directory"));
         let settings_download_dir = {
             settings_download_dir.update(cx, |i, cx| {
-                i.set_text(settings.download_dir.to_string_lossy().to_string(), cx)
+                i.set_text(settings.download_dir.to_string_lossy().to_string(), cx);
             });
             settings_download_dir
         };
@@ -794,7 +794,7 @@ impl AppView {
             )
         });
         settings_max_concurrent.update(cx, |i, cx| {
-            i.set_text(settings.max_concurrent_downloads.to_string(), cx)
+            i.set_text(settings.max_concurrent_downloads.to_string(), cx);
         });
         let settings_download_cap =
             cx.new(|cx| TextInput::new(cx, "settings.download_cap_input", "Unlimited"));
@@ -802,10 +802,9 @@ impl AppView {
             i.set_text(
                 settings
                     .download_folder_cap_gb
-                    .map(|value| value.to_string())
-                    .unwrap_or_default(),
+                    .map_or_default(|value| value.to_string()),
                 cx,
-            )
+            );
         });
         let settings_dl_limit =
             cx.new(|cx| TextInput::new(cx, "settings.dl_limit_input", "Unlimited"));
@@ -813,10 +812,9 @@ impl AppView {
             i.set_text(
                 settings
                     .download_speed_limit_kbps
-                    .map(|v| v.to_string())
-                    .unwrap_or_default(),
+                    .map_or_default(|v| v.to_string()),
                 cx,
-            )
+            );
         });
         let settings_low_limit =
             cx.new(|cx| TextInput::new(cx, "settings.low_limit_input", "Unlimited"));
@@ -824,10 +822,9 @@ impl AppView {
             i.set_text(
                 settings
                     .low_priority_download_limit_kbps
-                    .map(|v| v.to_string())
-                    .unwrap_or_default(),
+                    .map_or_default(|v| v.to_string()),
                 cx,
-            )
+            );
         });
         let settings_ul_limit =
             cx.new(|cx| TextInput::new(cx, "settings.ul_limit_input", "Unlimited"));
@@ -835,10 +832,9 @@ impl AppView {
             i.set_text(
                 settings
                     .upload_speed_limit_kbps
-                    .map(|v| v.to_string())
-                    .unwrap_or_default(),
+                    .map_or_default(|v| v.to_string()),
                 cx,
-            )
+            );
         });
         let settings_video_extensions = cx.new(|cx| {
             TextInput::new(
@@ -848,7 +844,7 @@ impl AppView {
             )
         });
         settings_video_extensions.update(cx, |i, cx| {
-            i.set_text(settings.video_extensions.clone().unwrap_or_default(), cx)
+            i.set_text(settings.video_extensions.clone().unwrap_or_default(), cx);
         });
         let settings_custom_audio_languages = cx.new(|cx| {
             TextInput::new(
@@ -858,12 +854,12 @@ impl AppView {
             )
         });
         settings_custom_audio_languages.update(cx, |i, cx| {
-            i.set_text(settings.custom_audio_languages.clone(), cx)
+            i.set_text(settings.custom_audio_languages.clone(), cx);
         });
         let settings_availability_region =
             cx.new(|cx| TextInput::new(cx, "settings.availability_region_input", "US"));
         settings_availability_region.update(cx, |input, cx| {
-            input.set_text(settings.streaming_availability_region.clone(), cx)
+            input.set_text(settings.streaming_availability_region.clone(), cx);
         });
         // Every Settings text/numeric field feeds dirty tracking and inline
         // validation, so edits must repaint the Settings header and rows.
@@ -977,8 +973,7 @@ impl AppView {
                             if view
                                 .notification_seen
                                 .as_ref()
-                                .map(|(seen, _)| seen != message)
-                                .unwrap_or(true) =>
+                                .is_none_or(|(seen, _)| seen != message) =>
                         {
                             view.notification_seen = Some((message.clone(), Instant::now()));
                         }
@@ -1043,12 +1038,11 @@ impl AppView {
                         Duration::from_millis(100)
                     }
                 });
-                match updated {
-                    Ok(next_interval) => interval = next_interval,
-                    Err(_) => {
-                        log("ui", "event tick task stopped");
-                        break;
-                    }
+                if let Ok(next_interval) = updated {
+                    interval = next_interval;
+                } else {
+                    log("ui", "event tick task stopped");
+                    break;
                 }
             }
         });
@@ -1267,6 +1261,7 @@ impl AppView {
     }
 
     /// Read-only coordinator access for tests and development tooling.
+    #[must_use]
     pub fn coordinator(&self) -> &AppCoordinator {
         &self.coordinator
     }
@@ -1274,17 +1269,15 @@ impl AppView {
     /// Grouped media library (movies, series with seasons, other videos),
     /// rebuilt only when the media items change. Grouping walks every item and
     /// clones it, and Home asks for this twice per redraw.
-    pub(crate) fn media_library_cached(
-        &mut self,
-    ) -> std::rc::Rc<crate::media::model::MediaLibraryView> {
+    pub(crate) fn media_library_cached(&mut self) -> Rc<crate::media::model::MediaLibraryView> {
         let fingerprint = self.coordinator.media_items_fingerprint();
         if let Some((cached, view)) = &self.media_library_cache
             && *cached == fingerprint
         {
-            return view.clone();
+            return Rc::clone(view);
         }
-        let view = std::rc::Rc::new(self.coordinator.media_library_view());
-        self.media_library_cache = Some((fingerprint, view.clone()));
+        let view = Rc::new(self.coordinator.media_library_view());
+        self.media_library_cache = Some((fingerprint, Rc::clone(&view)));
         view
     }
 
@@ -1293,7 +1286,7 @@ impl AppView {
     /// changes.
     pub(crate) fn episode_context_cached(
         &mut self,
-    ) -> Option<std::rc::Rc<crate::ui::player::EpisodeContext>> {
+    ) -> Option<Rc<crate::ui::player::EpisodeContext>> {
         let fingerprint = self.coordinator.media_items_fingerprint();
         let (torrent_id, file_index) = {
             let player = &self.coordinator.state().player;
@@ -1311,7 +1304,7 @@ impl AppView {
             torrent_id.as_deref(),
             file_index,
         )
-        .map(std::rc::Rc::new);
+        .map(Rc::new);
         self.episode_cache = Some(CachedEpisodeContext {
             fingerprint,
             torrent_id,
@@ -1328,15 +1321,15 @@ impl AppView {
     /// kept and its cheap input fingerprint compared instead.
     pub(crate) fn discover_summary_cached(
         &mut self,
-    ) -> std::rc::Rc<crate::search::organize::DiscoverSummary> {
+    ) -> Rc<crate::search::organize::DiscoverSummary> {
         let fingerprint = self.coordinator.discover_summary_fingerprint();
         if let Some((cached, summary)) = &self.discover_cache
             && *cached == fingerprint
         {
-            return summary.clone();
+            return Rc::clone(summary);
         }
-        let summary = std::rc::Rc::new(self.coordinator.discover_summary());
-        self.discover_cache = Some((fingerprint, summary.clone()));
+        let summary = Rc::new(self.coordinator.discover_summary());
+        self.discover_cache = Some((fingerprint, Rc::clone(&summary)));
         summary
     }
 
@@ -1346,7 +1339,7 @@ impl AppView {
     }
 
     /// Shorten the "Up next" countdown so tests do not wait for it.
-    pub fn set_up_next_delay_for_test(&mut self, delay: std::time::Duration) {
+    pub fn set_up_next_delay_for_test(&mut self, delay: Duration) {
         self.up_next_delay = delay;
     }
 
@@ -1388,6 +1381,7 @@ impl AppView {
     }
 
     /// Whether the developer debug overlay is currently visible.
+    #[must_use]
     pub fn debug_overlay_visible(&self) -> bool {
         #[cfg(debug_assertions)]
         {
@@ -1486,7 +1480,7 @@ impl AppView {
             cx.notify();
             return;
         };
-        let text = text.trim().to_string();
+        let text = text.trim().to_owned();
         if text.is_empty() {
             self.coordinator
                 .report_error("Clipboard has no text to paste");
@@ -1499,10 +1493,10 @@ impl AppView {
     }
 
     pub(crate) fn submit_torrent_input(&mut self, cx: &mut Context<Self>) {
-        let reference = self.torrent_input.read(cx).text().trim().to_string();
+        let reference = self.torrent_input.read(cx).text().trim().to_owned();
         if reference.is_empty() {
             self.add_video_error =
-                Some("Enter a magnet link, .torrent path or HTTP(S) URL.".to_string());
+                Some("Enter a magnet link, .torrent path or HTTP(S) URL.".to_owned());
             cx.notify();
             return;
         }
@@ -1591,7 +1585,7 @@ impl AppView {
                     .as_ref()
                     .filter(|n| n.is_error)
                     .map(|n| n.message.clone())
-                    .or_else(|| Some("Torrent failed to resolve.".to_string()));
+                    .or_else(|| Some("Torrent failed to resolve.".to_owned()));
                 cx.notify();
                 true
             }
@@ -1599,6 +1593,7 @@ impl AppView {
     }
 
     /// Whether the drag-and-drop overlay is currently shown.
+    #[must_use]
     pub fn drag_overlay_visible(&self) -> bool {
         self.drag_overlay
     }
@@ -1626,9 +1621,10 @@ impl AppView {
                 .iter()
                 .take(3)
                 .map(|p| {
-                    p.file_name()
-                        .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_else(|| p.display().to_string())
+                    p.file_name().map_or_else(
+                        || p.display().to_string(),
+                        |n| n.to_string_lossy().to_string(),
+                    )
                 })
                 .collect();
             let extra = dropped.unsupported.len().saturating_sub(3);
@@ -1653,10 +1649,10 @@ impl AppView {
             if dropped.videos.len() > 1 {
                 notices.push(format!(
                     "Opened {}; {} other dropped video(s) were ignored.",
-                    first
-                        .file_name()
-                        .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_else(|| first.display().to_string()),
+                    first.file_name().map_or_else(
+                        || first.display().to_string(),
+                        |n| n.to_string_lossy().to_string()
+                    ),
                     dropped.videos.len() - 1
                 ));
             }
@@ -1750,7 +1746,7 @@ impl AppView {
         }
         cx.spawn(async move |view, cx| {
             cx.background_executor()
-                .timer(std::time::Duration::from_millis(180))
+                .timer(Duration::from_millis(180))
                 .await;
             let _ = view.update(cx, |view, cx| {
                 if view.confirm_presence.finish_close(epoch) {
@@ -1768,7 +1764,7 @@ impl AppView {
             return;
         };
         if let Some(word) = action.typed_confirmation_word() {
-            let typed = self.confirm_input.read(cx).text().trim().to_string();
+            let typed = self.confirm_input.read(cx).text().trim().to_owned();
             if !typed.eq_ignore_ascii_case(word) {
                 return;
             }
@@ -1811,7 +1807,7 @@ impl AppView {
         let restore_running =
             self.restore_in_dialog && matches!(action, DestructiveAction::RestoreBackup { .. });
         let confirm_label = if restore_running {
-            "Restoring…".to_string()
+            "Restoring…".to_owned()
         } else {
             action.confirm_label()
         };
@@ -1851,7 +1847,7 @@ impl AppView {
             .aria_label(title.clone())
             .aria_modal(true)
             .accessibility_id("confirm.dialog")
-            .debug_selector(|| "confirm.dialog".to_string())
+            .debug_selector(|| "confirm.dialog".to_owned())
             .occlude()
             .w_full()
             .max_w(px(520.0))
@@ -1882,7 +1878,7 @@ impl AppView {
                             .role(gpui::Role::Heading)
                             .aria_label(title.clone())
                             .accessibility_id("confirm.title")
-                            .debug_selector(|| "confirm.title".to_string())
+                            .debug_selector(|| "confirm.title".to_owned())
                             .flex_1()
                             .min_w_0()
                             .overflow_hidden()
@@ -1906,7 +1902,7 @@ impl AppView {
                     .role(gpui::Role::Group)
                     .aria_label(body.clone())
                     .accessibility_id("confirm.message")
-                    .debug_selector(|| "confirm.message".to_string())
+                    .debug_selector(|| "confirm.message".to_owned())
                     .w_full()
                     .min_w_0()
                     .whitespace_normal()
@@ -1935,7 +1931,7 @@ impl AppView {
                     .role(gpui::Role::Group)
                     .aria_label("Delete downloaded files")
                     .accessibility_id("confirm.clear_library.delete_files_row")
-                    .debug_selector(|| "confirm.clear_library.delete_files_row".to_string())
+                    .debug_selector(|| "confirm.clear_library.delete_files_row".to_owned())
                     .flex()
                     .items_center()
                     .justify_between()
@@ -1987,7 +1983,7 @@ impl AppView {
                     .role(gpui::Role::Status)
                     .aria_label("Restoring backup")
                     .accessibility_id("confirm.restore_progress")
-                    .debug_selector(|| "confirm.restore_progress".to_string())
+                    .debug_selector(|| "confirm.restore_progress".to_owned())
                     .flex()
                     .items_center()
                     .gap_2()
@@ -2045,12 +2041,8 @@ impl AppView {
                         } else {
                             "confirm.dialog.enter"
                         },
-                        Animation::new(std::time::Duration::from_millis(if closing {
-                            180
-                        } else {
-                            220
-                        }))
-                        .with_easing(gpui::ease_out_quint()),
+                        Animation::new(Duration::from_millis(if closing { 180 } else { 220 }))
+                            .with_easing(gpui::ease_out_quint()),
                         move |el, delta| {
                             let value = if closing { 1.0 - delta } else { delta };
                             el.opacity(value.clamp(0.0, 1.0))
@@ -2088,7 +2080,7 @@ impl AppView {
                     .aria_label("Add Video")
                     .aria_modal(true)
                     .accessibility_id("add_video.dialog")
-                    .debug_selector(|| "add_video.dialog".to_string())
+                    .debug_selector(|| "add_video.dialog".to_owned())
                     .occlude()
                     .w_full()
                     .max_w(px(560.0))
@@ -2133,7 +2125,7 @@ impl AppView {
                                 "Open a local video from this computer, or add a torrent to stream while it downloads.",
                             )
                             .accessibility_id("add_video.intro")
-                            .debug_selector(|| "add_video.intro".to_string())
+                            .debug_selector(|| "add_video.intro".to_owned())
                             .text_sm()
                             .text_color(rgb(theme::text_muted()))
                             .child(
@@ -2214,7 +2206,7 @@ impl AppView {
                             .role(gpui::Role::Label)
                             .aria_label(download_dir_label.clone())
                             .accessibility_id("add_video.download_dir")
-                            .debug_selector(|| "add_video.download_dir".to_string())
+                            .debug_selector(|| "add_video.download_dir".to_owned())
                             .flex()
                             .items_center()
                             .gap_2()
@@ -2231,7 +2223,7 @@ impl AppView {
                                 .role(gpui::Role::Status)
                                 .aria_label(error.clone())
                                 .accessibility_id("add_video.error")
-                                .debug_selector(|| "add_video.error".to_string())
+                                .debug_selector(|| "add_video.error".to_owned())
                                 .flex()
                                 .items_start()
                                 .gap_2()
@@ -2259,7 +2251,7 @@ impl AppView {
                 } else {
                     "add_video.dialog.enter"
                 },
-                Animation::new(std::time::Duration::from_millis(if closing { 180 } else { 220 }))
+                Animation::new(Duration::from_millis(if closing { 180 } else { 220 }))
                     .with_easing(gpui::ease_out_quint()),
                 move |el, delta| {
                     let value = if closing { 1.0 - delta } else { delta };
@@ -2271,8 +2263,8 @@ impl AppView {
 
     /// Show the trust confirmation for one or more plugin URLs. Nothing is
     /// downloaded or executed until the user confirms.
-    pub(crate) fn request_plugin_install_urls(&mut self, input: String, cx: &mut Context<Self>) {
-        let urls = parse_plugin_urls(&input);
+    pub(crate) fn request_plugin_install_urls(&mut self, input: &str, cx: &mut Context<Self>) {
+        let urls = parse_plugin_urls(input);
         if urls.is_empty() {
             self.coordinator
                 .report_error("Enter one or more plugin URLs or choose a plugin file");
@@ -2354,7 +2346,7 @@ impl AppView {
         let title = if plural {
             format!("Install these {plugin_count} plugins?")
         } else {
-            "Install this plugin?".to_string()
+            "Install this plugin?".to_owned()
         };
         let confirm_label = if plural {
             "I trust these plugins - Install"
@@ -2381,7 +2373,7 @@ impl AppView {
                     .aria_label(dialog_label)
                     .aria_modal(true)
                     .accessibility_id("plugin_trust.dialog")
-                    .debug_selector(|| "plugin_trust.dialog".to_string())
+                    .debug_selector(|| "plugin_trust.dialog".to_owned())
                     .occlude()
                     .w_full()
                     .max_w(px(560.0))
@@ -2447,7 +2439,7 @@ impl AppView {
                                 if plugin_count == 1 { "" } else { "s" }
                             ))
                             .accessibility_id("plugin_trust.urls")
-                            .debug_selector(|| "plugin_trust.urls".to_string())
+                            .debug_selector(|| "plugin_trust.urls".to_owned())
                             .flex()
                             .flex_col()
                             .flex_shrink_0()
@@ -2508,7 +2500,7 @@ impl AppView {
                 } else {
                     "plugin_trust.dialog.enter"
                 },
-                Animation::new(std::time::Duration::from_millis(if closing { 180 } else { 220 }))
+                Animation::new(Duration::from_millis(if closing { 180 } else { 220 }))
                     .with_easing(gpui::ease_out_quint()),
                 move |el, delta| {
                     let value = if closing { 1.0 - delta } else { delta };
@@ -2524,7 +2516,7 @@ impl AppView {
             .role(gpui::Role::Status)
             .aria_label("Drop .torrent or video to add")
             .accessibility_id("dropped.overlay")
-            .debug_selector(|| "dropped.overlay".to_string())
+            .debug_selector(|| "dropped.overlay".to_owned())
             .absolute()
             .top_0()
             .left_0()
@@ -2544,8 +2536,7 @@ impl AppView {
             )
             .with_animation(
                 "dropped.overlay.enter",
-                Animation::new(std::time::Duration::from_millis(220))
-                    .with_easing(gpui::ease_out_quint()),
+                Animation::new(Duration::from_millis(220)).with_easing(gpui::ease_out_quint()),
                 |el, delta| el.opacity(delta.clamp(0.0, 1.0)),
             )
             .into_any_element()
@@ -2580,7 +2571,7 @@ impl AppView {
         }
         cx.spawn(async move |view, cx| {
             cx.background_executor()
-                .timer(std::time::Duration::from_millis(180))
+                .timer(Duration::from_millis(180))
                 .await;
             let _ = view.update(cx, |view, cx| {
                 if view.add_video_presence.finish_close(epoch) {
@@ -2607,7 +2598,7 @@ impl AppView {
         }
         cx.spawn(async move |view, cx| {
             cx.background_executor()
-                .timer(std::time::Duration::from_millis(180))
+                .timer(Duration::from_millis(180))
                 .await;
             let _ = view.update(cx, |view, cx| {
                 if view.plugin_trust_presence.finish_close(epoch) {
@@ -2630,6 +2621,7 @@ impl AppView {
     }
 
     /// Whether the Add Video dialog is currently open.
+    #[must_use]
     pub fn add_video_visible(&self) -> bool {
         self.add_video_presence.is_open()
     }
@@ -2712,9 +2704,9 @@ impl AppView {
                 && let Some(path) = paths.into_iter().next()
             {
                 let _ = view.update(cx, |view, cx| {
-                    view.settings_draft.download_dir = path.clone();
+                    view.settings_draft.download_dir.clone_from(&path);
                     view.settings_download_dir.update(cx, |i, cx| {
-                        i.set_text(path.to_string_lossy().to_string(), cx)
+                        i.set_text(path.to_string_lossy().to_string(), cx);
                     });
                     // Persist only the directory choice, not unrelated unsaved
                     // toggles/inputs from the settings draft.
@@ -2743,7 +2735,7 @@ impl AppView {
         let Some(input) = self.provider_key_inputs.get(&provider).cloned() else {
             return;
         };
-        let key = input.read(cx).text().to_string();
+        let key = input.read(cx).text().to_owned();
         if self.coordinator.set_provider_key(provider, &key) {
             input.update(cx, |input, cx| input.set_text("", cx));
         }
@@ -2761,8 +2753,7 @@ impl AppView {
             let typed = self
                 .provider_key_inputs
                 .get(&provider)
-                .map(|input| input.read(cx).text().trim().to_string())
-                .unwrap_or_default();
+                .map_or_default(|input| input.read(cx).text().trim().to_owned());
             if typed.is_empty() { None } else { Some(typed) }
         } else {
             None
@@ -2854,14 +2845,14 @@ impl AppView {
                 LucideIcon::CircleAlert,
                 theme::danger_text(),
                 theme::danger_bg(),
-                gpui::rgba(theme::danger_alpha(0x66)),
+                rgba(theme::danger_alpha(0x66)),
             )
         } else {
             (
                 LucideIcon::Info,
                 theme::accent_soft(),
                 theme::selected_bg(),
-                gpui::rgba(theme::subtle_border()),
+                rgba(theme::subtle_border()),
             )
         };
         let close = crate::ui::components::focusable(
@@ -2870,7 +2861,7 @@ impl AppView {
                 .role(gpui::Role::Button)
                 .aria_label("Dismiss notification")
                 .accessibility_id("notification.dismiss")
-                .debug_selector(|| "notification.dismiss".to_string())
+                .debug_selector(|| "notification.dismiss".to_owned())
                 .flex()
                 .items_center()
                 .justify_center()
@@ -2889,7 +2880,7 @@ impl AppView {
                         .size(px(14.0))
                         .text_color(rgb(theme::text_muted())),
                 )
-                .tooltip(crate::ui::widgets::tooltip_text("Dismiss notification"))
+                .tooltip(widgets::tooltip_text("Dismiss notification"))
                 .on_click(cx.listener(|view, _, _, cx| {
                     view.dismiss_notification(cx);
                 })),
@@ -2899,7 +2890,7 @@ impl AppView {
             .role(gpui::Role::Status)
             .aria_label(notification.message.clone())
             .accessibility_id("notification.banner")
-            .debug_selector(|| "notification.banner".to_string())
+            .debug_selector(|| "notification.banner".to_owned())
             .w_full()
             .flex()
             .items_start()
@@ -2965,7 +2956,7 @@ impl AppView {
         }
         cx.spawn(async move |view, cx| {
             cx.background_executor()
-                .timer(std::time::Duration::from_millis(180))
+                .timer(Duration::from_millis(180))
                 .await;
             let _ = view.update(cx, |view, cx| {
                 if view.notification_presence.finish_close(epoch) {
@@ -2981,13 +2972,9 @@ impl AppView {
         let current = self.coordinator.state().notification.clone();
         match current {
             Some(notification) => {
-                let changed = self
-                    .notification_display
-                    .as_ref()
-                    .map(|old| {
-                        old.message != notification.message || old.is_error != notification.is_error
-                    })
-                    .unwrap_or(true);
+                let changed = self.notification_display.as_ref().is_none_or(|old| {
+                    old.message != notification.message || old.is_error != notification.is_error
+                });
                 let opening = !self.notification_presence.is_open()
                     || self.notification_presence.is_closing();
                 if opening {
@@ -3022,7 +3009,7 @@ impl AppView {
             .source_label
             .clone()
             .filter(|label| !label.trim().is_empty())
-            .unwrap_or_else(|| "Current video".to_string());
+            .unwrap_or_else(|| "Current video".to_owned());
         let text = if paused {
             format!("Paused · {title}")
         } else {
@@ -3033,7 +3020,7 @@ impl AppView {
             .role(gpui::Role::Button)
             .aria_label("Return to player")
             .accessibility_id("player.return_bar")
-            .debug_selector(|| "player.return_bar".to_string())
+            .debug_selector(|| "player.return_bar".to_owned())
             .flex()
             .flex_1()
             .items_center()
@@ -3043,7 +3030,7 @@ impl AppView {
             .rounded_full()
             .cursor_pointer()
             .hover(|style| style.bg(rgb(theme::surface_elevated())))
-            .tooltip(crate::ui::widgets::tooltip_text("Return to player"))
+            .tooltip(widgets::tooltip_text("Return to player"))
             .child(
                 div()
                     .flex()
@@ -3121,7 +3108,7 @@ impl AppView {
                         .bg(rgba(theme::glass_floating()))
                         .backdrop_blur(px(20.0))
                         .border_1()
-                        .border_color(gpui::rgba(theme::subtle_border()))
+                        .border_color(rgba(theme::subtle_border()))
                         .child(crate::ui::components::focusable(bar))
                         .child(close),
                 )
@@ -3146,7 +3133,7 @@ impl AppView {
                 .role(gpui::Role::Group)
                 .aria_label("Notification overlay")
                 .accessibility_id("notification.overlay")
-                .debug_selector(|| "notification.overlay".to_string())
+                .debug_selector(|| "notification.overlay".to_owned())
                 .absolute()
                 .bottom(px(if compact { 14.0 } else { 20.0 }))
                 .left_0()
@@ -3184,7 +3171,7 @@ impl AppView {
                 .role(gpui::Role::Group)
                 .aria_label("Notification overlay")
                 .accessibility_id("notification.overlay")
-                .debug_selector(|| "notification.overlay".to_string())
+                .debug_selector(|| "notification.overlay".to_owned())
                 .absolute()
                 .top(px(20.0))
                 .left_0()
@@ -3265,7 +3252,7 @@ fn window_title_for_state(state: &crate::core::state::AppState) -> String {
         ));
     }
     if parts.is_empty() {
-        APP_NAME.to_string()
+        APP_NAME.to_owned()
     } else {
         format!("{} | {APP_NAME}", parts.join(" | "))
     }
@@ -3373,7 +3360,7 @@ impl Render for AppView {
             .role(gpui::Role::Group)
             .aria_label("Swarmio")
             .accessibility_id("app.root")
-            .debug_selector(|| "app.root".to_string())
+            .debug_selector(|| "app.root".to_owned())
             .track_focus(&self.focus_handle)
             .key_context(if current == Screen::Player {
                 "App Player"
@@ -3381,7 +3368,7 @@ impl Render for AppView {
                 "App"
             })
             .on_mouse_move(cx.listener(|view, _: &gpui::MouseMoveEvent, _window, cx| {
-                view.on_pointer_activity(cx)
+                view.on_pointer_activity(cx);
             }))
             .on_action(cx.listener(|view, _: &TogglePlay, _window, cx| {
                 view.handle_command(Command::PlaybackToggle, cx);
@@ -3437,7 +3424,7 @@ impl Render for AppView {
             .on_action(cx.listener(|view, _: &ToggleShortcuts, window, cx| {
                 if view.coordinator.state().screen == Screen::Player {
                     view.player_controls.record_activity(Instant::now());
-                    view.open_player_menu(crate::ui::player::PlayerMenu::Shortcuts, window, cx);
+                    view.open_player_menu(PlayerMenu::Shortcuts, window, cx);
                 }
             }))
             .on_action(cx.listener(|view, _: &FocusNextControl, window, cx| {
@@ -3561,7 +3548,7 @@ impl Render for AppView {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .when_some(sidebar, |row, rail| row.child(rail))
+                    .when_some(sidebar, ParentElement::child)
                     .child(
                         div()
                             .relative()
@@ -3578,7 +3565,7 @@ impl Render for AppView {
                                     .flex_1()
                                     .min_h_0()
                                     .w_full()
-                                    .when(current != Screen::Player, |el| el.items_center())
+                                    .when(current != Screen::Player, Styled::items_center)
                                     .child(
                                         div().flex().flex_col().flex_1().min_h_0().w_full().child(
                                             div()
@@ -3588,10 +3575,8 @@ impl Render for AppView {
                                                 .child(content)
                                                 .with_animation(
                                                     format!("screen.enter.{}", current.as_str()),
-                                                    Animation::new(
-                                                        std::time::Duration::from_millis(300),
-                                                    )
-                                                    .with_easing(gpui::ease_out_quint()),
+                                                    Animation::new(Duration::from_millis(300))
+                                                        .with_easing(gpui::ease_out_quint()),
                                                     move |el, delta| {
                                                         el.opacity(delta.clamp(0.0, 1.0))
                                                     },
@@ -3599,11 +3584,11 @@ impl Render for AppView {
                                         ),
                                     ),
                             )
-                            .when_some(context_bar, |col, bar| col.child(bar)),
+                            .when_some(context_bar, ParentElement::child),
                     ),
             )
-            .when_some(notification_overlay, |root, notif| root.child(notif))
-            .when_some(player_return_bar, |root, bar| root.child(bar));
+            .when_some(notification_overlay, ParentElement::child)
+            .when_some(player_return_bar, ParentElement::child);
         if self.profile_menu_open {
             root = root.child(self.render_profile_menu(cx));
         }
@@ -3684,14 +3669,14 @@ mod tests {
     fn add_video_pending_tracks_the_resolved_torrent_by_source_reference() {
         let reference = "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let pending = PendingAddVideo {
-            provisional_id: "req-1".to_string(),
-            reference: reference.to_string(),
+            provisional_id: "req-1".to_owned(),
+            reference: reference.to_owned(),
         };
         let resolved = TorrentView {
             id: "a".repeat(40),
             info_hash: "a".repeat(40),
-            name: "Resolved".to_string(),
-            source_reference: reference.to_string(),
+            name: "Resolved".to_owned(),
+            source_reference: reference.to_owned(),
             source_engine: None,
             download_dir: std::path::PathBuf::from("/tmp"),
             status: TorrentStatus::Paused,
@@ -3716,15 +3701,15 @@ mod tests {
                 "https://a.example/one.py, https://b.example/two.py\nhttps://c.example/three.py\r\n\n"
             ),
             vec![
-                "https://a.example/one.py".to_string(),
-                "https://b.example/two.py".to_string(),
-                "https://c.example/three.py".to_string(),
+                "https://a.example/one.py".to_owned(),
+                "https://b.example/two.py".to_owned(),
+                "https://c.example/three.py".to_owned(),
             ]
         );
         assert_eq!(
             parse_plugin_urls("https://a.example/one.py,,https://a.example/one.py"),
-            vec!["https://a.example/one.py".to_string()]
+            vec!["https://a.example/one.py".to_owned()]
         );
-        assert!(parse_plugin_urls("  ,\n\r\n").is_empty());
+        assert_eq!(parse_plugin_urls("  ,\n\r\n"), [] as [String; 0]);
     }
 }

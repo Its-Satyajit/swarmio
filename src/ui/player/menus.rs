@@ -18,9 +18,7 @@ use gpui_icons::LucideIcon;
 
 fn language_label(code: &str) -> String {
     let canonical = language_code_from_token(code).unwrap_or(code);
-    language_name(canonical)
-        .map(str::to_string)
-        .unwrap_or_else(|| code.to_string())
+    language_name(canonical).map_or_else(|| code.to_owned(), str::to_owned)
 }
 
 fn title_is_language(track: &MediaTrack) -> bool {
@@ -54,7 +52,7 @@ pub(crate) fn subtitle_label(track: &MediaTrack) -> (String, Option<String>) {
         bits.push(codec.to_ascii_uppercase());
     }
     if track.external {
-        bits.push("External".to_string());
+        bits.push("External".to_owned());
     }
     let description = if bits.is_empty() {
         None
@@ -129,13 +127,13 @@ fn push_menu_item(
 
 fn shortcut_row(id: &str, keys: &str, action: &str) -> AnyElement {
     let aria = format!("{keys}: {action}");
-    let debug_id = id.to_string();
+    let debug_id = id.to_owned();
     div()
-        .id(id.to_string())
+        .id(id.to_owned())
         .role(gpui::Role::Label)
         .aria_label(aria)
         .accessibility_id(debug_id.clone())
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .flex()
         .items_center()
         .justify_between()
@@ -154,7 +152,7 @@ fn shortcut_row(id: &str, keys: &str, action: &str) -> AnyElement {
                 .text_size(px(11.0))
                 .font_family(theme::FONT_MONO)
                 .text_color(rgb(theme::player_text_muted()))
-                .child(keys.to_string()),
+                .child(keys.to_owned()),
         )
         .child(
             div()
@@ -163,7 +161,7 @@ fn shortcut_row(id: &str, keys: &str, action: &str) -> AnyElement {
                 .text_right()
                 .text_size(px(12.0))
                 .text_color(rgb(theme::player_text()))
-                .child(action.to_string()),
+                .child(action.to_owned()),
         )
         .into_any_element()
 }
@@ -174,7 +172,7 @@ fn empty_note(text: &str) -> AnyElement {
         .py(px(8.0))
         .text_size(px(12.0))
         .text_color(rgb(theme::player_text_muted()))
-        .child(text.to_string())
+        .child(text.to_owned())
         .into_any_element()
 }
 
@@ -219,7 +217,7 @@ fn adjustment_row(
         LucideIcon::Plus,
         plus_action,
     );
-    let value_id_owned = value_id.to_string();
+    let value_id_owned = value_id.to_owned();
     div()
         .flex()
         .items_center()
@@ -231,16 +229,16 @@ fn adjustment_row(
                 .flex_1()
                 .text_size(px(12.5))
                 .text_color(rgb(theme::player_text()))
-                .child(label.to_string()),
+                .child(label.to_owned()),
         )
         .child(minus)
         .child(
             div()
-                .id(value_id.to_string())
+                .id(value_id.to_owned())
                 .role(gpui::Role::Status)
                 .aria_label(value_aria)
                 .accessibility_id(value_id_owned.clone())
-                .debug_selector(move || value_id_owned.clone())
+                .debug_selector(move || value_id_owned)
                 .w(px(50.0))
                 .text_center()
                 .text_size(px(12.0))
@@ -278,7 +276,7 @@ fn media_information(player: &PlayerState, media_item: Option<&MediaItem>) -> An
         .role(gpui::Role::Group)
         .aria_label(accessible)
         .accessibility_id("player.media_info")
-        .debug_selector(|| "player.media_info".to_string())
+        .debug_selector(|| "player.media_info".to_owned())
         .flex()
         .items_center()
         .gap(px(12.0))
@@ -346,7 +344,7 @@ impl AppView {
         viewport_width: f32,
         _window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    ) -> AnyElement {
         let compact = viewport_width < 720.0;
         let inset = if compact { 14.0 } else { 22.0 };
         let available = (viewport_width - inset * 2.0).max(220.0);
@@ -374,7 +372,7 @@ impl AppView {
                             if last_season != Some(episode.season) {
                                 let label = match episode.season {
                                     Some(season) => format!("Season {season}"),
-                                    None => "Episodes".to_string(),
+                                    None => "Episodes".to_owned(),
                                 };
                                 items.push(menu_section_label(&label).into_any_element());
                                 last_season = Some(episode.season);
@@ -722,7 +720,7 @@ impl AppView {
                     Some(LucideIcon::X),
                     false,
                     false,
-                    Some("Esc".to_string()),
+                    Some("Esc".to_owned()),
                     PlayerAction::CloseMenu,
                     true,
                 );
@@ -736,7 +734,7 @@ impl AppView {
                     &mut slot,
                     "player.more.settings",
                     "Playback settings",
-                    Some("Speed, subtitles, audio and video info".to_string()),
+                    Some("Speed, subtitles, audio and video info".to_owned()),
                     Some(LucideIcon::Settings2),
                     false,
                     false,
@@ -751,7 +749,7 @@ impl AppView {
                     &mut slot,
                     "player.more.diagnostics",
                     "Diagnostics",
-                    Some("Playback, media and torrent info".to_string()),
+                    Some("Playback, media and torrent info".to_owned()),
                     Some(LucideIcon::Activity),
                     self.player_diagnostics_open,
                     false,
@@ -766,11 +764,11 @@ impl AppView {
                     &mut slot,
                     "player.more.shortcuts",
                     "Keyboard shortcuts",
-                    Some("Every player shortcut".to_string()),
+                    Some("Every player shortcut".to_owned()),
                     Some(LucideIcon::Keyboard),
                     self.player_menu == Some(PlayerMenu::Shortcuts),
                     false,
-                    Some("?".to_string()),
+                    Some("?".to_owned()),
                     PlayerAction::OpenMenu(PlayerMenu::Shortcuts),
                     false,
                 );
@@ -786,7 +784,7 @@ impl AppView {
                     Some(LucideIcon::CircleStop),
                     false,
                     false,
-                    Some("S".to_string()),
+                    Some("S".to_owned()),
                     PlayerAction::StopPlayback,
                     false,
                 );
@@ -799,7 +797,7 @@ impl AppView {
             .role(gpui::Role::Menu)
             .aria_label(format!("{title} menu"))
             .accessibility_id("player.menu")
-            .debug_selector(|| "player.menu".to_string())
+            .debug_selector(|| "player.menu".to_owned())
             .absolute()
             .w(px(width))
             .max_h(relative(0.72))
@@ -877,16 +875,14 @@ impl AppView {
                 }),
             );
 
-        Some(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .child(backdrop)
-                .child(panel)
-                .into_any_element(),
-        )
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .child(backdrop)
+            .child(panel)
+            .into_any_element()
     }
 }
 
@@ -898,10 +894,10 @@ mod tests {
         MediaTrack {
             id: 1,
             title: title.into(),
-            lang: lang.map(str::to_string),
+            lang: lang.map(str::to_owned),
             selected: false,
             external: false,
-            codec: codec.map(str::to_string),
+            codec: codec.map(str::to_owned),
             forced,
         }
     }
@@ -927,7 +923,7 @@ mod tests {
     #[test]
     fn unavailable_tracks_are_not_invented() {
         let empty = PlayerState::default();
-        assert!(empty.audio_tracks.is_empty());
-        assert!(empty.subtitle_tracks.is_empty());
+        assert_eq!(empty.audio_tracks, [] as [MediaTrack; 0]);
+        assert_eq!(empty.subtitle_tracks, [] as [MediaTrack; 0]);
     }
 }

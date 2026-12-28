@@ -33,12 +33,12 @@ pub fn parse_media_tracks(raw: &str) -> (Vec<MediaTrack>, Vec<MediaTrack>) {
             .get("lang")
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
-            .map(str::to_string);
+            .map(str::to_owned);
         let title = item
             .get("title")
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
-            .map(str::to_string)
+            .map(str::to_owned)
             .or_else(|| lang.clone())
             .unwrap_or_else(|| {
                 if kind == "audio" {
@@ -64,7 +64,7 @@ pub fn parse_media_tracks(raw: &str) -> (Vec<MediaTrack>, Vec<MediaTrack>) {
                     .and_then(Value::as_str)
                     .filter(|s| !s.is_empty())
             })
-            .map(str::to_string);
+            .map(str::to_owned);
         let forced = item.get("forced").and_then(Value::as_bool).unwrap_or(false);
         let track = MediaTrack {
             id,
@@ -114,6 +114,7 @@ impl Default for PlayerController {
 }
 
 impl PlayerController {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             software: None,
@@ -142,6 +143,7 @@ impl PlayerController {
         }
     }
 
+    #[must_use]
     pub fn state(&self) -> &PlayerState {
         &self.state
     }
@@ -150,14 +152,17 @@ impl PlayerController {
         &mut self.state
     }
 
+    #[must_use]
     pub fn stream_registry(&self) -> &Arc<StreamRegistry> {
         &self.stream_registry
     }
 
+    #[must_use]
     pub fn has_backend(&self) -> bool {
         self.mpv.is_some()
     }
 
+    #[must_use]
     pub fn is_attached_to_window(&self) -> bool {
         self.attached_window
     }
@@ -175,7 +180,7 @@ impl PlayerController {
             ("force-window", "no"),
             ("video-timing-offset", "0"),
         ];
-        let mpv = Mpv::new_with_wid(None, Some(self.stream_registry.clone()), &options)?;
+        let mpv = Mpv::new_with_wid(None, Some(Arc::clone(&self.stream_registry)), &options)?;
         mpv.set_volume(volume)?;
         let software = SoftwareRenderSurface::new(&mpv)?;
         if let Some(waker) = &self.waker {
@@ -209,10 +214,12 @@ impl PlayerController {
         }
     }
 
+    #[must_use]
     pub fn has_software_renderer(&self) -> bool {
         self.software.is_some()
     }
 
+    #[must_use]
     pub fn software_frame(&self) -> Option<Arc<RenderImage>> {
         self.software_frame.clone()
     }
@@ -293,11 +300,12 @@ impl PlayerController {
     pub fn poll_surface_pointer_moved(&mut self) -> bool {
         self.surface
             .as_mut()
-            .is_some_and(|surface| surface.poll_pointer_moved())
+            .is_some_and(EmbeddedSurface::poll_pointer_moved)
     }
 
+    #[must_use]
     pub fn surface_native_window_id(&self) -> Option<u64> {
-        self.surface.as_ref().map(|s| s.native_window_id())
+        self.surface.as_ref().map(EmbeddedSurface::native_window_id)
     }
 
     /// Create a headless backend for tests and background verification.
@@ -305,7 +313,7 @@ impl PlayerController {
         if self.mpv.is_some() {
             return Ok(());
         }
-        let registry = self.stream_registry.clone();
+        let registry = Arc::clone(&self.stream_registry);
         let mpv = Mpv::new_headless_with_protocol(registry, &[])?;
         mpv.set_volume(volume)?;
         self.mpv = Some(mpv);
@@ -333,16 +341,18 @@ impl PlayerController {
         self.reset_for_open();
         // Show the file name, not the full path: the path is a technical detail
         // that belongs in the player's Info panel.
-        self.state.source_label = Some(
-            path.file_name()
-                .map(|name| name.to_string_lossy().to_string())
-                .unwrap_or_else(|| path.to_string_lossy().to_string()),
-        );
+        self.state.source_label = Some(path.file_name().map_or_else(
+            || path.to_string_lossy().to_string(),
+            |name| name.to_string_lossy().to_string(),
+        ));
         self.state.local_path = Some(path.to_path_buf());
         self.state.torrent_id = None;
         self.state.file_index = None;
         self.state.status = PlaybackStatus::Opening;
-        let result = self.mpv.as_ref().unwrap().load_path(path);
+        let Some(mpv) = self.mpv.as_ref() else {
+            return Err(AppError::Player("player backend not initialized".into()));
+        };
+        let result = mpv.load_path(path);
         if let Err(e) = result {
             self.mark_failed(e.to_string());
             return Err(e);
@@ -369,7 +379,7 @@ impl PlayerController {
             return Err(AppError::Player("player backend not initialized".into()));
         }
         if size == 0 {
-            let err = "cannot play a zero-length source".to_string();
+            let err = "cannot play a zero-length source".to_owned();
             self.mark_failed(err.clone());
             return Err(AppError::Player(err));
         }
@@ -377,13 +387,16 @@ impl PlayerController {
         if let Some(old) = self.tvs_token.take() {
             self.stream_registry.unregister(&old);
         }
-        self.tvs_token = Some(token.to_string());
+        self.tvs_token = Some(token.to_owned());
         self.state.source_label = Some(label);
         self.state.torrent_id = torrent_id;
         self.state.file_index = file_index;
         self.state.status = PlaybackStatus::Opening;
         let uri = format!("{PROTOCOL_NAME}://{token}");
-        let result = self.mpv.as_ref().unwrap().loadfile(&uri);
+        let Some(mpv) = self.mpv.as_ref() else {
+            return Err(AppError::Player("player backend not initialized".into()));
+        };
+        let result = mpv.loadfile(&uri);
         if let Err(e) = result {
             self.mark_failed(e.to_string());
             return Err(e);
@@ -408,7 +421,7 @@ impl PlayerController {
     }
 
     /// Open a source and schedule a restored position in one step.
-    pub fn open_local_at(&mut self, path: &std::path::Path, position: f64) -> Result<()> {
+    pub fn open_local_at(&mut self, path: &Path, position: f64) -> Result<()> {
         self.open_local(path)?;
         if position > 0.0 {
             self.request_initial_position(position);
@@ -576,16 +589,13 @@ impl PlayerController {
         let Some(mpv) = &self.mpv else {
             return;
         };
-        match mpv.get_property_string("track-list") {
-            Some(raw) => {
-                let (audio, subtitles) = parse_media_tracks(&raw);
-                self.state.audio_tracks = audio;
-                self.state.subtitle_tracks = subtitles;
-            }
-            None => {
-                self.state.audio_tracks.clear();
-                self.state.subtitle_tracks.clear();
-            }
+        if let Some(raw) = mpv.get_property_string("track-list") {
+            let (audio, subtitles) = parse_media_tracks(&raw);
+            self.state.audio_tracks = audio;
+            self.state.subtitle_tracks = subtitles;
+        } else {
+            self.state.audio_tracks.clear();
+            self.state.subtitle_tracks.clear();
         }
     }
 
@@ -599,8 +609,7 @@ impl PlayerController {
         }
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         let tmp = output.with_file_name(format!(".last-frame-{}-{nanos}.png", std::process::id()));
         let _ = std::fs::remove_file(&tmp);
         let tmp_string = tmp.to_string_lossy().to_string();

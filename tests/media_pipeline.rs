@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 //! End-to-end media pipeline: video-only Discover inspection, classification,
 //! media items, subtitle retrieval and artwork fetching through the real
 //! torrent engine and the existing playback pipeline.
@@ -6,6 +34,7 @@ mod common;
 
 use common::{Seeder, create_torrent_fixture, generate_large_video};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use swarmio::coordinator::AppCoordinator;
 use swarmio::core::commands::Command;
@@ -81,13 +110,10 @@ fn install_and_search(coord: &mut AppCoordinator, plugin: &Path) -> String {
         Duration::from_secs(40),
         "search finished",
     );
-    coord
-        .state()
-        .search
-        .results
-        .first()
-        .map(|r| r.link.clone())
-        .unwrap_or_else(|| panic!("no results: {:?}", coord.state().search.reports))
+    coord.state().search.results.first().map_or_else(
+        || panic!("no results: {:?}", coord.state().search.reports),
+        |r| r.link.clone(),
+    )
 }
 
 fn write_png(path: &Path, width: u32, height: u32) {
@@ -145,7 +171,7 @@ fn mixed_torrent_is_confirmed_plays_and_gets_subtitles_and_poster() {
                 .search
                 .inspections
                 .values()
-                .any(|state| state.is_confirmed())
+                .any(ResultInspection::is_confirmed)
         },
         Duration::from_secs(40),
         "magnet inspection confirms video",
@@ -179,11 +205,14 @@ fn mixed_torrent_is_confirmed_plays_and_gets_subtitles_and_poster() {
     assert_eq!(summary.confirmed, 1);
     // Nothing was added to the downloads or library by inspection.
     assert!(coord.state().torrents.is_empty());
-    assert!(coord.state().media_items.is_empty());
+    assert_eq!(
+        coord.state().media_items,
+        [] as [swarmio::media::model::MediaItem; 0]
+    );
 
     // Play / Stream hands the confirmed torrent to the engine and plays it.
     coord.execute(Command::SearchOpenResult {
-        link: link.clone(),
+        link,
         engine: "mediatest".into(),
         autoplay: true,
     });
@@ -286,7 +315,7 @@ fn mixed_torrent_is_confirmed_plays_and_gets_subtitles_and_poster() {
     let subtitle_id = item.subtitles[0].id.clone();
     coord.execute(Command::PlaySubtitleAsset {
         torrent_id: fixture.info_hash.clone(),
-        subtitle_id: subtitle_id.clone(),
+        subtitle_id,
     });
     wait_until(
         || {
@@ -321,7 +350,7 @@ fn mixed_torrent_is_confirmed_plays_and_gets_subtitles_and_poster() {
         .local_path
         .clone()
         .expect("subtitle local path");
-    assert!(std::path::Path::new(&local).is_file());
+    assert!(Path::new(&local).is_file());
 
     // Subtitle delay and font size are applied through the player.
     coord.execute(Command::SetSubtitleDelay { seconds: 0.5 });
@@ -344,7 +373,7 @@ fn mixed_torrent_is_confirmed_plays_and_gets_subtitles_and_poster() {
     );
 
     // Artwork and subtitle associations are persisted.
-    let db = coord.library().db().expect("database available").clone();
+    let db = Arc::clone(&coord.library().db().expect("database available"));
     let reloaded = db.load_media_items().unwrap();
     let reloaded_item = reloaded
         .iter()
@@ -414,7 +443,10 @@ fn non_video_torrents_are_excluded_and_cannot_be_played_from_discover() {
     assert!(notification.is_error);
     assert!(notification.message.contains("No supported video found"));
     assert!(coord.state().torrents.is_empty());
-    assert!(coord.state().media_items.is_empty());
+    assert_eq!(
+        coord.state().media_items,
+        [] as [swarmio::media::model::MediaItem; 0]
+    );
 
     coord.execute(Command::Shutdown);
     seeder.stop();
@@ -726,20 +758,20 @@ fn corrections_artwork_and_media_items_survive_restart_and_torrent_removal() {
         .clone();
     coord.execute(Command::MediaSetPoster {
         item_id: item.id.clone(),
-        artwork_id: artwork_id.clone(),
+        artwork_id,
     });
     coord.process_events();
     let corrected = coord.media_item(&item.id).cloned().unwrap();
     assert_eq!(corrected.category, VideoCategory::Documentary);
     assert!(corrected.user_corrected);
     assert!(corrected.user_poster_path.is_some());
-    let poster_path = corrected.poster().unwrap().to_string();
-    assert!(std::path::Path::new(&poster_path).is_file());
+    let poster_path = corrected.poster().unwrap().to_owned();
+    assert!(Path::new(&poster_path).is_file());
 
     // Removing the torrent from the download queue keeps the media item and
     // its cached artwork (artwork lives independently of torrent sessions).
     coord.execute(Command::RemoveTorrent {
-        torrent_id: fixture.info_hash.clone(),
+        torrent_id: fixture.info_hash,
         delete_files: false,
     });
     coord.process_events();
@@ -759,8 +791,7 @@ fn corrections_artwork_and_media_items_survive_restart_and_torrent_removal() {
     coord.execute(Command::Shutdown);
 
     // Restart: the media item, correction and user poster come back from SQLite.
-    let mut restarted =
-        AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
+    let mut restarted = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
     let reloaded = restarted
         .media_item(&item.id)
         .cloned()
@@ -828,7 +859,7 @@ fn media_settings_round_trip_through_the_database() {
     assert!(rules.is_video_path("clip.rmvb"));
 }
 
-/// Real VobSub (`.idx` + `.sub`) smoke test. Requires a real VobSub sample:
+/// Real `VobSub` (`.idx` + `.sub`) smoke test. Requires a real `VobSub` sample:
 /// set `SWARMIO_VOBSUB_SAMPLE_IDX` to a `.idx` file whose sibling `.sub` exists,
 /// then run `cargo test --test media_pipeline real_vobsub -- --ignored`.
 /// The sample files are never committed (they may be copyrighted).
@@ -883,13 +914,13 @@ fn real_vobsub_pair_is_detected_fetched_with_companion_and_selected() {
                 .search
                 .inspections
                 .values()
-                .any(|state| state.is_confirmed())
+                .any(ResultInspection::is_confirmed)
         },
         Duration::from_secs(40),
         "VobSub fixture inspection confirms video",
     );
     let inspection = match coord.state().search.inspections.values().next().unwrap() {
-        ResultInspection::Confirmed(inspection) => inspection.clone(),
+        ResultInspection::Confirmed(inspection) => Arc::clone(&inspection),
         other => panic!("expected confirmed inspection, got {other:?}"),
     };
     assert_eq!(

@@ -29,7 +29,7 @@ pub struct ManagedDownloadRecord {
 
 impl Database {
     /// Claim a file the engine just created. Re-claiming the same
-    /// (info_hash, file_index) after a cleanup resets the record for the new
+    /// (`info_hash`, `file_index`) after a cleanup resets the record for the new
     /// file and always stores a fresh verified fingerprint.
     #[allow(clippy::too_many_arguments)]
     pub fn record_managed_download_created(

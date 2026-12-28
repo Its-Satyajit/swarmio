@@ -7,6 +7,7 @@ pub struct Cancellation {
 }
 
 impl Cancellation {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             token: CancellationToken::new(),
@@ -17,14 +18,17 @@ impl Cancellation {
         self.token.cancel();
     }
 
+    #[must_use]
     pub fn is_cancelled(&self) -> bool {
         self.token.is_cancelled()
     }
 
+    #[must_use]
     pub fn token(&self) -> CancellationToken {
         self.token.clone()
     }
 
+    #[must_use]
     pub fn child(&self) -> Self {
         Self {
             token: self.token.child_token(),
@@ -33,5 +37,5 @@ impl Cancellation {
 }
 
 pub async fn cancelled(cancel: &CancellationToken) {
-    cancel.cancelled().await
+    cancel.cancelled().await;
 }

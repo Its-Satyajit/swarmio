@@ -25,7 +25,7 @@ fn cleaned_status_badge(id: String) -> AnyElement {
         .role(gpui::Role::Status)
         .aria_label("Cleaned · re-download")
         .accessibility_id(id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .px(px(7.0))
         .py(px(2.0))
         .rounded(px(theme::RADIUS_SM))
@@ -67,7 +67,7 @@ fn dialog_frame(
                 .aria_label(title.clone())
                 .aria_modal(true)
                 .accessibility_id(id)
-                .debug_selector(move || id.to_string())
+                .debug_selector(move || id.to_owned())
                 .occlude()
                 .w_full()
                 .max_w(px(720.0))
@@ -150,7 +150,7 @@ impl AppView {
         if let Some(key) = search.details_series_key.clone() {
             return self.render_series_dialog(&key, cx);
         }
-        if let Some(key) = search.details_key.clone() {
+        if let Some(key) = search.details_key {
             return self.render_search_details_dialog(&key, cx);
         }
         None
@@ -176,7 +176,7 @@ impl AppView {
             .role(gpui::Role::Group)
             .aria_label("Streaming availability")
             .accessibility_id("media_details.availability")
-            .debug_selector(|| "media_details.availability".to_string())
+            .debug_selector(|| "media_details.availability".to_owned())
             .flex()
             .flex_col()
             .gap_2()
@@ -187,11 +187,7 @@ impl AppView {
                     .text_color(rgb(theme::text()))
                     .child("Where to watch"),
             );
-        if !matching_item {
-            section = section.child(div().text_xs().text_color(rgb(theme::text_muted())).child(
-                "Availability is loaded when the details dialog opens for a TMDB-matched title.",
-            ));
-        } else {
+        if matching_item {
             match state {
                 AvailabilityState::Loading { region, .. } => {
                     section = section.child(
@@ -246,7 +242,7 @@ impl AppView {
                             .role(gpui::Role::Status)
                             .aria_label(format!("Streaming offers in {} - {summary}", info.region))
                             .accessibility_id("media_details.availability.offers")
-                            .debug_selector(|| "media_details.availability.offers".to_string())
+                            .debug_selector(|| "media_details.availability.offers".to_owned())
                             .flex()
                             .flex_col()
                             .gap(px(1.0));
@@ -261,7 +257,7 @@ impl AppView {
                             div()
                                 .text_xs()
                                 .text_color(rgb(theme::text_muted()))
-                                .child(format!("No streaming availability data for {}.", region)),
+                                .child(format!("No streaming availability data for {region}.")),
                         );
                     }
                 },
@@ -286,6 +282,10 @@ impl AppView {
                     })),
                 );
             }
+        } else {
+            section = section.child(div().text_xs().text_color(rgb(theme::text_muted())).child(
+                "Availability is loaded when the details dialog opens for a TMDB-matched title.",
+            ));
         }
         section
             .child(
@@ -294,7 +294,7 @@ impl AppView {
                     .role(gpui::Role::Status)
                     .aria_label(crate::media::availability::ATTRIBUTION)
                     .accessibility_id("media_details.availability.attribution")
-                    .debug_selector(|| "media_details.availability.attribution".to_string())
+                    .debug_selector(|| "media_details.availability.attribution".to_owned())
                     .text_xs()
                     .text_color(rgb(theme::text_muted()))
                     .child(crate::media::availability::ATTRIBUTION),
@@ -325,14 +325,14 @@ impl AppView {
             }
             _ => placeholder_poster(120.0, 180.0, "Artwork unavailable"),
         };
-        let mut summary_parts: Vec<String> = vec![item.category.label().to_string()];
+        let mut summary_parts: Vec<String> = vec![item.category.label().to_owned()];
         if item.is_uncertain() {
-            summary_parts.push("uncertain classification".to_string());
+            summary_parts.push("uncertain classification".to_owned());
         }
         if item.user_corrected {
-            summary_parts.push("corrected by you".to_string());
+            summary_parts.push("corrected by you".to_owned());
         }
-        summary_parts.push(item.format.label().to_string());
+        summary_parts.push(item.format.label().to_owned());
         if let Some(year) = item.year {
             summary_parts.push(year.to_string());
         }
@@ -371,7 +371,7 @@ impl AppView {
                 )
                 .when(cleaned, |el| {
                     el.child(cleaned_status_badge(
-                        "media_details.cleaned_badge".to_string(),
+                        "media_details.cleaned_badge".to_owned(),
                     ))
                 })
                 .when_some(item.overview.clone(), |el, overview| {
@@ -385,9 +385,9 @@ impl AppView {
                     let field = provenance
                         .matched_title_field
                         .clone()
-                        .unwrap_or_else(|| "title".to_string());
+                        .unwrap_or_else(|| "title".to_owned());
                     let supplied = if provenance.supplied_fields.is_empty() {
-                        "none (user corrected)".to_string()
+                        "none (user corrected)".to_owned()
                     } else {
                         provenance.supplied_fields.join(", ")
                     };
@@ -402,7 +402,7 @@ impl AppView {
                             .role(gpui::Role::Status)
                             .aria_label(format!("Match provenance - {provenance_text}"))
                             .accessibility_id("media_details.provenance")
-                            .debug_selector(|| "media_details.provenance".to_string())
+                            .debug_selector(|| "media_details.provenance".to_owned())
                             .text_xs()
                             .text_color(rgb(theme::text_muted()))
                             .child(provenance_text),
@@ -415,7 +415,7 @@ impl AppView {
                             .role(gpui::Role::Status)
                             .aria_label("Looking up metadata")
                             .accessibility_id("media_details.metadata_progress")
-                            .debug_selector(|| "media_details.metadata_progress".to_string())
+                            .debug_selector(|| "media_details.metadata_progress".to_owned())
                             .flex()
                             .items_center()
                             .gap_2()
@@ -491,7 +491,7 @@ impl AppView {
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.coordinator.execute(Command::MediaSetCategory {
                                 item_id: item_id.clone(),
-                                category: category.as_str().to_string(),
+                                category: category.as_str().to_owned(),
                             });
                             cx.notify();
                         }))
@@ -662,10 +662,10 @@ impl AppView {
             };
             let dimensions = match (art.width, art.height) {
                 (Some(w), Some(h)) => format!("{w}×{h}"),
-                _ => "dimensions unknown".to_string(),
+                _ => "dimensions unknown".to_owned(),
             };
             let source_label = if art.external_url.is_some() {
-                "external metadata provider".to_string()
+                "external metadata provider".to_owned()
             } else {
                 art.relative_path.clone()
             };
@@ -709,12 +709,12 @@ impl AppView {
                                     format!("Validated image  ·  {dimensions}")
                                 } else if art.validated {
                                     "Validated image (cached file missing - use Refresh artwork)"
-                                        .to_string()
+                                        .to_owned()
                                 } else if art.role == crate::media::ArtworkType::Unknown {
-                                    "Unidentified image - not used as artwork".to_string()
+                                    "Unidentified image - not used as artwork".to_owned()
                                 } else {
                                     "Artwork unavailable (not fetched or not a valid image)"
-                                        .to_string()
+                                        .to_owned()
                                 },
                             )),
                     )
@@ -810,7 +810,7 @@ impl AppView {
                 .child(
                     button_with_icon("media_details.poster.use_url", "Use URL", LucideIcon::Link)
                         .on_click(cx.listener(move |view, _, _, cx| {
-                            let url = view.poster_url_input.read(cx).text().trim().to_string();
+                            let url = view.poster_url_input.read(cx).text().trim().to_owned();
                             view.coordinator.execute(Command::MediaSetPosterFromUrl {
                                 item_id: url_item_id.clone(),
                                 url,
@@ -1015,15 +1015,14 @@ impl AppView {
     fn render_season_section(&self, season: &SeasonGroup, cx: &mut Context<Self>) -> AnyElement {
         let heading = match season.season {
             Some(number) => format!("Season {number}"),
-            None => "Episodes".to_string(),
+            None => "Episodes".to_owned(),
         };
         let mut section = div()
             .id(format!(
                 "series_details.season.{}",
                 season
                     .season
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| "none".to_string())
+                    .map_or_else(|| "none".to_owned(), |s| s.to_string())
             ))
             .role(gpui::Role::Group)
             .flex()
@@ -1077,7 +1076,7 @@ impl AppView {
                         .iter()
                         .map(|code| crate::media::subtitles::language_name(code)
                             .unwrap_or(code.as_str())
-                            .to_string())
+                            .to_owned())
                         .collect::<Vec<_>>()
                         .join(", ")
                 ))
@@ -1128,7 +1127,7 @@ impl AppView {
                                     (Some(subs), Some(res)) => format!("{res}  ·  {subs}"),
                                     (Some(subs), None) => subs.clone(),
                                     (None, Some(res)) => res.clone(),
-                                    (None, None) => "No external subtitles detected".to_string(),
+                                    (None, None) => "No external subtitles detected".to_owned(),
                                 },
                             )),
                     )
@@ -1250,11 +1249,11 @@ impl AppView {
         match &inspection_state {
             ResultInspection::Confirmed(inspection) => {
                 let classification = &inspection.classification;
-                let mut summary_parts = vec![classification.primary_category.label().to_string()];
+                let mut summary_parts = vec![classification.primary_category.label().to_owned()];
                 if classification.is_uncertain() {
-                    summary_parts.push("uncertain classification".to_string());
+                    summary_parts.push("uncertain classification".to_owned());
                 }
-                summary_parts.push(classification.format.label().to_string());
+                summary_parts.push(classification.format.label().to_owned());
                 if let Some(year) = classification.year {
                     summary_parts.push(year.to_string());
                 }
@@ -1288,7 +1287,7 @@ impl AppView {
                                 video
                                     .resolution
                                     .clone()
-                                    .unwrap_or_else(|| "resolution unknown".to_string()),
+                                    .unwrap_or_else(|| "resolution unknown".to_owned()),
                                 if video.sample { "  ·  sample" } else { "" }
                             ),
                         ));
@@ -1323,8 +1322,8 @@ impl AppView {
                         .map(|video| video.relative_path.clone());
                     let note = match (&attached, subtitle.ambiguous) {
                         (Some(path), _) => format!(" → {path}"),
-                        (None, true) => "  ·  ambiguous match (not auto-attached)".to_string(),
-                        (None, false) => "  ·  not attached automatically".to_string(),
+                        (None, true) => "  ·  ambiguous match (not auto-attached)".to_owned(),
+                        (None, false) => "  ·  not attached automatically".to_owned(),
                     };
                     subtitles = subtitles.child(
                         div()
@@ -1454,9 +1453,9 @@ impl AppView {
         let engine_play = result.engine.clone();
         let link_library = result.link.clone();
         let engine_library = result.engine.clone();
-        let key_check = key.to_string();
+        let key_check = key.to_owned();
         let link_check = result.link.clone();
-        let engine_check = result.engine.clone();
+        let engine_check = result.engine;
         let confirmed = matches!(inspection_state, ResultInspection::Confirmed(_));
         let deferred = matches!(inspection_state, ResultInspection::Deferred);
         body = body.child(

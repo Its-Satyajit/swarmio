@@ -1,4 +1,4 @@
-//! External metadata parsing and matching (TMDB-compatible and OMDb).
+//! External metadata parsing and matching (TMDB-compatible and `OMDb`).
 //!
 //! Pure response parsing and confidence scoring; the HTTP, caching and quota
 //! handling lives in [`crate::media::providers`]. Disabled by default: it only
@@ -32,6 +32,7 @@ pub struct ExternalQuery {
 
 impl ExternalQuery {
     /// Series-shaped content is looked up as TV; everything else as a movie.
+    #[must_use]
     pub fn prefers_tv(&self) -> bool {
         matches!(
             self.format,
@@ -152,14 +153,15 @@ impl ExternalMatch {
     /// Record how episode metadata was resolved, keeping the match evidence in
     /// sync when this happens after candidate scoring.
     pub fn set_episode_note(&mut self, note: &str) {
-        self.episode_note = Some(note.to_string());
+        self.episode_note = Some(note.to_owned());
         if let Some(evidence) = self.evidence.as_mut() {
-            evidence.episode_metadata = note.to_string();
+            note.clone_into(&mut evidence.episode_metadata);
         }
     }
 }
 
 /// Lowercase alphanumeric words joined by single spaces (cache keys, scoring).
+#[must_use]
 pub fn normalized_title(text: &str) -> String {
     text.to_ascii_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -169,6 +171,7 @@ pub fn normalized_title(text: &str) -> String {
 }
 
 /// Title agreement between the local title and a candidate title.
+#[must_use]
 pub fn title_similarity(local: &str, candidate: &str) -> f32 {
     let a = normalized_title(local);
     let b = normalized_title(candidate);
@@ -190,6 +193,7 @@ pub fn title_similarity(local: &str, candidate: &str) -> f32 {
 }
 
 /// Confidence of an external candidate against the local evidence.
+#[must_use]
 pub fn score_match(
     local_title: &str,
     local_year: Option<u16>,
@@ -268,7 +272,7 @@ pub fn parse_tmdb_search(
                 .or_else(|| item.get("original_name").and_then(|v| v.as_str())),
         }
         .unwrap_or("")
-        .to_string();
+        .to_owned();
         if title.trim().is_empty() {
             continue;
         }
@@ -279,18 +283,17 @@ pub fn parse_tmdb_search(
         let genres = item
             .get("genre_ids")
             .and_then(|v| v.as_array())
-            .map(|ids| {
+            .map_or_default(|ids| {
                 ids.iter()
-                    .filter_map(|id| id.as_u64())
+                    .filter_map(Value::as_u64)
                     .filter_map(genre_name)
-                    .map(|g| g.to_string())
+                    .map(str::to_owned)
                     .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+            });
         let overview = item
             .get("overview")
             .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
+            .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty());
         let poster = item
             .get("poster_path")
@@ -325,6 +328,7 @@ pub fn parse_tmdb_search(
 }
 
 /// Lenient wrapper kept for callers that only need candidates.
+#[must_use]
 pub fn parse_search_response(
     body: &str,
     kind: ExternalKind,
@@ -372,19 +376,20 @@ pub struct EpisodeInfo {
 }
 
 /// Parse a TMDB `/tv/{id}/season/{n}` response for one episode.
+#[must_use]
 pub fn parse_episode_response(body: &str, episode: u32, image_base: &str) -> Option<EpisodeInfo> {
     let value: Value = serde_json::from_str(body).ok()?;
     let episodes = value.get("episodes")?.as_array()?;
     let entry = episodes.iter().find(|e| {
         e.get("episode_number")
-            .and_then(|n| n.as_u64())
-            .is_some_and(|n| n == episode as u64)
+            .and_then(Value::as_u64)
+            .is_some_and(|n| n == u64::from(episode))
     })?;
     Some(EpisodeInfo {
         title: entry
             .get("name")
             .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
+            .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty()),
         thumbnail_url: entry
             .get("still_path")
@@ -401,7 +406,7 @@ pub enum ProviderFailureKind {
     InvalidKey,
     /// The provider rate-limited us or the plan quota is exhausted.
     RateLimited,
-    /// HTTP 200 with a provider-reported error body (GraphQL errors, OMDb
+    /// HTTP 200 with a provider-reported error body (GraphQL errors, `OMDb`
     /// error responses other than key/quota).
     ProviderError,
     /// Response body could not be parsed or lacked the expected shape.
@@ -422,18 +427,20 @@ pub struct ProviderFailure {
 }
 
 impl ProviderFailure {
+    #[must_use]
     pub fn invalid_key() -> Self {
         Self {
             kind: ProviderFailureKind::InvalidKey,
-            message: "the provider rejected the API key".to_string(),
+            message: "the provider rejected the API key".to_owned(),
             retry_after_secs: None,
         }
     }
 
+    #[must_use]
     pub fn rate_limited() -> Self {
         Self {
             kind: ProviderFailureKind::RateLimited,
-            message: "the provider rate limit or quota was reached".to_string(),
+            message: "the provider rate limit or quota was reached".to_owned(),
             retry_after_secs: None,
         }
     }
@@ -462,10 +469,11 @@ impl ProviderFailure {
         }
     }
 
+    #[must_use]
     pub fn timeout() -> Self {
         Self {
             kind: ProviderFailureKind::Timeout,
-            message: "the provider request timed out".to_string(),
+            message: "the provider request timed out".to_owned(),
             retry_after_secs: None,
         }
     }
@@ -473,6 +481,7 @@ impl ProviderFailure {
 
 /// Extract a readable title from a candidate title with an explicit season
 /// marker removed ("Show Season 2" -> "Show"), used only for title scoring.
+#[must_use]
 pub fn strip_season_marker(title: &str) -> String {
     let raw_tokens: Vec<&str> = title.split_whitespace().collect();
     let mut kept: Vec<&str> = Vec::new();
@@ -481,7 +490,7 @@ pub fn strip_season_marker(title: &str) -> String {
         let token = raw_tokens[index];
         let normalized: String = token
             .chars()
-            .filter(|c| c.is_ascii_alphanumeric())
+            .filter(char::is_ascii_alphanumeric)
             .map(|c| c.to_ascii_lowercase())
             .collect();
         let next_is_number = raw_tokens
@@ -510,7 +519,7 @@ pub fn strip_season_marker(title: &str) -> String {
         kept.push(token);
         index += 1;
     }
-    kept.join(" ").trim().to_string()
+    kept.join(" ").trim().to_owned()
 }
 
 /// Parse a bare season number token (`2`, `S2`, `2nd`) if it looks like one.
@@ -540,12 +549,13 @@ fn parse_season_token(token: &str) -> Option<u32> {
 
 /// Detect an explicit season number in a candidate title. Conservative: only
 /// numeric markers ("Season 2", "2nd Season", "S2") are recognised.
+#[must_use]
 pub fn season_number_hint(title: &str) -> Option<u32> {
     let tokens: Vec<&str> = title.split_whitespace().collect();
     for (index, token) in tokens.iter().enumerate() {
         let cleaned: String = token
             .chars()
-            .filter(|c| c.is_ascii_alphanumeric())
+            .filter(char::is_ascii_alphanumeric)
             .map(|c| c.to_ascii_lowercase())
             .collect();
         if cleaned == "season"
@@ -608,9 +618,7 @@ pub fn evaluate_candidate(query: &ExternalQuery, candidate: &mut ExternalMatch) 
         }
     }
     let title_similarity_value = best_sim.max(0.0);
-    let (mut score, year_match) = if !kind_matches {
-        (0.0, "not_applicable")
-    } else {
+    let (mut score, year_match) = if kind_matches {
         let mut score = title_similarity_value;
         let year_match = match (query.year, candidate.year) {
             (Some(local), Some(found)) if local == found => {
@@ -628,6 +636,8 @@ pub fn evaluate_candidate(query: &ExternalQuery, candidate: &mut ExternalMatch) 
             _ => "unknown",
         };
         (score, year_match)
+    } else {
+        (0.0, "not_applicable")
     };
     let mut season_match = "not_applicable";
     let mut hard_reject = !kind_matches;
@@ -662,8 +672,8 @@ pub fn evaluate_candidate(query: &ExternalQuery, candidate: &mut ExternalMatch) 
         score.clamp(0.0, 1.0)
     };
     candidate.confidence = confidence;
-    candidate.matched_title = best_title.clone();
-    candidate.matched_title_field = best_field.clone();
+    candidate.matched_title.clone_from(&best_title);
+    candidate.matched_title_field.clone_from(&best_field);
     candidate.evidence = Some(MatchEvidence {
         query_title: query.title.clone(),
         query_year: query.year,
@@ -676,18 +686,19 @@ pub fn evaluate_candidate(query: &ExternalQuery, candidate: &mut ExternalMatch) 
         matched_title: best_title,
         matched_title_field: best_field,
         title_similarity: title_similarity_value,
-        year_match: year_match.to_string(),
-        season_match: season_match.to_string(),
+        year_match: year_match.to_owned(),
+        season_match: season_match.to_owned(),
         confidence,
         episode_metadata: candidate
             .episode_note
             .clone()
-            .unwrap_or_else(|| "none".to_string()),
+            .unwrap_or_else(|| "none".to_owned()),
     });
     confidence >= EXTERNAL_ACCEPT_CONFIDENCE
 }
 
 /// Strip basic HTML tags and common entities from provider summaries.
+#[must_use]
 pub fn plain_text_from_html(input: &str) -> Option<String> {
     let mut out = String::with_capacity(input.len());
     let mut in_tag = false;
@@ -711,7 +722,7 @@ pub fn plain_text_from_html(input: &str) -> Option<String> {
     (!collapsed.is_empty()).then_some(collapsed)
 }
 
-/// OMDb detail fields used to enrich a matched title.
+/// `OMDb` detail fields used to enrich a matched title.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct OmdbDetails {
     pub overview: Option<String>,
@@ -722,16 +733,16 @@ pub struct OmdbDetails {
 fn omdb_value(item: &Value, key: &str) -> Option<String> {
     item.get(key)
         .and_then(|v| v.as_str())
-        .map(|v| v.trim().to_string())
+        .map(|v| v.trim().to_owned())
         .filter(|v| !v.is_empty() && !v.eq_ignore_ascii_case("N/A"))
 }
 
 fn parse_year_loose(value: &str) -> Option<u16> {
-    let digits: String = value.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let digits: String = value.chars().take_while(char::is_ascii_digit).collect();
     (digits.len() == 4).then(|| digits.parse().ok()).flatten()
 }
 
-/// Classify an OMDb error body (`{"Response":"False","Error":"..."}`).
+/// Classify an `OMDb` error body (`{"Response":"False","Error":"..."}`).
 /// Returns `None` when the body is a success response.
 fn classify_omdb_error(value: &Value) -> Option<Result<(), ProviderFailure>> {
     let ok = value
@@ -761,14 +772,15 @@ fn classify_omdb_error(value: &Value) -> Option<Result<(), ProviderFailure>> {
     ))))
 }
 
-/// Classify an OMDb response body that reports an error (invalid key, quota,
+/// Classify an `OMDb` response body that reports an error (invalid key, quota,
 /// provider failure). `None` for successful or "not found" responses.
+#[must_use]
 pub fn omdb_error_classify(body: &str) -> Option<ProviderFailure> {
     let value: Value = serde_json::from_str(body).ok()?;
     classify_omdb_error(&value)?.err()
 }
 
-/// Parse an OMDb search response (`s=` query) into candidates.
+/// Parse an `OMDb` search response (`s=` query) into candidates.
 pub fn parse_omdb_search(
     body: &str,
     category: VideoCategory,
@@ -806,7 +818,7 @@ pub fn parse_omdb_search(
     Ok(out)
 }
 
-/// Parse an OMDb detail response (`i=` or `t=` query).
+/// Parse an `OMDb` detail response (`i=` or `t=` query).
 pub fn parse_omdb_details(body: &str) -> Result<OmdbDetails, ProviderFailure> {
     let value: Value = serde_json::from_str(body)
         .map_err(|_| ProviderFailure::unavailable("the provider response was unreadable"))?;
@@ -816,14 +828,12 @@ pub fn parse_omdb_details(body: &str) -> Result<OmdbDetails, ProviderFailure> {
     if classify_omdb_error(&value).is_some() {
         return Ok(OmdbDetails::default());
     }
-    let genres = omdb_value(&value, "Genre")
-        .map(|g| {
-            g.split(',')
-                .map(|part| part.trim().to_string())
-                .filter(|part| !part.is_empty())
-                .collect()
-        })
-        .unwrap_or_default();
+    let genres = omdb_value(&value, "Genre").map_or_default(|g| {
+        g.split(',')
+            .map(|part| part.trim().to_owned())
+            .filter(|part| !part.is_empty())
+            .collect()
+    });
     Ok(OmdbDetails {
         overview: omdb_value(&value, "Plot"),
         genres,
@@ -904,10 +914,9 @@ mod tests {
 
         // "Movie not found!" is a normal no-match, not a failure.
         let not_found = r#"{"Response":"False","Error":"Movie not found!"}"#;
-        assert!(
-            parse_omdb_search(not_found, VideoCategory::Movie)
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            parse_omdb_search(not_found, VideoCategory::Movie).unwrap(),
+            [] as [ExternalMatch; 0]
         );
 
         let bad_key = r#"{"Response":"False","Error":"Invalid API key!"}"#;
@@ -968,16 +977,16 @@ mod tests {
             Some("https://img.example/w342/ep1.jpg")
         );
         assert!(parse_episode_response(episode_body, 99, "https://img.example/w342").is_none());
-        assert!(
-            parse_search_response("not json", ExternalKind::Movie, VideoCategory::Movie, "x")
-                .is_empty()
+        assert_eq!(
+            parse_search_response("not json", ExternalKind::Movie, VideoCategory::Movie, "x"),
+            [] as [ExternalMatch; 0]
         );
     }
 
     #[test]
     fn evaluates_alternate_titles_seasons_and_cleans_html() {
         let query = ExternalQuery {
-            title: "Attack on Titan".to_string(),
+            title: "Attack on Titan".to_owned(),
             year: Some(2017),
             category: VideoCategory::Anime,
             format: VideoFormat::TvEpisode,

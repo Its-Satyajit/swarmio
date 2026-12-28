@@ -1,3 +1,4 @@
+#![allow(unsafe_code)] // SAFETY: dedicated X11/Wayland render-surface FFI module (Xlib calls, Send impl justified at use).
 use crate::core::errors::{AppError, Result};
 use gpui::{IntoElement, SharedString, Text, div, prelude::*, px, rgb};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -6,13 +7,13 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 pub fn video_surface(active: bool, label: impl Into<SharedString>) -> impl IntoElement {
     div()
         .size_full()
-        .bg(rgb(0x000000))
+        .bg(rgb(0x0000_0000))
         .flex()
         .items_center()
         .justify_center()
         .child(
             div()
-                .text_color(rgb(0x9ca3af))
+                .text_color(rgb(0x009c_a3af))
                 .child(Text::new_inaccessible(label.into())),
         )
         .when(!active, |el| el.child(div().h(px(0.0))))
@@ -30,6 +31,7 @@ pub struct SurfaceBounds {
 /// Compute the embedded video surface rectangle from GPUI logical layout
 /// inputs. X11 child-window coordinates and sizes are physical pixels, so
 /// logical measurements are multiplied by the window scale factor.
+#[must_use]
 pub fn compute_surface_bounds(
     viewport_width: f32,
     viewport_height: f32,
@@ -59,6 +61,7 @@ pub fn compute_surface_bounds(
 }
 
 /// Window rectangle helpers for fullscreen toggling.
+#[must_use]
 pub fn fullscreen_hint(is_fullscreen: bool) -> &'static str {
     if is_fullscreen {
         "Escape: leave fullscreen"
@@ -97,7 +100,7 @@ impl EmbeddedSurface {
             }
             #[cfg(target_os = "linux")]
             RawWindowHandle::Xcb(xcb) => {
-                let parent = xcb.window.get() as u64;
+                let parent = u64::from(xcb.window.get());
                 let x11 = X11Surface::create(parent)?;
                 Ok(Self {
                     x11: Some(x11),
@@ -122,6 +125,7 @@ impl EmbeddedSurface {
         }
     }
 
+    #[must_use]
     pub fn wid_string(&self) -> String {
         #[cfg(target_os = "linux")]
         if let Some(x11) = &self.x11 {
@@ -158,6 +162,7 @@ impl EmbeddedSurface {
         false
     }
 
+    #[must_use]
     pub fn native_window_id(&self) -> u64 {
         #[cfg(target_os = "linux")]
         if let Some(x11) = &self.x11 {
@@ -166,6 +171,7 @@ impl EmbeddedSurface {
         self.parent
     }
 
+    #[must_use]
     pub fn is_x11(&self) -> bool {
         #[cfg(target_os = "linux")]
         {
@@ -293,13 +299,13 @@ impl X11Surface {
             XQueryPointer(
                 self.display,
                 self.window,
-                &mut root,
-                &mut child,
-                &mut root_x,
-                &mut root_y,
-                &mut win_x,
-                &mut win_y,
-                &mut mask,
+                &raw mut root,
+                &raw mut child,
+                &raw mut root_x,
+                &raw mut root_y,
+                &raw mut win_x,
+                &raw mut win_y,
+                &raw mut mask,
             )
         };
         if ok == 0 {
@@ -362,9 +368,8 @@ mod tests {
 
     impl HasWindowHandle for FakeWaylandWindow {
         fn window_handle(&self) -> std::result::Result<WindowHandle<'_>, HandleError> {
-            let raw = RawWindowHandle::Wayland(WaylandWindowHandle::new(
-                NonNull::<std::ffi::c_void>::dangling(),
-            ));
+            let raw =
+                RawWindowHandle::Wayland(WaylandWindowHandle::new(NonNull::<c_void>::dangling()));
             Ok(unsafe { WindowHandle::borrow_raw(raw) })
         }
     }

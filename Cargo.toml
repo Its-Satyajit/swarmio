@@ -68,3 +68,43 @@ debug = 0
 
 [patch.crates-io]
 gpui = { path = "vendor/gpui-shim" }
+[lints.rust]
+unsafe_code = "deny"
+unused_imports = "deny"
+unused_variables = "deny"
+unused_mut = "deny"
+unused_must_use = "deny"
+unreachable_code = "deny"
+unreachable_patterns = "deny"
+non_ascii_idents = "deny"
+unused_lifetimes = "deny"
+unused_attributes = "deny"
+deprecated = "warn"
+dead_code = "warn"
+missing_docs = "warn"
+unused_qualifications = "warn"
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "warn"
+print_stderr = "warn"
+redundant_clone = "warn"
+clone_on_ref_ptr = "warn"
+large_stack_arrays = "warn"
+inefficient_to_string = "warn"
+needless_pass_by_value = "warn"
+large_futures = "warn"
+await_holding_lock = "deny"
+wildcard_imports = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+str_to_string = "warn"

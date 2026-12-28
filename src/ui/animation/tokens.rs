@@ -33,6 +33,7 @@ pub fn pulse(min: f32, max: f32) -> impl Fn(f32) -> f32 {
     gpui::pulsating_between(min, max)
 }
 
+#[must_use]
 pub fn lerp(start: f32, end: f32, delta: f32) -> f32 {
     start + (end - start) * delta.clamp(0.0, 1.0)
 }

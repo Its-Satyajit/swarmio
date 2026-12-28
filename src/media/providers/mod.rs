@@ -2,15 +2,15 @@
 //! ledger, response cache, request engine and metadata/availability services.
 //!
 //! Providers are optional and never required by the app. Metadata lookups try
-//! TMDB first and fall back through opt-in keyless providers (TVmaze, AniList)
-//! and OMDb when a provider has no key / is disabled, is cooling down, is out
+//! TMDB first and fall back through opt-in keyless providers (`TVmaze`, `AniList`)
+//! and `OMDb` when a provider has no key / is disabled, is cooling down, is out
 //! of daily budget or has no confident match. Keys live in
 //! `<data_dir>/providers.json` (mode 0600 on Unix, written atomically), never
 //! in settings rows, logs, UI state or backups. Responses are cached in the
 //! `provider_cache` table so repeated titles do not spend quota again.
 //!
 //! Capabilities are modelled separately from metadata lookup: availability
-//! links (TMDB Watch Providers / JustWatch) are a distinct capability in
+//! links (TMDB Watch Providers / `JustWatch`) are a distinct capability in
 //! [`crate::media::availability`], not a metadata fallback entry.
 
 mod anilist;
@@ -68,6 +68,7 @@ pub enum Capability {
 }
 
 impl Capability {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Capability::Metadata => "metadata",
@@ -79,6 +80,7 @@ impl Capability {
         }
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Capability::Metadata => "Metadata",
@@ -112,8 +114,9 @@ impl ProviderId {
     ];
 
     /// Providers that can run a metadata lookup for `category`, in priority
-    /// order. TMDB first; anime prefers AniList before generic TV data; TVmaze
-    /// is the TV fallback; OMDb is the last generic fallback.
+    /// order. TMDB first; anime prefers `AniList` before generic TV data; `TVmaze`
+    /// is the TV fallback; `OMDb` is the last generic fallback.
+    #[must_use]
     pub fn metadata_order(category: VideoCategory) -> Vec<ProviderId> {
         if category == VideoCategory::Anime {
             vec![
@@ -127,6 +130,7 @@ impl ProviderId {
         }
     }
 
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             ProviderId::Tmdb => "tmdb",
@@ -136,12 +140,14 @@ impl ProviderId {
         }
     }
 
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
             .find(|provider| provider.as_str().eq_ignore_ascii_case(value.trim()))
     }
 
+    #[must_use]
     pub fn display_name(self) -> &'static str {
         match self {
             ProviderId::Tmdb => "TMDB",
@@ -151,6 +157,7 @@ impl ProviderId {
         }
     }
 
+    #[must_use]
     pub fn description(self) -> &'static str {
         match self {
             ProviderId::Tmdb => {
@@ -168,6 +175,7 @@ impl ProviderId {
         }
     }
 
+    #[must_use]
     pub fn key_placeholder(self) -> &'static str {
         match self {
             ProviderId::Tmdb => "TMDB API key",
@@ -176,10 +184,12 @@ impl ProviderId {
         }
     }
 
+    #[must_use]
     pub fn requires_key(self) -> bool {
         matches!(self, ProviderId::Tmdb | ProviderId::Omdb)
     }
 
+    #[must_use]
     pub fn capabilities(self) -> &'static [Capability] {
         match self {
             ProviderId::Tmdb => &[
@@ -201,11 +211,13 @@ impl ProviderId {
         }
     }
 
+    #[must_use]
     pub fn env_key_name(self) -> &'static str {
         self.env_key().unwrap_or("")
     }
 
     /// Daily request budget on the provider's free plan, when it has one.
+    #[must_use]
     pub fn daily_limit(self) -> Option<u32> {
         match self {
             ProviderId::Tmdb => None,
@@ -217,8 +229,8 @@ impl ProviderId {
 
     /// Minimum spacing between requests. Keeps us below documented rate
     /// limits without needing retries:
-    /// - TVmaze public API: 20 calls / 10 s per IP -> 600 ms (100/min).
-    /// - AniList: currently degraded to 30 requests / min -> 2000 ms (30/min).
+    /// - `TVmaze` public API: 20 calls / 10 s per IP -> 600 ms (100/min).
+    /// - `AniList`: currently degraded to 30 requests / min -> 2000 ms (30/min).
     fn min_interval(self) -> Duration {
         match self {
             ProviderId::Tmdb | ProviderId::Omdb => Duration::from_millis(250),
@@ -248,13 +260,14 @@ pub struct Endpoints {
 }
 
 impl Endpoints {
+    #[must_use]
     pub fn from_env() -> Self {
         let read = |name: &str, default: &str| {
             std::env::var(name)
                 .ok()
-                .map(|v| v.trim().trim_end_matches('/').to_string())
+                .map(|v| v.trim().trim_end_matches('/').to_owned())
                 .filter(|v| !v.is_empty())
-                .unwrap_or_else(|| default.to_string())
+                .unwrap_or_else(|| default.to_owned())
         };
         Self {
             tmdb_base: read("SWARMIO_TMDB_BASE_URL", DEFAULT_TMDB_BASE),
@@ -320,6 +333,7 @@ pub enum KeyState {
 }
 
 impl KeyState {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             KeyState::NotConfigured => "not_configured",
@@ -333,6 +347,7 @@ impl KeyState {
     }
 
     /// A key is configured or a keyless provider is enabled.
+    #[must_use]
     pub fn is_configured(self) -> bool {
         matches!(
             self,
@@ -353,7 +368,7 @@ impl ProviderTestResult {
     fn ok() -> Self {
         Self {
             ok: true,
-            message: "Connection OK".to_string(),
+            message: "Connection OK".to_owned(),
         }
     }
 
@@ -417,6 +432,7 @@ impl fmt::Debug for SecretStore {
 }
 
 impl SecretStore {
+    #[must_use]
     pub fn load(data_dir: &Path) -> Self {
         let path = data_dir.join("providers.json");
         let data = std::fs::read_to_string(&path)
@@ -465,11 +481,12 @@ impl SecretStore {
         provider
             .env_key()
             .and_then(|name| std::env::var(name).ok())
-            .map(|key| key.trim().to_string())
+            .map(|key| key.trim().to_owned())
             .filter(|key| !key.is_empty())
     }
 
     /// The effective key for a provider: the stored key, else the environment.
+    #[must_use]
     pub fn key(&self, provider: ProviderId) -> Option<String> {
         self.data
             .keys
@@ -478,6 +495,7 @@ impl SecretStore {
             .or_else(|| Self::env_key(provider))
     }
 
+    #[must_use]
     pub fn key_source(&self, provider: ProviderId) -> KeySource {
         if self.data.keys.contains_key(provider.as_str()) {
             KeySource::Stored
@@ -498,14 +516,14 @@ impl SecretStore {
     fn set_provider_enabled(&mut self, provider: ProviderId, enabled: bool) -> AppResult<()> {
         self.data
             .enabled
-            .insert(provider.as_str().to_string(), enabled);
+            .insert(provider.as_str().to_owned(), enabled);
         self.save()
     }
 
     fn set_key(&mut self, provider: ProviderId, key: &str) -> AppResult<()> {
         self.data
             .keys
-            .insert(provider.as_str().to_string(), key.to_string());
+            .insert(provider.as_str().to_owned(), key.to_owned());
         self.save()
     }
 
@@ -514,14 +532,14 @@ impl SecretStore {
         self.save()
     }
 
+    #[must_use]
     pub fn usage_today(&self, provider: ProviderId, now: i64) -> u32 {
         let day = day_number(now);
         self.data
             .usage
             .get(provider.as_str())
             .filter(|entry| entry.day == day)
-            .map(|entry| entry.count)
-            .unwrap_or(0)
+            .map_or(0, |entry| entry.count)
     }
 
     fn record_request(&mut self, provider: ProviderId, now: i64) -> AppResult<u32> {
@@ -529,7 +547,7 @@ impl SecretStore {
         let entry = self
             .data
             .usage
-            .entry(provider.as_str().to_string())
+            .entry(provider.as_str().to_owned())
             .or_default();
         if entry.day != day {
             entry.day = day;
@@ -573,6 +591,7 @@ impl ProviderCache {
         }
     }
 
+    #[must_use]
     pub fn clear_provider(&self, provider: ProviderId) -> usize {
         self.db
             .as_ref()
@@ -580,6 +599,7 @@ impl ProviderCache {
             .unwrap_or(0)
     }
 
+    #[must_use]
     pub fn clear_all(&self) -> usize {
         self.db
             .as_ref()
@@ -593,6 +613,7 @@ impl ProviderCache {
         }
     }
 
+    #[must_use]
     pub fn count(&self, provider: Option<ProviderId>, now: i64) -> usize {
         self.db
             .as_ref()
@@ -650,14 +671,12 @@ fn build_url(base: &str, path: &str, params: &[(&str, &str)]) -> String {
 fn validate_key(key: &str) -> Result<String, String> {
     let key = key.trim();
     if key.is_empty() {
-        return Err("Enter an API key first".to_string());
+        return Err("Enter an API key first".to_owned());
     }
     if key.len() > 512 || !key.chars().all(|c| c.is_ascii_graphic()) {
-        return Err(
-            "That does not look like an API key (use the plain key, no spaces)".to_string(),
-        );
+        return Err("That does not look like an API key (use the plain key, no spaces)".to_owned());
     }
-    Ok(key.to_string())
+    Ok(key.to_owned())
 }
 
 fn success_message(provider: ProviderId) -> String {
@@ -665,6 +684,7 @@ fn success_message(provider: ProviderId) -> String {
 }
 
 impl ProviderService {
+    #[must_use]
     pub fn new(data_dir: &Path, db: Option<Arc<Database>>, enabled: bool) -> Self {
         let store = SecretStore::load(data_dir);
         let cache = ProviderCache::new(db);
@@ -722,7 +742,7 @@ impl ProviderService {
         let endpoints = self.endpoints_snapshot()?;
         Ok((
             key,
-            endpoints.base_for(provider).to_string(),
+            endpoints.base_for(provider).to_owned(),
             endpoints.tmdb_image_base.clone(),
         ))
     }
@@ -731,7 +751,7 @@ impl ProviderService {
     fn keyless_config(&self, provider: ProviderId) -> Result<(String, String), ProviderFailure> {
         let endpoints = self.endpoints_snapshot()?;
         Ok((
-            endpoints.base_for(provider).to_string(),
+            endpoints.base_for(provider).to_owned(),
             endpoints.tmdb_image_base.clone(),
         ))
     }
@@ -749,7 +769,7 @@ impl ProviderService {
         let mut store = self
             .store
             .lock()
-            .map_err(|_| "provider key store unavailable".to_string())?;
+            .map_err(|_| "provider key store unavailable".to_owned())?;
         store
             .set_key(provider, &key)
             .map_err(|e| format!("could not store the key: {e}"))?;
@@ -769,7 +789,7 @@ impl ProviderService {
             }
             self.reset_failures(provider);
             // Remove cached responses fetched through this provider.
-            self.cache.clear_provider(provider);
+            let _ = self.cache.clear_provider(provider);
             crate::logging::log(
                 "providers",
                 format!("key removed provider={}", provider.as_str()),
@@ -794,14 +814,14 @@ impl ProviderService {
         let mut store = self
             .store
             .lock()
-            .map_err(|_| "provider key store unavailable".to_string())?;
+            .map_err(|_| "provider key store unavailable".to_owned())?;
         store
             .set_provider_enabled(provider, enabled)
             .map_err(|e| format!("could not store the provider setting: {e}"))?;
         drop(store);
         self.reset_failures(provider);
         if !enabled {
-            self.cache.clear_provider(provider);
+            let _ = self.cache.clear_provider(provider);
         }
         crate::logging::log(
             "providers",
@@ -839,8 +859,9 @@ impl ProviderService {
             }
             ProviderFailureKind::RateLimited => failure
                 .retry_after_secs
-                .map(|secs| secs.clamp(30, 6 * 3600) as i64)
-                .unwrap_or(RATE_LIMIT_COOLDOWN_SECS),
+                .map_or(RATE_LIMIT_COOLDOWN_SECS, |secs| {
+                    secs.clamp(30, 6 * 3600) as i64
+                }),
             ProviderFailureKind::Unavailable
             | ProviderFailureKind::Timeout
             | ProviderFailureKind::ProviderError
@@ -875,8 +896,7 @@ impl ProviderService {
         };
         self.store
             .lock()
-            .map(|store| store.usage_today(provider, now) >= limit)
-            .unwrap_or(false)
+            .is_ok_and(|store| store.usage_today(provider, now) >= limit)
     }
 
     /// Whether a provider is configured/enabled and not blocked by a failure.
@@ -884,8 +904,7 @@ impl ProviderService {
         let configured = self
             .store
             .lock()
-            .map(|store| store.provider_enabled(provider))
-            .unwrap_or(false);
+            .is_ok_and(|store| store.provider_enabled(provider));
         configured
             && !self.key_rejected(provider)
             && !self.cooling_down(provider)
@@ -965,7 +984,7 @@ impl ProviderService {
             store
                 .data
                 .usage
-                .insert(provider.as_str().to_string(), UsageEntry { day, count });
+                .insert(provider.as_str().to_owned(), UsageEntry { day, count });
             let _ = store.save();
         }
     }
@@ -978,21 +997,18 @@ impl ProviderService {
             };
             let entry = runtime.entry(provider).or_default();
             let now = Instant::now();
-            match entry.last_request_at {
-                Some(last) => {
-                    let earliest = last + provider.min_interval();
-                    if now < earliest {
-                        entry.last_request_at = Some(earliest);
-                        earliest - now
-                    } else {
-                        entry.last_request_at = Some(now);
-                        Duration::ZERO
-                    }
-                }
-                None => {
+            if let Some(last) = entry.last_request_at {
+                let earliest = last + provider.min_interval();
+                if now < earliest {
+                    entry.last_request_at = Some(earliest);
+                    earliest - now
+                } else {
                     entry.last_request_at = Some(now);
                     Duration::ZERO
                 }
+            } else {
+                entry.last_request_at = Some(now);
+                Duration::ZERO
             }
         };
         if !wait.is_zero() {
@@ -1083,7 +1099,7 @@ impl ProviderService {
             .client
             .post(url)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(body.to_string())
+            .body(body.to_owned())
             .timeout(self.timeout)
             .send()
             .await
@@ -1379,7 +1395,7 @@ impl ProviderService {
         Ok(Some(matched))
     }
 
-    /// Streaming availability capability (TMDB Watch Providers / JustWatch).
+    /// Streaming availability capability (TMDB Watch Providers / `JustWatch`).
     /// Separate from metadata lookup: never returns playable video sources,
     /// only legal offer links. Cached per title for 24 h (region is parsed
     /// locally, so switching region reuses the cached response).
@@ -1390,21 +1406,20 @@ impl ProviderService {
         region: &str,
     ) -> Result<Option<AvailabilityInfo>, String> {
         let Some(region) = availability::normalize_region(region) else {
-            return Err("enter a two-letter region code (e.g. US)".to_string());
+            return Err("enter a two-letter region code (e.g. US)".to_owned());
         };
         let path =
             availability::watch_providers_path(kind, tmdb_id).map_err(|failure| failure.message)?;
         let configured = self
             .store
             .lock()
-            .map(|store| store.provider_enabled(ProviderId::Tmdb))
-            .unwrap_or(false);
+            .is_ok_and(|store| store.provider_enabled(ProviderId::Tmdb));
         if !configured {
-            return Err("TMDB API key is not configured".to_string());
+            return Err("TMDB API key is not configured".to_owned());
         }
         let now = now_unix();
         if !self.provider_available(ProviderId::Tmdb, now) {
-            return Err("TMDB is not available right now".to_string());
+            return Err("TMDB is not available right now".to_owned());
         }
         let (key, base, image_base) = self
             .keyed_config(ProviderId::Tmdb)
@@ -1499,8 +1514,7 @@ impl ProviderService {
             ProviderId::Anilist => (
                 endpoints.anilist_base.clone(),
                 Some(
-                    r#"{"query":"{ Page(page: 1, perPage: 1) { media(search: \"test\", type: ANIME) { id } } }"}"#
-                        .to_string(),
+                    r#"{"query":"{ Page(page: 1, perPage: 1) { media(search: \"test\", type: ANIME) { id } } }"}"#.to_owned(),
                 ),
             ),
         };
@@ -1510,7 +1524,7 @@ impl ProviderService {
                 self.client
                     .post(&url)
                     .header(reqwest::header::CONTENT_TYPE, "application/json")
-                    .body(body.to_string())
+                    .body(body.to_owned())
             } else {
                 self.client.get(&url)
             };
@@ -1596,7 +1610,7 @@ impl ProviderService {
                 let value: serde_json::Value = serde_json::from_str(body).map_err(|_| {
                     ProviderFailure::malformed("the provider response was unreadable")
                 })?;
-                if value.get("success").and_then(|v| v.as_bool()) == Some(false) {
+                if value.get("success").and_then(serde_json::Value::as_bool) == Some(false) {
                     return Err(ProviderFailure::provider_error(
                         "the provider reported an error",
                     ));
@@ -1644,6 +1658,7 @@ impl ProviderService {
     }
 
     /// Human line for the last test/status (used in logs and notices).
+    #[must_use]
     pub fn test_notice(provider: ProviderId, result: &ProviderTestResult) -> String {
         if result.ok {
             if provider.requires_key() {
@@ -1716,7 +1731,7 @@ mod tests {
 
     fn query(title: &str, year: Option<u16>) -> ExternalQuery {
         ExternalQuery {
-            title: title.to_string(),
+            title: title.to_owned(),
             year,
             category: VideoCategory::Movie,
             format: VideoFormat::FeatureFilm,

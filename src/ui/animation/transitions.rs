@@ -132,14 +132,17 @@ impl Default for DialogPresence {
 }
 
 impl DialogPresence {
+    #[must_use]
     pub fn phase(&self) -> DialogPhase {
         self.phase
     }
 
+    #[must_use]
     pub fn is_open(&self) -> bool {
         self.phase != DialogPhase::Hidden
     }
 
+    #[must_use]
     pub fn is_closing(&self) -> bool {
         self.phase == DialogPhase::Exiting
     }

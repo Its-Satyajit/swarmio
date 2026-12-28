@@ -50,11 +50,13 @@ const RESERVED_MODULES: [&str; 6] = [
     "__init__",
 ];
 
+#[must_use]
 pub fn is_known_category(category: &str) -> bool {
     CATEGORIES.contains(&category)
 }
 
 /// The Discover category definition for a Nova category id, if offered.
+#[must_use]
 pub fn discover_category(category: &str) -> Option<DiscoverCategory> {
     DISCOVER_CATEGORIES
         .iter()
@@ -63,6 +65,7 @@ pub fn discover_category(category: &str) -> Option<DiscoverCategory> {
 }
 
 /// Whether Discover offers this Nova category.
+#[must_use]
 pub fn is_discover_category(category: &str) -> bool {
     discover_category(category).is_some()
 }
@@ -73,7 +76,7 @@ pub fn validate_discover_category(category: &str) -> Result<(), String> {
         return Ok(());
     }
     let shown = if category.trim().is_empty() {
-        "(empty)".to_string()
+        "(empty)".to_owned()
     } else {
         format!("\"{category}\"")
     };
@@ -89,9 +92,10 @@ pub fn validate_discover_category(category: &str) -> Result<(), String> {
 
 /// User-facing notice when a persisted default category is no longer offered
 /// by Discover and is repaired to All instead of being replaced silently.
+#[must_use]
 pub fn unsupported_default_category_message(value: &str) -> String {
     let shown = if value.trim().is_empty() {
-        "(empty)".to_string()
+        "(empty)".to_owned()
     } else {
         format!("\"{value}\"")
     };
@@ -139,6 +143,7 @@ pub struct PluginHeader {
     pub author: Option<String>,
 }
 
+#[must_use]
 pub fn parse_header(source: &str) -> PluginHeader {
     let mut header = PluginHeader::default();
     // Header keys we care about, plus whether the current comment block is a
@@ -155,7 +160,7 @@ pub fn parse_header(source: &str) -> PluginHeader {
             // Indented continuation of the previous key.
             let value = content.trim();
             if !value.is_empty() && current == Some("author") {
-                authors.push(value.to_string());
+                authors.push(value.to_owned());
             }
             continue;
         }
@@ -168,13 +173,13 @@ pub fn parse_header(source: &str) -> PluginHeader {
             "VERSION" => {
                 current = Some("version");
                 if !value.is_empty() {
-                    header.version = Some(value.to_string());
+                    header.version = Some(value.to_owned());
                 }
             }
             "AUTHOR" => {
                 current = Some("author");
                 if !value.is_empty() {
-                    authors.push(value.to_string());
+                    authors.push(value.to_owned());
                 }
             }
             "CONTRIBUTORS" => current = Some("contributors"),
@@ -207,11 +212,12 @@ fn xml_unescape(input: &str) -> String {
 }
 
 /// Parse the `--capabilities --names` listing (comma separated).
+#[must_use]
 pub fn parse_engine_names(listing: &str) -> Vec<String> {
     listing
         .trim()
         .split(',')
-        .map(|name| name.trim().to_string())
+        .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
         .collect()
 }
@@ -232,6 +238,7 @@ fn element_text(line: &str, tag: &str) -> Option<String> {
 /// The output is produced by `xml.etree.ElementTree.tostring(..., 'unicode')`
 /// after `ET.indent`, so one element per line is the upstream shape; this
 /// parser is deliberately tolerant about indentation and unknown elements.
+#[must_use]
 pub fn parse_capabilities(xml: &str) -> Vec<EngineCapability> {
     let mut engines: Vec<EngineCapability> = Vec::new();
     let mut current: Option<EngineCapability> = None;
@@ -271,13 +278,15 @@ pub fn parse_capabilities(xml: &str) -> Vec<EngineCapability> {
                     engine: tag,
                     ..Default::default()
                 });
-                if is_self_contained {
-                    engines.push(current.take().unwrap());
+                if is_self_contained && let Some(engine) = current.take() {
+                    engines.push(engine);
                 }
             }
             continue;
         }
-        let engine = current.as_mut().expect("checked above");
+        let Some(engine) = current.as_mut() else {
+            continue;
+        };
         if let Some(name) = element_text(line, "name") {
             engine.name = name;
         } else if let Some(url) = element_text(line, "url") {
@@ -285,7 +294,7 @@ pub fn parse_capabilities(xml: &str) -> Vec<EngineCapability> {
         } else if let Some(categories) = element_text(line, "categories") {
             engine.categories = categories
                 .split_whitespace()
-                .map(|c| c.to_string())
+                .map(str::to_owned)
                 .filter(|c| c != "all" && is_known_category(c))
                 .collect();
         }
@@ -294,6 +303,7 @@ pub fn parse_capabilities(xml: &str) -> Vec<EngineCapability> {
 }
 
 /// Whether an engine that declares `categories` should be asked for `category`.
+#[must_use]
 pub fn engine_supports_category(categories: &[String], category: &str) -> bool {
     category == "all" || categories.iter().any(|c| c == category)
 }
@@ -337,13 +347,13 @@ mod tests {
         assert_eq!(engines[0].url, "https://example.org/");
         assert_eq!(engines[0].categories, vec!["movies", "tv"]);
         assert_eq!(engines[1].engine, "other");
-        assert!(engines[1].categories.is_empty());
+        assert_eq!(engines[1].categories, [] as [String; 0]);
     }
 
     #[test]
     fn name_listing_parses_comma_separated_names() {
         assert_eq!(parse_engine_names("a,b_2,c\n"), vec!["a", "b_2", "c"]);
-        assert!(parse_engine_names("\n").is_empty());
+        assert_eq!(parse_engine_names("\n"), [] as [String; 0]);
     }
 
     #[test]
@@ -380,7 +390,7 @@ mod tests {
 
     #[test]
     fn category_support_follows_upstream_rule() {
-        let cats = vec!["movies".to_string(), "tv".to_string()];
+        let cats = vec!["movies".to_owned(), "tv".to_owned()];
         assert!(engine_supports_category(&cats, "all"));
         assert!(engine_supports_category(&cats, "movies"));
         assert!(!engine_supports_category(&cats, "music"));

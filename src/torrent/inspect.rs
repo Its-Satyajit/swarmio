@@ -23,6 +23,7 @@ pub struct InspectOptions {
 }
 
 impl InspectOptions {
+    #[must_use]
     pub fn new(timeout: Duration) -> Self {
         Self {
             timeout,
@@ -110,7 +111,7 @@ pub async fn inspect_list_only(
                 .name()
                 .map(|n| n.to_string())
                 .filter(|n| !n.trim().is_empty())
-                .unwrap_or_else(|| "Unnamed torrent".to_string());
+                .unwrap_or_else(|| "Unnamed torrent".to_owned());
             let mut files = Vec::new();
             let mut total_size = 0u64;
             for (index, details) in list.info.iter_file_details().enumerate() {
@@ -143,9 +144,9 @@ pub async fn inspect_list_only(
 pub fn inspect_list_only_blocking(
     session: &TorrentSession,
     input: &TorrentInput,
-    opts: InspectOptions,
+    opts: &InspectOptions,
 ) -> Result<RawTorrentMetadata> {
-    session.block_on(inspect_list_only(session, input, &opts))
+    session.block_on(inspect_list_only(session, input, opts))
 }
 
 #[cfg(test)]
@@ -174,7 +175,7 @@ mod tests {
         let torrent_path = tmp.path().join("clip.torrent");
         std::fs::write(&torrent_path, torrent.as_bytes().unwrap()).unwrap();
 
-        let session = TorrentSession::new(SessionConfig::local_test(
+        let session = TorrentSession::new(&SessionConfig::local_test(
             tmp.path().join("dl"),
             Some(([127, 0, 0, 1], 0).into()),
         ))
@@ -205,7 +206,7 @@ mod tests {
         let mut config =
             SessionConfig::local_test(tmp.path().join("dl"), Some(([127, 0, 0, 1], 0).into()));
         config.enable_dht = false;
-        let session = TorrentSession::new(config).unwrap();
+        let session = TorrentSession::new(&config).unwrap();
         let magnet = "magnet:?xt=urn:btih:0000000000000000000000000000000000000001&dn=Nothing";
         let opts = InspectOptions {
             timeout: Duration::from_millis(600),

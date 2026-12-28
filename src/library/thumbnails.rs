@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 const THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(6);
 
 fn fnv1a64(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf29ce484222325;
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for b in bytes {
-        hash ^= *b as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
     hash
 }
@@ -34,6 +34,7 @@ fn sanitize_component(value: &str) -> String {
 }
 
 /// Deterministic thumbnail path for a torrent file.
+#[must_use]
 pub fn torrent_thumbnail_path(dir: &Path, info_hash: &str, file_index: usize) -> PathBuf {
     dir.join(format!(
         "torrent-{}-{}.png",
@@ -43,12 +44,14 @@ pub fn torrent_thumbnail_path(dir: &Path, info_hash: &str, file_index: usize) ->
 }
 
 /// Deterministic thumbnail path for a local file.
+#[must_use]
 pub fn local_thumbnail_path(dir: &Path, source: &Path) -> PathBuf {
     let hash = fnv1a64(source.to_string_lossy().as_bytes());
     dir.join(format!("local-{hash:016x}.png"))
 }
 
 /// Deterministic cache path for the last frame played from a torrent.
+#[must_use]
 pub fn torrent_last_frame_path(dir: &Path, info_hash: &str, file_index: usize) -> PathBuf {
     dir.join(format!(
         "last-frame-torrent-{}-{}.png",
@@ -58,6 +61,7 @@ pub fn torrent_last_frame_path(dir: &Path, info_hash: &str, file_index: usize) -
 }
 
 /// Deterministic cache path for the last frame played from a local file.
+#[must_use]
 pub fn local_last_frame_path(dir: &Path, source: &Path) -> PathBuf {
     let hash = fnv1a64(source.to_string_lossy().as_bytes());
     dir.join(format!("last-frame-local-{hash:016x}.png"))
@@ -83,8 +87,7 @@ pub fn generate_thumbnail(source: &Path, output: &Path) -> Result<()> {
     }
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_nanos());
     let tmp = output.with_file_name(format!(".thumb-{nanos}-{}.png", std::process::id()));
     let _ = std::fs::remove_file(&tmp);
 
@@ -106,7 +109,7 @@ pub fn generate_thumbnail(source: &Path, output: &Path) -> Result<()> {
                     _ => {}
                 }
             }
-            if loaded && mpv.duration().map(|d| d > 0.0).unwrap_or(false) {
+            if loaded && mpv.duration().is_some_and(|d| d > 0.0) {
                 break;
             }
             if loaded && mpv.duration().is_none() && mpv.time_pos().is_some() {
@@ -126,10 +129,7 @@ pub fn generate_thumbnail(source: &Path, output: &Path) -> Result<()> {
             let tmp_str = tmp.to_string_lossy().to_string();
             let _ = mpv.command(&["screenshot-to-file", &tmp_str, "video"]);
             std::thread::sleep(Duration::from_millis(150));
-            if std::fs::metadata(&tmp)
-                .map(|m| m.len() > 0)
-                .unwrap_or(false)
-            {
+            if std::fs::metadata(&tmp).is_ok_and(|m| m.len() > 0) {
                 std::fs::rename(&tmp, output).map_err(AppError::from)?;
                 return Ok(());
             }
@@ -167,7 +167,7 @@ mod tests {
             local_a,
             local_thumbnail_path(&dir, Path::new("/videos/other.mp4"))
         );
-        assert!(local_a.extension().and_then(|e| e.to_str()) == Some("png"));
+        assert_eq!(local_a.extension().and_then(|e| e.to_str()), Some("png"));
         let frame = torrent_last_frame_path(&dir, "abc123", 2);
         assert_eq!(frame, torrent_last_frame_path(&dir, "abc123", 2));
         assert!(frame.ends_with("last-frame-torrent-abc123-2.png"));

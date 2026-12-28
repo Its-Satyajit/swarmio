@@ -34,6 +34,7 @@ pub enum SettingsCategory {
 }
 
 impl SettingsCategory {
+    #[must_use]
     pub fn tabs() -> &'static [(Self, &'static str, &'static str)] {
         &[
             (Self::All, "settings.category.all", "All"),
@@ -192,10 +193,10 @@ fn setting_row_with_error(
         control_column = control_column.child(
             div()
                 .id(error_id)
-                .role(gpui::Role::Status)
+                .role(Role::Status)
                 .aria_label(aria)
                 .accessibility_id(error_id)
-                .debug_selector(move || error_id.to_string())
+                .debug_selector(move || error_id.to_owned())
                 .max_w(px(280.0))
                 .text_right()
                 .whitespace_normal()
@@ -248,7 +249,7 @@ fn settings_field_row(
         label,
         description,
         control,
-        error.map(|message| (error_id, message.to_string())),
+        error.map(|message| (error_id, message.to_owned())),
     );
     div()
         .id(field.field_id())
@@ -266,10 +267,10 @@ fn section_panel(
 ) -> AnyElement {
     div()
         .id(id)
-        .role(gpui::Role::Group)
+        .role(Role::Group)
         .aria_label(title)
         .accessibility_id(id)
-        .debug_selector(move || id.to_string())
+        .debug_selector(move || id.to_owned())
         .flex()
         .flex_col()
         .gap(px(12.0))
@@ -331,21 +332,21 @@ fn format_thousands(count: u32) -> String {
 
 fn provider_status_text(provider: ProviderId, status: &ProviderStatus) -> String {
     match status.key_state {
-        KeyState::NotConfigured => "Not configured".to_string(),
+        KeyState::NotConfigured => "Not configured".to_owned(),
         KeyState::Configured => {
             if provider.requires_key() {
-                "Configured".to_string()
+                "Configured".to_owned()
             } else {
-                "Enabled".to_string()
+                "Enabled".to_owned()
             }
         }
         KeyState::ConfiguredFromEnvironment => {
             format!("Configured from environment ({})", provider.env_key_name())
         }
-        KeyState::Disabled => "Disabled - enable to use".to_string(),
-        KeyState::KeyRejected => "Key rejected - enter a new key".to_string(),
-        KeyState::CoolingDown => "Cooling down after a provider error or rate limit".to_string(),
-        KeyState::DailyLimitReached => "Daily limit reached - resets tomorrow (UTC)".to_string(),
+        KeyState::Disabled => "Disabled - enable to use".to_owned(),
+        KeyState::KeyRejected => "Key rejected - enter a new key".to_owned(),
+        KeyState::CoolingDown => "Cooling down after a provider error or rate limit".to_owned(),
+        KeyState::DailyLimitReached => "Daily limit reached - resets tomorrow (UTC)".to_owned(),
     }
 }
 
@@ -459,7 +460,7 @@ fn provider_unloaded_row(
                         )
                         .child(status_text(
                             status_id,
-                            status_label.to_string(),
+                            status_label.to_owned(),
                             theme::text_muted(),
                         )),
                 )
@@ -471,7 +472,7 @@ fn provider_unloaded_row(
                 )
                 .child(status_text(
                     usage_id,
-                    usage_label.to_string(),
+                    usage_label.to_owned(),
                     theme::text_muted(),
                 )),
         )
@@ -482,10 +483,10 @@ fn provider_unloaded_row(
 fn status_text(id: &'static str, text: String, color: u32) -> AnyElement {
     div()
         .id(id)
-        .role(gpui::Role::Status)
+        .role(Role::Status)
         .aria_label(text.clone())
         .accessibility_id(id)
-        .debug_selector(move || id.to_string())
+        .debug_selector(move || id.to_owned())
         .text_xs()
         .text_color(rgb(color))
         .child(text)
@@ -724,18 +725,15 @@ impl AppView {
         let saved = &self.coordinator.state().settings;
         let mut settings = self.settings_draft.clone();
         settings.volume = saved.volume;
-        settings.search_content_category = saved.search_content_category.clone();
-        settings.search_sort = saved.search_sort.clone();
-        settings.theme = saved.theme.clone();
+        settings
+            .search_content_category
+            .clone_from(&saved.search_content_category);
+        settings.search_sort.clone_from(&saved.search_sort);
+        settings.theme.clone_from(&saved.theme);
 
         let mut validation = SettingsValidation::default();
 
-        let download_dir = self
-            .settings_download_dir
-            .read(cx)
-            .text()
-            .trim()
-            .to_string();
+        let download_dir = self.settings_download_dir.read(cx).text().trim().to_owned();
         if download_dir.is_empty() {
             validation.push(
                 SettingsField::DownloadDir,
@@ -750,7 +748,7 @@ impl AppView {
             .read(cx)
             .text()
             .trim()
-            .to_string();
+            .to_owned();
         match max_concurrent.parse::<u32>() {
             Ok(value) if value >= 1 => settings.max_concurrent_downloads = value,
             _ => validation.push(
@@ -759,12 +757,7 @@ impl AppView {
             ),
         }
 
-        let cap_text = self
-            .settings_download_cap
-            .read(cx)
-            .text()
-            .trim()
-            .to_string();
+        let cap_text = self.settings_download_cap.read(cx).text().trim().to_owned();
         if cap_text.is_empty() {
             settings.download_folder_cap_gb = None;
         } else {
@@ -802,30 +795,25 @@ impl AppView {
             ),
         }
 
-        settings.custom_audio_languages = self
-            .settings_custom_audio_languages
+        self.settings_custom_audio_languages
             .read(cx)
             .text()
             .trim()
-            .to_string();
+            .clone_into(&mut settings.custom_audio_languages);
 
         let extensions = self
             .settings_video_extensions
             .read(cx)
             .text()
             .trim()
-            .to_string();
+            .to_owned();
         settings.video_extensions = if extensions.is_empty() {
             None
         } else {
             Some(extensions)
         };
 
-        let region_text = self
-            .settings_availability_region
-            .read(cx)
-            .text()
-            .to_string();
+        let region_text = self.settings_availability_region.read(cx).text().to_owned();
         match crate::media::availability::normalize_region(&region_text) {
             Some(region) => settings.streaming_availability_region = region,
             None => validation.push(
@@ -849,56 +837,52 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.settings_download_dir.update(cx, |input, cx| {
-            input.set_text(settings.download_dir.to_string_lossy().to_string(), cx)
+            input.set_text(settings.download_dir.to_string_lossy().to_string(), cx);
         });
         self.settings_max_concurrent.update(cx, |input, cx| {
-            input.set_text(settings.max_concurrent_downloads.to_string(), cx)
+            input.set_text(settings.max_concurrent_downloads.to_string(), cx);
         });
         self.settings_download_cap.update(cx, |input, cx| {
             input.set_text(
                 settings
                     .download_folder_cap_gb
-                    .map(|value| value.to_string())
-                    .unwrap_or_default(),
+                    .map_or_default(|value| value.to_string()),
                 cx,
-            )
+            );
         });
         self.settings_dl_limit.update(cx, |input, cx| {
             input.set_text(
                 settings
                     .download_speed_limit_kbps
-                    .map(|value| value.to_string())
-                    .unwrap_or_default(),
+                    .map_or_default(|value| value.to_string()),
                 cx,
-            )
+            );
         });
         self.settings_low_limit.update(cx, |input, cx| {
             input.set_text(
                 settings
                     .low_priority_download_limit_kbps
-                    .map(|value| value.to_string())
-                    .unwrap_or_default(),
+                    .map_or_default(|value| value.to_string()),
                 cx,
-            )
+            );
         });
         self.settings_ul_limit.update(cx, |input, cx| {
             input.set_text(
                 settings
                     .upload_speed_limit_kbps
-                    .map(|value| value.to_string())
-                    .unwrap_or_default(),
+                    .map_or_default(|value| value.to_string()),
                 cx,
-            )
+            );
         });
         self.settings_video_extensions.update(cx, |input, cx| {
-            input.set_text(settings.video_extensions.clone().unwrap_or_default(), cx)
+            input.set_text(settings.video_extensions.clone().unwrap_or_default(), cx);
         });
         self.settings_custom_audio_languages
             .update(cx, |input, cx| {
-                input.set_text(settings.custom_audio_languages.clone(), cx)
+                input.set_text(settings.custom_audio_languages.clone(), cx);
             });
         self.settings_availability_region.update(cx, |input, cx| {
-            input.set_text(settings.streaming_availability_region.clone(), cx)
+            input.set_text(settings.streaming_availability_region.clone(), cx);
         });
     }
 
@@ -1014,10 +998,10 @@ impl AppView {
         // form; narrow windows swap the rail for a compact tab strip.
         div()
             .id("settings.screen")
-            .role(gpui::Role::Group)
+            .role(Role::Group)
             .aria_label("Settings")
             .accessibility_id("settings.screen")
-            .debug_selector(|| "settings.screen".to_string())
+            .debug_selector(|| "settings.screen".to_owned())
             .size_full()
             .w_full()
             .flex()
@@ -1067,10 +1051,10 @@ impl AppView {
         let query_empty = self.settings_search_input.read(cx).text().trim().is_empty();
         div()
             .id("settings.categories")
-            .role(gpui::Role::Navigation)
+            .role(Role::Navigation)
             .aria_label("Settings categories")
             .accessibility_id("settings.categories")
-            .debug_selector(|| "settings.categories".to_string())
+            .debug_selector(|| "settings.categories".to_owned())
             .flex()
             .flex_col()
             .gap(px(2.0))
@@ -1209,7 +1193,7 @@ impl AppView {
                 .child(
                     div()
                         .id("settings.no_matches")
-                        .role(gpui::Role::Group)
+                        .role(Role::Group)
                         .aria_label("No matching settings")
                         .accessibility_id("settings.no_matches")
                         .flex()
@@ -1228,7 +1212,7 @@ impl AppView {
                                 .text_sm()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(rgb(theme::text()))
-                                .child(format!("No settings match \"{}\"", query)),
+                                .child(format!("No settings match \"{query}\"")),
                         )
                         .child(
                             div()
@@ -1278,10 +1262,10 @@ impl AppView {
                 el.child(
                     div()
                         .id("settings.unsaved_indicator")
-                        .role(gpui::Role::Status)
+                        .role(Role::Status)
                         .aria_label("Unsaved changes")
                         .accessibility_id("settings.unsaved_indicator")
-                        .debug_selector(|| "settings.unsaved_indicator".to_string())
+                        .debug_selector(|| "settings.unsaved_indicator".to_owned())
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(theme::warning()))
@@ -1768,7 +1752,7 @@ impl AppView {
                             active,
                         )
                         .on_click(cx.listener(move |view, _, _, cx| {
-                            view.settings_draft.search_default_category = id.to_string();
+                            id.clone_into(&mut view.settings_draft.search_default_category);
                             cx.notify();
                         })),
                     );
@@ -1960,7 +1944,7 @@ impl AppView {
                         chip(format!("settings.subtitle_lang.{code}"), name, active).on_click(
                             cx.listener(move |view, _, _, cx| {
                                 view.settings_draft.preferred_subtitle_language =
-                                    Some(code.to_string());
+                                    Some(code.to_owned());
                                 cx.notify();
                             }),
                         ),
@@ -2168,7 +2152,7 @@ impl AppView {
             if services_section_match || matches_query(&query, &[label, desc, "cache"]) {
                 let cached_text = match providers_load {
                     crate::core::state::ProviderStatusLoad::NotLoaded => {
-                        "Not loaded yet".to_string()
+                        "Not loaded yet".to_owned()
                     }
                     crate::core::state::ProviderStatusLoad::Loaded => {
                         let cached: usize = statuses.iter().map(|s| s.cached_responses).sum();
@@ -2179,10 +2163,10 @@ impl AppView {
                 services_rows.push(
                     div()
                         .id("settings.provider_cache")
-                        .role(gpui::Role::Group)
+                        .role(Role::Group)
                         .aria_label("Cached provider responses")
                         .accessibility_id("settings.provider_cache")
-                        .debug_selector(|| "settings.provider_cache".to_string())
+                        .debug_selector(|| "settings.provider_cache".to_owned())
                         .child(setting_row(
                             label,
                             desc,
@@ -2472,17 +2456,17 @@ impl AppView {
                 "avatars",
             ],
         );
-        let about_visible = if !query.is_empty() {
-            matches_query(&query, &["About", about_desc]) || about_row_match
-        } else {
+        let about_visible = if query.is_empty() {
             section_selected(SettingsCategory::About)
+        } else {
+            matches_query(&query, &["About", about_desc]) || about_row_match
         };
         if !about_visible {
             return Vec::new();
         }
         let update = self.coordinator.state().update.clone();
         let status_text = if update.checking {
-            "Checking for updates…".to_string()
+            "Checking for updates…".to_owned()
         } else if update.downloading {
             format!(
                 "Downloading update v{}…",
@@ -2495,7 +2479,7 @@ impl AppView {
         } else if let Some(version) = &update.available_version {
             format!("Update v{version} found")
         } else {
-            "Up to date".to_string()
+            "Up to date".to_owned()
         };
         let mut update_controls = div()
             .flex()
@@ -2507,7 +2491,7 @@ impl AppView {
                     .role(Role::Status)
                     .aria_label(status_text.clone())
                     .accessibility_id("settings.update_status")
-                    .debug_selector(|| "settings.update_status".to_string())
+                    .debug_selector(|| "settings.update_status".to_owned())
                     .max_w(px(280.0))
                     .text_xs()
                     .text_color(rgb(if update.error.is_some() {
@@ -2556,7 +2540,7 @@ impl AppView {
             .role(Role::Group)
             .aria_label("GitHub contributors")
             .accessibility_id("settings.contributors")
-            .debug_selector(|| "settings.contributors".to_string())
+            .debug_selector(|| "settings.contributors".to_owned())
             .flex()
             .items_center()
             .justify_end()
@@ -2570,7 +2554,7 @@ impl AppView {
                     .role(Role::Status)
                     .aria_label("Loading GitHub contributors")
                     .accessibility_id("settings.contributors.loading")
-                    .debug_selector(|| "settings.contributors.loading".to_string())
+                    .debug_selector(|| "settings.contributors.loading".to_owned())
                     .text_xs()
                     .text_color(rgb(theme::text_muted()))
                     .child("Loading…"),
@@ -2634,7 +2618,7 @@ impl AppView {
                         .role(Role::Image)
                         .aria_label(aria)
                         .accessibility_id(accessibility_id)
-                        .debug_selector(move || debug_id.clone())
+                        .debug_selector(move || debug_id)
                         .size(px(34.0))
                         .rounded_full()
                         .overflow_hidden()

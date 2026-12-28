@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 mod common;
 
 use std::time::{Duration, Instant};
@@ -39,7 +67,7 @@ fn software_renderer_produces_bgra_video_frames() {
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut rendered = None;
     while Instant::now() < deadline {
-        mpv.poll_events();
+        let _ = mpv.poll_events();
         if let Some(frame) = surface.render(320, 180).unwrap() {
             let first = &frame.bgra[..4];
             let has_variation = frame
@@ -182,7 +210,7 @@ fn software_renderer_produces_bgra_for_odd_and_aligned_widths() {
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut rendered = None;
         while Instant::now() < deadline {
-            mpv.poll_events();
+            let _ = mpv.poll_events();
             if let Some(frame) = surface.render(width, height).unwrap()
                 && let chunks = frame.bgra.as_chunks::<4>().0
             {

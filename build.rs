@@ -1,3 +1,4 @@
+#![allow(clippy::similar_names)] // generated resource names
 //! Link against a prebuilt Windows libmpv import library when one is present.
 //!
 //! Linux finds libmpv through pkg-config. On Windows `libmpv-sys` emits

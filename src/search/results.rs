@@ -45,12 +45,14 @@ pub struct DuplicateSource {
 
 impl SearchResult {
     /// The torrent infohash when the link is a magnet with an `xt` hash.
+    #[must_use]
     pub fn infohash(&self) -> Option<String> {
         crate::media::infohash_from_magnet(&self.link)
     }
 
     /// Reliable deduplication key: the infohash for magnets, otherwise the
     /// normalized link. Titles are never used.
+    #[must_use]
     pub fn dedupe_key(&self) -> String {
         if let Some(hash) = self.infohash() {
             return format!("btih:{hash}");
@@ -61,12 +63,14 @@ impl SearchResult {
     /// AiO-Free and similar Nova plugins emit notice/help rows using the
     /// reserved all-zero BTIH magnet carrier. Those are not torrents and must
     /// never be queued for metadata inspection or shown as video results.
+    #[must_use]
     pub fn is_plugin_notice(&self) -> bool {
         self.infohash()
             .is_some_and(|hash| hash.bytes().all(|byte| byte == b'0'))
     }
 
     /// Every provider that returned this torrent (primary first).
+    #[must_use]
     pub fn sources(&self) -> Vec<DuplicateSource> {
         let mut sources = vec![DuplicateSource {
             engine: self.engine.clone(),
@@ -81,6 +85,7 @@ impl SearchResult {
 }
 
 /// True when `link` is a magnet URI that the torrent engine can take directly.
+#[must_use]
 pub fn is_magnet(link: &str) -> bool {
     link.len() >= 8 && link[..8].eq_ignore_ascii_case("magnet:?")
 }
@@ -95,6 +100,7 @@ fn hex_val(byte: u8) -> Option<u8> {
 }
 
 /// Decode `urllib.parse.quote()` output (UTF-8 percent-encoded, `+` is literal).
+#[must_use]
 pub fn percent_decode(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -138,6 +144,7 @@ fn parse_timestamp(field: &str) -> Option<i64> {
 
 /// Parse one `prettyPrinter` line. Returns `None` for malformed records
 /// (wrong field count, empty link) so callers can count and skip them.
+#[must_use]
 pub fn parse_result_line(line: &str, engine: &str, engine_name: &str) -> Option<SearchResult> {
     let line = line.trim_end_matches(['\r', '\n']);
     if line.trim().is_empty() {
@@ -153,26 +160,27 @@ pub fn parse_result_line(line: &str, engine: &str, engine_name: &str) -> Option<
     }
     let desc_link = parts[6].trim();
     Some(SearchResult {
-        link: link.to_string(),
+        link: link.to_owned(),
         name: percent_decode(parts[1]),
         size_bytes: parse_count(parts[2]),
         seeds: parse_count(parts[3]),
         leech: parse_count(parts[4]),
-        engine_url: parts[5].trim().to_string(),
+        engine_url: parts[5].trim().to_owned(),
         desc_link: if desc_link.is_empty() {
             None
         } else {
-            Some(desc_link.to_string())
+            Some(desc_link.to_owned())
         },
         pub_date: parse_timestamp(parts[7]),
-        engine: engine.to_string(),
-        engine_name: engine_name.to_string(),
+        engine: engine.to_owned(),
+        engine_name: engine_name.to_owned(),
         extra_sources: Vec::new(),
     })
 }
 
 /// Parse every well-formed line from an engine's stdout, counting malformed
 /// records separately.
+#[must_use]
 pub fn parse_results(stdout: &str, engine: &str, engine_name: &str) -> (Vec<SearchResult>, usize) {
     let mut results = Vec::new();
     let mut malformed = 0;
@@ -194,59 +202,57 @@ pub fn parse_results(stdout: &str, engine: &str, engine_name: &str) -> (Vec<Sear
 /// Alternative providers are preserved in `extra_sources`; a magnet link is
 /// preferred as the primary handoff link when both a magnet and a torrent
 /// URL are present, because the engine can take it directly.
+#[must_use]
 pub fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
     let mut order: Vec<SearchResult> = Vec::new();
     let mut index_by_key: HashMap<String, usize> = HashMap::new();
     for result in results {
         let key = result.dedupe_key();
-        match index_by_key.get(&key) {
-            Some(&index) => {
-                let existing = &mut order[index];
-                if result.seeds > existing.seeds {
-                    let mut winner = result;
-                    let previous = existing.clone();
-                    let previous_is_magnet = is_magnet(&previous.link);
-                    winner.extra_sources.push(DuplicateSource {
-                        engine: previous.engine.clone(),
-                        engine_name: previous.engine_name.clone(),
-                        link: previous.link.clone(),
-                        seeds: previous.seeds,
-                        leech: previous.leech,
-                    });
-                    for extra in previous.extra_sources.clone() {
-                        if !winner.extra_sources.iter().any(|e| e.link == extra.link) {
-                            winner.extra_sources.push(extra);
-                        }
-                    }
-                    if !is_magnet(&winner.link) && previous_is_magnet {
-                        // Keep the magnet as the usable primary link.
-                        winner.link = previous.link;
-                        winner.engine = previous.engine;
-                        winner.engine_name = previous.engine_name;
-                    }
-                    *existing = winner;
-                } else {
-                    let candidate = DuplicateSource {
-                        engine: result.engine,
-                        engine_name: result.engine_name,
-                        link: result.link,
-                        seeds: result.seeds,
-                        leech: result.leech,
-                    };
-                    if !existing
-                        .extra_sources
-                        .iter()
-                        .any(|e| e.link == candidate.link)
-                        && existing.engine != candidate.engine
-                    {
-                        existing.extra_sources.push(candidate);
+        if let Some(&index) = index_by_key.get(&key) {
+            let existing = &mut order[index];
+            if result.seeds > existing.seeds {
+                let mut winner = result;
+                let previous = existing.clone();
+                let previous_is_magnet = is_magnet(&previous.link);
+                winner.extra_sources.push(DuplicateSource {
+                    engine: previous.engine.clone(),
+                    engine_name: previous.engine_name.clone(),
+                    link: previous.link.clone(),
+                    seeds: previous.seeds,
+                    leech: previous.leech,
+                });
+                for extra in previous.extra_sources.clone() {
+                    if !winner.extra_sources.iter().any(|e| e.link == extra.link) {
+                        winner.extra_sources.push(extra);
                     }
                 }
+                if !is_magnet(&winner.link) && previous_is_magnet {
+                    // Keep the magnet as the usable primary link.
+                    winner.link = previous.link;
+                    winner.engine = previous.engine;
+                    winner.engine_name = previous.engine_name;
+                }
+                *existing = winner;
+            } else {
+                let candidate = DuplicateSource {
+                    engine: result.engine,
+                    engine_name: result.engine_name,
+                    link: result.link,
+                    seeds: result.seeds,
+                    leech: result.leech,
+                };
+                if !existing
+                    .extra_sources
+                    .iter()
+                    .any(|e| e.link == candidate.link)
+                    && existing.engine != candidate.engine
+                {
+                    existing.extra_sources.push(candidate);
+                }
             }
-            None => {
-                index_by_key.insert(key, order.len());
-                order.push(result);
-            }
+        } else {
+            index_by_key.insert(key, order.len());
+            order.push(result);
         }
     }
     order
@@ -261,7 +267,7 @@ mod tests {
         let line = "magnet:?xt=urn:btih:abc|Demo%20Movie%201080p|1610612736|12|3|https://example.org/|https://example.org/p/1|1700000000";
         let result = parse_result_line(line, "demo", "Demo Engine").unwrap();
         assert_eq!(result.name, "Demo Movie 1080p");
-        assert_eq!(result.size_bytes, 1610612736);
+        assert_eq!(result.size_bytes, 1_610_612_736);
         assert_eq!(result.seeds, 12);
         assert_eq!(result.leech, 3);
         assert_eq!(result.engine_url, "https://example.org/");

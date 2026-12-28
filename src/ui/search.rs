@@ -104,14 +104,14 @@ fn discover_summary_line(search: &SearchChrome, summary: &DiscoverSummary) -> St
                 summary.confirmed, torrent_word
             )
         } else {
-            "Search cancelled".to_string()
+            "Search cancelled".to_owned()
         }
     } else if summary.confirmed > 0 {
         format!("{} video {} found", summary.confirmed, torrent_word)
     } else if summary.checking > 0 || summary.deferred > 0 {
-        "No video torrents yet".to_string()
+        "No video torrents yet".to_owned()
     } else {
-        "No video torrents found".to_string()
+        "No video torrents found".to_owned()
     };
     let mut clauses: Vec<String> = Vec::new();
     if summary.checking > 0 {
@@ -184,7 +184,7 @@ fn filter_option(id: String, label: impl Into<String>, active: bool) -> Stateful
         .aria_selected(active)
         .aria_toggled(gpui::Toggled::from(active))
         .accessibility_id(id)
-        .debug_selector(move || debug_id.clone())
+        .debug_selector(move || debug_id)
         .px(px(12.0))
         .py(px(6.0))
         .rounded_full()
@@ -250,14 +250,14 @@ fn search_scroll(
     on_wheel: WheelListener,
 ) -> AnyElement {
     let on_wheel = move |event: &ScrollWheelEvent, window: &mut Window, app: &mut gpui::App| {
-        on_wheel(event, window, app)
+        on_wheel(event, window, app);
     };
     div()
         .id("search.screen")
         .role(Role::Group)
         .aria_label("Discover")
         .accessibility_id("search.screen")
-        .debug_selector(|| "search.screen".to_string())
+        .debug_selector(|| "search.screen".to_owned())
         .size_full()
         .overflow_y_scroll()
         .restrict_scroll_to_axis()
@@ -275,7 +275,7 @@ fn search_page(content: impl IntoElement) -> AnyElement {
         .role(Role::Group)
         .aria_label("Discover")
         .accessibility_id("search.screen")
-        .debug_selector(|| "search.screen".to_string())
+        .debug_selector(|| "search.screen".to_owned())
         .size_full()
         .overflow_hidden()
         .child(content)
@@ -302,7 +302,7 @@ pub(crate) fn plugin_install_example(id: &'static str) -> AnyElement {
             "A valid install input is the direct link to a plugin .py file, for example {EXAMPLE}, or the .py file itself."
         ))
         .accessibility_id(id)
-        .debug_selector(move || id.to_string())
+        .debug_selector(move || id.to_owned())
         .flex()
         .flex_col()
         .items_center()
@@ -346,7 +346,7 @@ fn discover_empty_state(
         .role(Role::Group)
         .aria_label(title.clone())
         .accessibility_id(id)
-        .debug_selector(|| id.to_string())
+        .debug_selector(|| id.to_owned())
         .flex()
         .w_full()
         .justify_center()
@@ -419,8 +419,8 @@ fn discover_empty_state(
                         .text_color(rgb(theme::text_muted()))
                         .child(body),
                 )
-                .when_some(hint, |el, hint| el.child(hint))
-                .when_some(action, |el, action| el.child(action)),
+                .when_some(hint, ParentElement::child)
+                .when_some(action, ParentElement::child),
         )
         .into_any_element()
 }
@@ -470,7 +470,7 @@ fn discover_alert(
                 .role(Role::Status)
                 .aria_label(title)
                 .accessibility_id(id)
-                .debug_selector(move || debug_id.clone())
+                .debug_selector(move || debug_id)
                 .into_any_element()
         }
         None => base.into_any_element(),
@@ -501,8 +501,8 @@ fn discover_column_header(wide: bool) -> AnyElement {
             .flex()
             .flex_none()
             .items_center()
-            .when(align_end, |el| el.justify_end())
-            .when(!align_end, |el| el.justify_start())
+            .when(align_end, Styled::justify_end)
+            .when(!align_end, Styled::justify_start)
             .w(px(width))
             .text_size(px(theme::TYPE_CAPTION))
             .font_weight(FontWeight::MEDIUM)
@@ -511,7 +511,7 @@ fn discover_column_header(wide: bool) -> AnyElement {
     };
     div()
         .id("search.results.columns")
-        .debug_selector(|| "search.results.columns".to_string())
+        .debug_selector(|| "search.results.columns".to_owned())
         .flex()
         .items_center()
         .gap(px(layout::COLUMN_GAP))
@@ -543,7 +543,7 @@ fn render_discover_skeleton_list() -> AnyElement {
         .role(Role::Group)
         .aria_label("Loading results")
         .accessibility_id("search.skeleton_grid")
-        .debug_selector(|| "search.skeleton_grid".to_string())
+        .debug_selector(|| "search.skeleton_grid".to_owned())
         .flex()
         .flex_col()
         .gap(px(8.0))
@@ -554,7 +554,7 @@ fn render_discover_skeleton_list() -> AnyElement {
 
 impl AppView {
     fn run_discover_search(&mut self, cx: &mut Context<Self>) {
-        let query = self.search_input.read(cx).text().to_string();
+        let query = self.search_input.read(cx).text().to_owned();
         self.coordinator.execute(Command::SearchSetQuery { query });
         self.coordinator.execute(Command::SearchRun);
         cx.notify();
@@ -568,9 +568,9 @@ impl AppView {
             return;
         }
         self.coordinator.execute(Command::SearchSetCategory {
-            category: category.to_string(),
+            category: category.to_owned(),
         });
-        let input = self.search_input.read(cx).text().trim().to_string();
+        let input = self.search_input.read(cx).text().trim().to_owned();
         let query = if input.is_empty() {
             self.coordinator
                 .state()
@@ -624,7 +624,7 @@ impl AppView {
                 .aria_selected(active)
                 .aria_toggled(gpui::Toggled::from(active))
                 .accessibility_id(id)
-                .debug_selector(move || debug_id.clone())
+                .debug_selector(move || debug_id)
                 .flex_none()
                 .px(px(12.0))
                 .py(px(6.0))
@@ -633,12 +633,12 @@ impl AppView {
                 .border_color(if active {
                     rgba(theme::accent_alpha(0x80))
                 } else {
-                    rgba(0xFFFFFF00)
+                    rgba(0xFFFF_FF00)
                 })
                 .bg(if active {
                     rgba(theme::control_glass_strong())
                 } else {
-                    rgba(0x00000000)
+                    rgba(0x0000_0000)
                 })
                 .text_sm()
                 .font_weight(if active {
@@ -684,7 +684,7 @@ impl AppView {
             .aria_label("Filters")
             .aria_toggled(gpui::Toggled::from(open))
             .accessibility_id("search.filters_toggle")
-            .debug_selector(|| "search.filters_toggle".to_string())
+            .debug_selector(|| "search.filters_toggle".to_owned())
             .flex()
             .items_center()
             .gap(px(8.0))
@@ -789,7 +789,7 @@ impl AppView {
         };
         let show_source_search = enabled_plugins.len() > SOURCE_SEARCH_THRESHOLD;
         let all_sources = filter_option(
-            "search.engine.all".to_string(),
+            "search.engine.all".to_owned(),
             "All enabled",
             search.engine.is_none(),
         )
@@ -826,7 +826,7 @@ impl AppView {
             })
             .collect();
         let sources_group: AnyElement = if show_source_search {
-            let count_id = "search.source_filter_count".to_string();
+            let count_id = "search.source_filter_count".to_owned();
             let count_debug = count_id.clone();
             div()
                 .flex()
@@ -864,7 +864,7 @@ impl AppView {
                                 .role(Role::Status)
                                 .aria_label(source_count_text.clone())
                                 .accessibility_id(count_id)
-                                .debug_selector(move || count_debug.clone())
+                                .debug_selector(move || count_debug)
                                 .text_xs()
                                 .text_color(rgb(theme::text_muted()))
                                 .child(source_count_text),
@@ -877,7 +877,7 @@ impl AppView {
                         .role(Role::Group)
                         .aria_label("Torrent sources")
                         .accessibility_id("search.engine.list")
-                        .debug_selector(|| "search.engine.list".to_string())
+                        .debug_selector(|| "search.engine.list".to_owned())
                         .flex()
                         .flex_wrap()
                         .items_center()
@@ -895,7 +895,7 @@ impl AppView {
                             .role(Role::Status)
                             .aria_label(format!("No sources match “{}”.", source_query.trim()))
                             .accessibility_id("search.engine.no_match")
-                            .debug_selector(|| "search.engine.no_match".to_string())
+                            .debug_selector(|| "search.engine.no_match".to_owned())
                             .text_xs()
                             .text_color(rgb(theme::text_muted()))
                             .child(format!("No sources match “{}”.", source_query.trim())),
@@ -928,7 +928,7 @@ impl AppView {
 
         let mut content_options: Vec<AnyElement> = Vec::new();
         for (id, label) in content_categories(show_adult) {
-            let category = id.to_string();
+            let category = id.to_owned();
             let active = search.content_category == id;
             content_options.push(
                 filter_option(format!("search.content.{id}"), label, active)
@@ -967,7 +967,7 @@ impl AppView {
                 )
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.coordinator.execute(Command::SearchSetSizeFilter {
-                        filter: filter.as_str().to_string(),
+                        filter: filter.as_str().to_owned(),
                     });
                     cx.notify();
                 }))
@@ -987,7 +987,7 @@ impl AppView {
                 )
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.coordinator.execute(Command::SearchSetAudioLanguage {
-                        language: language.as_str().to_string(),
+                        language: language.as_str().to_owned(),
                     });
                     cx.notify();
                 }))
@@ -1030,7 +1030,7 @@ impl AppView {
                 )
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.coordinator.execute(Command::SearchSetSort {
-                        sort: sort.as_str().to_string(),
+                        sort: sort.as_str().to_owned(),
                     });
                     cx.notify();
                 }))
@@ -1046,7 +1046,7 @@ impl AppView {
             .aria_selected(video_only)
             .aria_toggled(gpui::Toggled::from(video_only))
             .accessibility_id("search.video_only")
-            .debug_selector(|| "search.video_only".to_string())
+            .debug_selector(|| "search.video_only".to_owned())
             .flex()
             .items_center()
             .justify_between()
@@ -1080,7 +1080,7 @@ impl AppView {
                                 "Hide results without video, unavailable metadata and results not checked yet.",
                             )
                             .accessibility_id("search.video_only_note")
-                            .debug_selector(|| "search.video_only_note".to_string())
+                            .debug_selector(|| "search.video_only_note".to_owned())
                             .text_xs()
                             .whitespace_normal()
                             .text_color(rgb(theme::text_muted()))
@@ -1109,7 +1109,7 @@ impl AppView {
                     } else {
                         rgba(theme::subtle_border())
                     })
-                    .when(video_only, |el| el.justify_end())
+                    .when(video_only, Styled::justify_end)
                     .child(div().size(px(14.0)).rounded_full().bg(rgb(if video_only {
                         theme::text()
                     } else {
@@ -1123,7 +1123,7 @@ impl AppView {
             .role(Role::Button)
             .aria_label("Reset filters")
             .accessibility_id("search.filters_reset")
-            .debug_selector(|| "search.filters_reset".to_string())
+            .debug_selector(|| "search.filters_reset".to_owned())
             .flex()
             .items_center()
             .gap(px(5.0))
@@ -1148,7 +1148,7 @@ impl AppView {
                 view.coordinator
                     .execute(Command::SearchSetEngine { engine: None });
                 view.coordinator.execute(Command::SearchSetContentCategory {
-                    category: "all".to_string(),
+                    category: "all".to_owned(),
                 });
                 view.coordinator.execute(Command::SearchSetMinSeeders {
                     min_seeders: DEFAULT_MIN_SEEDERS,
@@ -1157,13 +1157,13 @@ impl AppView {
                     input.set_text("", cx);
                 });
                 view.coordinator.execute(Command::SearchSetSizeFilter {
-                    filter: "any".to_string(),
+                    filter: "any".to_owned(),
                 });
                 view.coordinator.execute(Command::SearchSetAudioLanguage {
-                    language: "any".to_string(),
+                    language: "any".to_owned(),
                 });
                 view.coordinator.execute(Command::SearchSetSort {
-                    sort: "recommended".to_string(),
+                    sort: "recommended".to_owned(),
                 });
                 view.coordinator
                     .execute(Command::SearchSetShowAll { show_all: false });
@@ -1176,7 +1176,7 @@ impl AppView {
             .role(Role::Button)
             .aria_label("Done")
             .accessibility_id("search.filters_close")
-            .debug_selector(|| "search.filters_close".to_string())
+            .debug_selector(|| "search.filters_close".to_owned())
             .flex()
             .items_center()
             .gap(px(5.0))
@@ -1247,7 +1247,7 @@ impl AppView {
                     .aria_label(*label)
                     .aria_selected(active)
                     .accessibility_id(section_id)
-                    .debug_selector(move || debug_id.clone())
+                    .debug_selector(move || debug_id)
                     .flex()
                     .items_center()
                     .when(compact, |el| el.h(px(30.0)).px(px(12.0)).rounded_full())
@@ -1289,8 +1289,7 @@ impl AppView {
         let active_content = sections
             .into_iter()
             .nth(selected_section)
-            .map(|(_, content)| content)
-            .unwrap_or_else(|| div().into_any_element());
+            .map_or_else(|| div().into_any_element(), |(_, content)| content);
         let body = div()
             .flex()
             .when(compact, |el| el.flex_col().gap(px(12.0)))
@@ -1318,7 +1317,7 @@ impl AppView {
             .role(Role::Group)
             .aria_label("Advanced filters")
             .accessibility_id("search.filters_panel")
-            .debug_selector(|| "search.filters_panel".to_string())
+            .debug_selector(|| "search.filters_panel".to_owned())
             .flex()
             .flex_col()
             .gap(px(18.0))
@@ -1370,7 +1369,7 @@ impl AppView {
         let panel = self.render_discover_filters(search, plugins, show_adult, compact, cx);
         div()
             .id("search.filters_overlay")
-            .debug_selector(|| "search.filters_overlay".to_string())
+            .debug_selector(|| "search.filters_overlay".to_owned())
             .absolute()
             .top_0()
             .left_0()
@@ -1476,7 +1475,7 @@ impl AppView {
                     .role(Role::Group)
                     .aria_label("Discover")
                     .accessibility_id("search.heading")
-                    .debug_selector(|| "search.heading".to_string())
+                    .debug_selector(|| "search.heading".to_owned())
                     .text_size(px(theme::TYPE_PAGE_TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::text()))
@@ -1488,7 +1487,7 @@ impl AppView {
                     .role(Role::Group)
                     .aria_label("Find something worth watching.")
                     .accessibility_id("search.subtitle")
-                    .debug_selector(|| "search.subtitle".to_string())
+                    .debug_selector(|| "search.subtitle".to_owned())
                     .text_sm()
                     .text_color(rgb(theme::text_muted()))
                     .child("Find something worth watching."),
@@ -1503,7 +1502,7 @@ impl AppView {
                     .role(Role::Status)
                     .aria_label(source_label.clone())
                     .accessibility_id("search.source_count")
-                    .debug_selector(|| "search.source_count".to_string())
+                    .debug_selector(|| "search.source_count".to_owned())
                     .text_xs()
                     .text_color(rgb(theme::text_muted()))
                     .child(source_label),
@@ -1514,7 +1513,7 @@ impl AppView {
                     .role(Role::Button)
                     .aria_label("Manage plugins")
                     .accessibility_id("search.manage_plugins")
-                    .debug_selector(|| "search.manage_plugins".to_string())
+                    .debug_selector(|| "search.manage_plugins".to_owned())
                     .flex()
                     .items_center()
                     .gap(px(6.0))
@@ -1560,7 +1559,7 @@ impl AppView {
                 .role(Role::Button)
                 .aria_label("Cancel")
                 .accessibility_id("search.cancel")
-                .debug_selector(|| "search.cancel".to_string())
+                .debug_selector(|| "search.cancel".to_owned())
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1587,7 +1586,7 @@ impl AppView {
                 .role(Role::Button)
                 .aria_label("Search")
                 .accessibility_id("search.submit")
-                .debug_selector(|| "search.submit".to_string())
+                .debug_selector(|| "search.submit".to_owned())
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1636,7 +1635,7 @@ impl AppView {
                 .child(query_row),
         );
 
-        if let Some(error) = runtime_error.clone() {
+        if let Some(error) = runtime_error {
             let actions = div()
                 .flex()
                 .flex_wrap()
@@ -1659,9 +1658,9 @@ impl AppView {
                         })),
                 );
             content = content.child(discover_alert(
-                Some("search.runtime_error".to_string()),
-                PYTHON_SETUP_TITLE.to_string(),
-                PYTHON_SETUP_BODY.to_string(),
+                Some("search.runtime_error".to_owned()),
+                PYTHON_SETUP_TITLE.to_owned(),
+                PYTHON_SETUP_BODY.to_owned(),
                 Some(format!("Detail: {error}")),
                 Some(actions.into_any_element()),
             ));
@@ -1674,7 +1673,7 @@ impl AppView {
                     .role(Role::Button)
                     .aria_label("Install search plugins")
                     .accessibility_id("search.empty_manage_plugins")
-                    .debug_selector(|| "search.empty_manage_plugins".to_string())
+                    .debug_selector(|| "search.empty_manage_plugins".to_owned())
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1711,7 +1710,7 @@ impl AppView {
                     .role(Role::Button)
                     .aria_label("Manage search plugins")
                     .accessibility_id("search.empty_manage_plugins")
-                    .debug_selector(|| "search.empty_manage_plugins".to_string())
+                    .debug_selector(|| "search.empty_manage_plugins".to_owned())
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1756,7 +1755,7 @@ impl AppView {
         if let Some(error) = &search.whole_search_error {
             content = content.child(discover_alert(
                 None,
-                "Search".to_string(),
+                "Search".to_owned(),
                 error.clone(),
                 None,
                 None,
@@ -1782,7 +1781,7 @@ impl AppView {
                     .role(Role::Status)
                     .aria_label(detail.clone())
                     .accessibility_id("search.sources_failed")
-                    .debug_selector(|| "search.sources_failed".to_string())
+                    .debug_selector(|| "search.sources_failed".to_owned())
                     .flex()
                     .items_center()
                     .flex_none()
@@ -1825,7 +1824,7 @@ impl AppView {
                 .role(Role::Group)
                 .aria_label("Search status")
                 .accessibility_id("search.status_bar")
-                .debug_selector(|| "search.status_bar".to_string())
+                .debug_selector(|| "search.status_bar".to_owned())
                 .flex()
                 .items_center()
                 .gap(px(8.0))
@@ -1841,7 +1840,7 @@ impl AppView {
                         .role(Role::Status)
                         .aria_label(line.clone())
                         .accessibility_id("search.inspect_progress")
-                        .debug_selector(|| "search.inspect_progress".to_string())
+                        .debug_selector(|| "search.inspect_progress".to_owned())
                         .flex_1()
                         .min_w_0()
                         .truncate()
@@ -1863,7 +1862,7 @@ impl AppView {
                     .role(Role::Button)
                     .aria_label(full_label.clone())
                     .accessibility_id("search.show_more")
-                    .debug_selector(|| "search.show_more".to_string())
+                    .debug_selector(|| "search.show_more".to_owned())
                     .flex()
                     .items_center()
                     .flex_none()
@@ -1878,7 +1877,7 @@ impl AppView {
                     .hover(|style| style.bg(rgba(theme::accent_alpha(0x14))))
                     .tooltip(tooltip_text(full_label))
                     .child(if next_page == 1 {
-                        "Show 1 more".to_string()
+                        "Show 1 more".to_owned()
                     } else {
                         format!("Show {next_page} more")
                     })
@@ -1901,7 +1900,7 @@ impl AppView {
                         .role(Role::Group)
                         .aria_label(hint_text)
                         .accessibility_id("search.results_hint")
-                        .debug_selector(|| "search.results_hint".to_string())
+                        .debug_selector(|| "search.results_hint".to_owned())
                         .flex()
                         .items_center()
                         .justify_center()
@@ -1910,7 +1909,7 @@ impl AppView {
                         .rounded_full()
                         .text_color(rgb(theme::text_muted()))
                         .hover(|style| style.bg(rgb(theme::elevated())))
-                        .tooltip(tooltip_text(hint_text.to_string()))
+                        .tooltip(tooltip_text(hint_text.to_owned()))
                         .child(
                             icon(LucideIcon::Info)
                                 .size(px(13.0))
@@ -1928,9 +1927,9 @@ impl AppView {
             // each frame, and rendering has no side effects: more results are
             // revealed by the wheel-at-bottom handler or the Show more button,
             // never from inside a row render.
-            let entries = summary.clone();
+            let entries = summary;
             let busy = search.handoff_pending.is_some();
-            let row_entries = entries.clone();
+            let row_entries = entries;
             let page_entries = entry_count;
             let view_handle = cx.entity().downgrade();
             let results_rows = uniform_list(
@@ -1947,7 +1946,7 @@ impl AppView {
                                         .id(format!("search.results.row.{row}"))
                                         .debug_selector({
                                             let id = format!("search.results.row.{row}");
-                                            move || id.clone()
+                                            move || id
                                         })
                                         .pb(px(8.0))
                                         .w_full()
@@ -1978,13 +1977,13 @@ impl AppView {
                     .role(Role::Group)
                     .aria_label("Search results")
                     .accessibility_id("search.results_grid")
-                    .debug_selector(|| "search.results_grid".to_string())
+                    .debug_selector(|| "search.results_grid".to_owned())
                     .flex()
                     .flex_col()
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .when_some(column_header, |el, header| el.child(header))
+                    .when_some(column_header, ParentElement::child)
                     .child(results_rows)
                     .into_any_element(),
             );
@@ -2181,7 +2180,7 @@ mod tests {
     #[test]
     fn category_labels_cover_every_nova_category() {
         for category in crate::search::CATEGORIES {
-            assert!(!category_label(category).is_empty());
+            assert_ne!(category_label(category), "");
         }
         assert_eq!(category_label("movies"), "Movies");
         assert_eq!(category_label("tv"), "TV Shows");
@@ -2208,8 +2207,8 @@ mod tests {
     #[test]
     fn source_search_matches_names_and_engines_for_large_plugin_lists() {
         let plugin = |engine: &str, name: &str| InstalledPlugin {
-            engine: engine.to_string(),
-            name: name.to_string(),
+            engine: engine.to_owned(),
+            name: name.to_owned(),
             site_url: String::new(),
             categories: Vec::new(),
             version: None,
@@ -2237,8 +2236,8 @@ mod tests {
     fn active_filter_count_tracks_advanced_filters() {
         let mut state = crate::core::state::SearchState::default();
         assert_eq!(active_filter_count(&state.chrome()), 0);
-        state.engine = Some("minimal".to_string());
-        state.content_category = "movie".to_string();
+        state.engine = Some("minimal".to_owned());
+        state.content_category = "movie".to_owned();
         state.min_seeders = 0;
         state.size_filter = DiscoverSizeFilter::From500MbTo2Gb;
         state.sort = SearchSort::Size;

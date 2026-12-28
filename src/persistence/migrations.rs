@@ -3,7 +3,7 @@ use rusqlite::Connection;
 /// Ordered migrations. Never edit an applied migration; append a new one.
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
-    r#"
+    r"
 CREATE TABLE IF NOT EXISTS torrents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     info_hash TEXT NOT NULL UNIQUE,
@@ -50,23 +50,23 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT NOT NULL,
     updated_at INTEGER NOT NULL
 );
-"#,
+",
     // v2: SQLite requires conflict targets to match a non-partial unique index
-    r#"
+    r"
 DROP INDEX IF EXISTS idx_playback_history_source;
 CREATE UNIQUE INDEX idx_playback_history_source
     ON playback_history(source_path);
-"#,
+",
     // v3: per-download queue priority
-    r#"
+    r"
 ALTER TABLE torrents ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
-"#,
+",
     // v4: resolved local path for torrent playback history fallback
-    r#"
+    r"
 ALTER TABLE playback_history ADD COLUMN fallback_path TEXT;
-"#,
+",
     // v5: installed qBittorrent search plugins
-    r#"
+    r"
 CREATE TABLE IF NOT EXISTS search_plugins (
     engine TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -79,10 +79,10 @@ CREATE TABLE IF NOT EXISTS search_plugins (
     installed_at INTEGER NOT NULL,
     last_error TEXT
 );
-"#,
+",
     // v6: cached metadata inspections and media-library items (classification,
     // subtitles, artwork)
-    r#"
+    r"
 CREATE TABLE IF NOT EXISTS media_inspections (
     info_hash TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -106,9 +106,9 @@ CREATE TABLE IF NOT EXISTS media_items (
 
 CREATE INDEX IF NOT EXISTS idx_media_items_info_hash
     ON media_items(info_hash);
-"#,
+",
     // v7: per engine/category reliability scores that order the search queue
-    r#"
+    r"
 CREATE TABLE IF NOT EXISTS engine_reliability (
     engine TEXT NOT NULL,
     category TEXT NOT NULL,
@@ -118,13 +118,13 @@ CREATE TABLE IF NOT EXISTS engine_reliability (
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (engine, category)
 );
-"#,
+",
     // v8: which search plugin a torrent came from (NULL when added by hand)
-    r#"
+    r"
 ALTER TABLE torrents ADD COLUMN source_engine TEXT;
-"#,
+",
     // v9: cached third-party API responses (metadata providers)
-    r#"
+    r"
 CREATE TABLE IF NOT EXISTS provider_cache (
     key TEXT PRIMARY KEY,
     provider TEXT NOT NULL,
@@ -137,9 +137,9 @@ CREATE INDEX IF NOT EXISTS idx_provider_cache_provider
     ON provider_cache(provider);
 CREATE INDEX IF NOT EXISTS idx_provider_cache_expires
     ON provider_cache(expires_at);
-"#,
+",
     // v10: plugin last-update timestamps and richer reliability breakdown
-    r#"
+    r"
 ALTER TABLE search_plugins ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
 UPDATE search_plugins SET updated_at = installed_at WHERE updated_at = 0;
 ALTER TABLE engine_reliability ADD COLUMN successes INTEGER NOT NULL DEFAULT 0;
@@ -147,10 +147,10 @@ ALTER TABLE engine_reliability ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE engine_reliability ADD COLUMN timeouts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE engine_reliability ADD COLUMN last_latency_ms INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE engine_reliability ADD COLUMN last_results INTEGER NOT NULL DEFAULT 0;
-"#,
+",
     // v11: explicit ownership records for files the app's torrent engine
     // created, plus cleanup bookkeeping. Only verified rows may be cleaned.
-    r#"
+    r"
 CREATE TABLE IF NOT EXISTS managed_downloads (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     info_hash TEXT NOT NULL,
@@ -173,7 +173,7 @@ CREATE TABLE IF NOT EXISTS managed_downloads (
 
 CREATE INDEX IF NOT EXISTS idx_managed_downloads_info_hash
     ON managed_downloads(info_hash);
-"#,
+",
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

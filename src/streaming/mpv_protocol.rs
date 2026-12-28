@@ -1,3 +1,4 @@
+#![allow(unsafe_code)] // SAFETY: dedicated libmpv custom-protocol FFI module; callbacks are extern "C" and pointer invariants are documented at each call site.
 use crate::core::errors::{AppError, Result};
 use crate::playback::mpv_lib as sys;
 use crate::streaming::stream::{VideoSource, blocking_read};
@@ -29,6 +30,7 @@ impl Default for StreamRegistry {
 }
 
 impl StreamRegistry {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             entries: Mutex::new(HashMap::new()),
@@ -61,10 +63,10 @@ impl StreamRegistry {
     pub fn contains(&self, token: &str) -> bool {
         self.entries
             .lock()
-            .map(|entries| entries.contains_key(token))
-            .unwrap_or(false)
+            .is_ok_and(|entries| entries.contains_key(token))
     }
 
+    #[must_use]
     pub fn uri_for_token(token: &str) -> String {
         format!("{PROTOCOL_NAME}://{token}")
     }
@@ -73,7 +75,7 @@ impl StreamRegistry {
         let entries = self.entries.lock().ok()?;
         entries
             .get(token)
-            .map(|e| (e.source.clone(), e.size, e.runtime.clone()))
+            .map(|e| (Arc::clone(&e.source), e.size, e.runtime.clone()))
     }
 }
 
@@ -104,8 +106,7 @@ fn random_token(counter: u64) -> String {
         hasher.write_u64(round);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         hasher.write_u128(nanos);
         out.push_str(&format!("{:016x}", hasher.finish()));
     }
@@ -184,7 +185,7 @@ unsafe extern "C" fn open_callback(
         cancelled: CancellationToken::new(),
     });
     unsafe {
-        (*info).cookie = Box::into_raw(cookie) as *mut c_void;
+        (*info).cookie = Box::into_raw(cookie).cast::<c_void>();
         (*info).read_fn = Some(read_callback);
         (*info).seek_fn = Some(seek_callback);
         (*info).size_fn = Some(size_callback);
@@ -220,7 +221,7 @@ unsafe extern "C" fn read_callback(cookie: *mut c_void, buf: *mut c_char, nbytes
             }
             let n = bytes.len();
             unsafe {
-                std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf as *mut u8, n);
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf.cast::<u8>(), n);
             }
             cookie.position.store(offset + n as u64, Ordering::SeqCst);
             n as i64
@@ -231,12 +232,12 @@ unsafe extern "C" fn read_callback(cookie: *mut c_void, buf: *mut c_char, nbytes
 
 unsafe extern "C" fn seek_callback(cookie: *mut c_void, offset: i64) -> i64 {
     if cookie.is_null() || offset < 0 {
-        return sys::mpv_error_MPV_ERROR_GENERIC as i64;
+        return i64::from(sys::mpv_error_MPV_ERROR_GENERIC);
     }
     let cookie = unsafe { &*(cookie as *const StreamCookie) };
     let offset = offset as u64;
     if offset > cookie.size {
-        return sys::mpv_error_MPV_ERROR_GENERIC as i64;
+        return i64::from(sys::mpv_error_MPV_ERROR_GENERIC);
     }
     cookie.position.store(offset, Ordering::SeqCst);
     offset as i64
@@ -244,7 +245,7 @@ unsafe extern "C" fn seek_callback(cookie: *mut c_void, offset: i64) -> i64 {
 
 unsafe extern "C" fn size_callback(cookie: *mut c_void) -> i64 {
     if cookie.is_null() {
-        return sys::mpv_error_MPV_ERROR_UNSUPPORTED as i64;
+        return i64::from(sys::mpv_error_MPV_ERROR_UNSUPPORTED);
     }
     let cookie = unsafe { &*(cookie as *const StreamCookie) };
     cookie.size.min(i64::MAX as u64) as i64
@@ -254,12 +255,12 @@ unsafe extern "C" fn close_callback(cookie: *mut c_void) {
     if cookie.is_null() {
         return;
     }
-    let cookie = unsafe { Box::from_raw(cookie as *mut StreamCookie) };
+    let cookie = unsafe { Box::from_raw(cookie.cast::<StreamCookie>()) };
     cookie.cancelled.cancel();
     // Never block mpv's stream thread waiting for an in-flight read that may
     // be stalled on missing torrent pieces: spawn the close on the runtime so
     // switching videos cannot wedge the next load.
-    let source = cookie.source.clone();
+    let source = Arc::clone(&cookie.source);
     let runtime = cookie.runtime.clone();
     runtime.spawn(async move {
         let _ = source.close().await;
@@ -287,7 +288,7 @@ mod tests {
         let source: Arc<dyn VideoSource> =
             Arc::new(crate::streaming::stream::LocalFileSource::new(&path).unwrap());
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let a = reg.register(source.clone(), 5, rt.handle().clone());
+        let a = reg.register(Arc::clone(&source), 5, rt.handle().clone());
         let b = reg.register(source, 5, rt.handle().clone());
         assert_ne!(a, b);
         assert_eq!(a.len(), 32);
@@ -302,24 +303,20 @@ mod tests {
     struct HangingCloseSource;
 
     impl VideoSource for HangingCloseSource {
-        fn open(&self) -> crate::streaming::stream::BoxFuture<'_, crate::core::errors::Result<()>> {
+        fn open(&self) -> crate::streaming::stream::BoxFuture<'_, Result<()>> {
             Box::pin(async { Ok(()) })
         }
         fn read_at(
             &self,
             _offset: u64,
             _length: usize,
-        ) -> crate::streaming::stream::BoxFuture<'_, crate::core::errors::Result<Vec<u8>>> {
+        ) -> crate::streaming::stream::BoxFuture<'_, Result<Vec<u8>>> {
             Box::pin(async { Ok(Vec::new()) })
         }
-        fn size(
-            &self,
-        ) -> crate::streaming::stream::BoxFuture<'_, crate::core::errors::Result<u64>> {
+        fn size(&self) -> crate::streaming::stream::BoxFuture<'_, Result<u64>> {
             Box::pin(async { Ok(0) })
         }
-        fn close(
-            &self,
-        ) -> crate::streaming::stream::BoxFuture<'_, crate::core::errors::Result<()>> {
+        fn close(&self) -> crate::streaming::stream::BoxFuture<'_, Result<()>> {
             Box::pin(async {
                 std::future::pending::<()>().await;
                 Ok(())
@@ -337,7 +334,7 @@ mod tests {
             position: AtomicU64::new(0),
             cancelled: CancellationToken::new(),
         });
-        let raw = Box::into_raw(cookie) as *mut c_void;
+        let raw = Box::into_raw(cookie).cast::<c_void>();
         // If close waited on the pending source close, this would hang.
         unsafe { close_callback(raw) };
     }

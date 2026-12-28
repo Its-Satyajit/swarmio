@@ -47,8 +47,7 @@ fn screenshot_error(message: impl Into<String>) -> BridgeError {
 fn now_millis() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_millis())
 }
 
 #[cfg(target_os = "linux")]
@@ -76,8 +75,7 @@ fn capture_x11(_window: &Window, xid: u32) -> Result<image::RgbaImage, BridgeErr
         .pixmap_formats
         .iter()
         .find(|format| format.depth == geometry.depth)
-        .map(|format| format.bits_per_pixel)
-        .unwrap_or(32);
+        .map_or(32, |format| format.bits_per_pixel);
     // Prefer the window drawable; fall back to capturing the root at the
     // window's translated position on servers that refuse GetImage on windows.
     let image_result = match conn.get_image(ImageFormat::Z_PIXMAP, xid, 0, 0, width, height, !0) {
@@ -164,7 +162,7 @@ fn convert_pixels(
             )));
         }
     }
-    image::RgbaImage::from_raw(width as u32, height as u32, rgba)
+    image::RgbaImage::from_raw(u32::from(width), u32::from(height), rgba)
         .ok_or_else(|| screenshot_error("failed to build screenshot image buffer"))
 }
 
@@ -229,7 +227,13 @@ pub fn capture_window(
     std::fs::create_dir_all(&directory)
         .map_err(|e| screenshot_error(format!("failed to create {}: {e}", directory.display())))?;
     let file_name = match name {
-        Some(name) if name.ends_with(".png") => name.to_string(),
+        Some(name)
+            if Path::new(name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("png")) =>
+        {
+            name.to_owned()
+        }
         Some(name) => format!("{name}.png"),
         None => format!("screenshot-{}.png", now_millis()),
     };

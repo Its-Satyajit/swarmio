@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 mod common;
 
 use common::{Seeder, create_torrent_fixture, generate_video};
@@ -57,7 +85,7 @@ fn opening_local_file_generates_thumbnail_asynchronously() {
     let video = generate_video(tmp.path(), "local.mp4", "mp4", 1.5, None);
     let mut coordinator =
         AppCoordinator::new_local_test(tmp.path().join("data"), tmp.path().join("dl")).unwrap();
-    coordinator.play_local_for_test(video.clone());
+    coordinator.play_local_for_test(&video);
 
     wait_until(
         || {
@@ -111,9 +139,7 @@ fn completed_torrent_generates_thumbnail() {
         {
             break view.info_hash.clone();
         }
-        if Instant::now() > deadline {
-            panic!("torrent never resolved");
-        }
+        assert!(Instant::now() <= deadline, "torrent never resolved");
         std::thread::sleep(Duration::from_millis(30));
     };
     coordinator.execute(Command::SelectFile {

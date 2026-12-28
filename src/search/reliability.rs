@@ -47,6 +47,7 @@ pub struct EngineOutcome {
 
 impl EngineOutcome {
     /// Map the run onto a `[0, 1]` quality value.
+    #[must_use]
     pub fn value(&self) -> f32 {
         let outcome = if self.ok {
             if self.results > 0 { 1.0 } else { 0.35 }
@@ -92,6 +93,7 @@ impl Default for Reliability {
 
 impl Reliability {
     /// No history: neutral score, no latency, untrusted.
+    #[must_use]
     pub fn neutral() -> Self {
         Self {
             score: NEUTRAL_SCORE,
@@ -108,6 +110,7 @@ impl Reliability {
     /// Build a row from stored values (`samples == 0` ignores the rest).
     /// Breakdown fields stay at zero so legacy/seeded rows don't invent a
     /// success rate they never recorded.
+    #[must_use]
     pub fn from_parts(score: f32, samples: u32, latency_ms: u64) -> Self {
         if samples == 0 {
             return Self::neutral();
@@ -126,6 +129,7 @@ impl Reliability {
 
     /// Build a row from every persisted field.
     #[allow(clippy::too_many_arguments)]
+    #[must_use]
     pub fn from_stored(
         score: f32,
         samples: u32,
@@ -152,11 +156,13 @@ impl Reliability {
     }
 
     /// Whether enough runs exist for the score to steer queue order/timeouts.
+    #[must_use]
     pub fn trusted(&self) -> bool {
         self.samples >= MIN_TRUSTED_SAMPLES
     }
 
     /// Recorded success share, or `None` for legacy rows with no breakdown.
+    #[must_use]
     pub fn success_rate(&self) -> Option<f32> {
         let total = self.successes + self.failures;
         if total == 0 {
@@ -168,6 +174,7 @@ impl Reliability {
 
     /// Whether this category has enough successful history to protect a
     /// plugin from auto-disable even if another category failed.
+    #[must_use]
     pub fn protects_from_auto_disable(&self) -> bool {
         self.samples >= MIN_TRUSTED_SAMPLES
             && self
@@ -176,6 +183,7 @@ impl Reliability {
     }
 
     /// Ordering key: the neutral prior until enough samples exist.
+    #[must_use]
     pub fn ordering_key(&self) -> f32 {
         if self.samples < MIN_TRUSTED_SAMPLES {
             NEUTRAL_SCORE
@@ -214,13 +222,14 @@ impl Reliability {
 
     /// Timeout for this engine: three times its measured latency once trusted,
     /// never below [`MIN_ENGINE_TIMEOUT`] and never above `default`.
+    #[must_use]
     pub fn timeout(&self, default: Duration) -> Duration {
         if self.samples < MIN_TRUSTED_SAMPLES || self.latency_ms == 0 {
             return default;
         }
         let measured = Duration::from_millis(
             self.latency_ms
-                .saturating_mul(TIMEOUT_LATENCY_FACTOR as u64),
+                .saturating_mul(u64::from(TIMEOUT_LATENCY_FACTOR)),
         );
         measured
             .max(MIN_ENGINE_TIMEOUT)
@@ -231,6 +240,7 @@ impl Reliability {
 
 /// Median of an unsorted slice of latencies (even counts take the lower
 /// middle value; the value orders engines, it does not need to be exact).
+#[must_use]
 pub fn median_latency(values: &[u64]) -> Option<u64> {
     if values.is_empty() {
         return None;

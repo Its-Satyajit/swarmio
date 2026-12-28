@@ -1,8 +1,36 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 //! End-to-end optional external metadata flow: a local TMDB-compatible mock
 //! server drives the coordinator's lookup, match acceptance, title/genre/
 //! overview enrichment and external poster download/validation.
 //!
-//! Kept in its own test binary because it sets SWARMIO_TMDB_* environment
+//! Kept in its own test binary because it sets `SWARMIO_TMDB`_* environment
 //! variables read by `ExternalConfig::from_env`.
 
 mod common;
@@ -88,9 +116,9 @@ impl MockTmdb {
         let requests = Arc::new(AtomicUsize::new(0));
         let poster_requests = Arc::new(AtomicUsize::new(0));
         let stop = Arc::new(AtomicBool::new(false));
-        let thread_requests = requests.clone();
-        let thread_poster_requests = poster_requests.clone();
-        let thread_stop = stop.clone();
+        let thread_requests = Arc::clone(&requests);
+        let thread_poster_requests = Arc::clone(&poster_requests);
+        let thread_stop = Arc::clone(&stop);
         let body = r#"{"results":[
             {"id":99,"title":"Completely Unrelated","release_date":"1999-01-01","genre_ids":[35],"overview":"wrong match","poster_path":"/wrong.png"},
             {"id":4242,"title":"Adventure Movie","release_date":"2023-07-01","genre_ids":[28,12],"overview":"A mock external overview.","poster_path":"/poster.png"}
@@ -154,6 +182,7 @@ impl Drop for MockTmdb {
 }
 
 #[test]
+#[allow(unsafe_code)] // SAFETY: test-only env setup before the coordinator starts; single test process.
 fn external_metadata_enriches_movie_and_uses_validated_external_poster() {
     let mut server = MockTmdb::start(poster_png(300, 450));
     // SAFETY: this integration test binary is its own process and the test
@@ -225,13 +254,10 @@ fn external_metadata_enriches_movie_and_uses_validated_external_poster() {
         Duration::from_secs(40),
         "search finished",
     );
-    let link = coord
-        .state()
-        .search
-        .results
-        .first()
-        .map(|result| result.link.clone())
-        .unwrap_or_else(|| panic!("no results: {:?}", coord.state().search.reports));
+    let link = coord.state().search.results.first().map_or_else(
+        || panic!("no results: {:?}", coord.state().search.reports),
+        |result| result.link.clone(),
+    );
 
     wait_until(
         || {
@@ -241,13 +267,16 @@ fn external_metadata_enriches_movie_and_uses_validated_external_poster() {
                 .search
                 .inspections
                 .values()
-                .any(|state| state.is_confirmed())
+                .any(swarmio::core::state::ResultInspection::is_confirmed)
         },
         Duration::from_secs(40),
         "magnet inspection confirms video",
     );
     // Inspection alone does not create media items or call the provider.
-    assert!(coord.state().media_items.is_empty());
+    assert_eq!(
+        coord.state().media_items,
+        [] as [swarmio::media::model::MediaItem; 0]
+    );
     assert_eq!(server.requests.load(Ordering::Relaxed), 0);
 
     coord.execute(Command::SearchOpenResult {
@@ -313,7 +342,7 @@ fn external_metadata_enriches_movie_and_uses_validated_external_poster() {
     assert_eq!(item.overview.as_deref(), Some("A mock external overview."));
     assert_eq!(
         item.genres,
-        vec!["Action".to_string(), "Adventure".to_string()]
+        vec!["Action".to_owned(), "Adventure".to_owned()]
     );
     assert_eq!(item.year, Some(2023));
     let external_art = item
@@ -330,7 +359,7 @@ fn external_metadata_enriches_movie_and_uses_validated_external_poster() {
     assert!(poster.is_file(), "cached external poster exists");
 
     // Persisted to the database with external fields.
-    let db = coord.library().db().expect("database available").clone();
+    let db = Arc::clone(&coord.library().db().expect("database available"));
     let reloaded = db.load_media_items().unwrap();
     let reloaded_item = reloaded
         .iter()

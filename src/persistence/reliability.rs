@@ -74,11 +74,11 @@ impl Database {
                 row.engine,
                 row.category,
                 row.score,
-                row.samples as i64,
+                i64::from(row.samples),
                 row.latency_ms as i64,
-                row.successes as i64,
-                row.failures as i64,
-                row.timeouts as i64,
+                i64::from(row.successes),
+                i64::from(row.failures),
+                i64::from(row.timeouts),
                 row.last_latency_ms as i64,
                 row.last_results as i64,
                 row.updated_at,
@@ -99,6 +99,7 @@ impl Database {
 }
 
 /// Turn stored rows into the in-memory map the scheduler orders by.
+#[must_use]
 pub fn reliability_map(rows: Vec<SavedReliability>) -> HashMap<(String, String), Reliability> {
     rows.into_iter()
         .map(|row| {
@@ -130,7 +131,10 @@ mod tests {
     #[test]
     fn reliability_rows_round_trip() {
         let db = test_db();
-        assert!(db.load_engine_reliability().unwrap().is_empty());
+        assert_eq!(
+            db.load_engine_reliability().unwrap(),
+            [] as [SavedReliability; 0]
+        );
         db.save_engine_reliability(&SavedReliability {
             engine: "minimal".into(),
             category: "movies".into(),
@@ -170,9 +174,12 @@ mod tests {
         assert_eq!(rows[0].last_latency_ms, 1_100);
         assert_eq!(rows[0].last_results, 12);
         let map = reliability_map(rows);
-        let score = map[&("minimal".to_string(), "movies".to_string())];
+        let score = map[&("minimal".to_owned(), "movies".to_owned())];
         assert_eq!(score.ordering_key(), 0.8);
         db.clear_engine_reliability("minimal").unwrap();
-        assert!(db.load_engine_reliability().unwrap().is_empty());
+        assert_eq!(
+            db.load_engine_reliability().unwrap(),
+            [] as [SavedReliability; 0]
+        );
     }
 }

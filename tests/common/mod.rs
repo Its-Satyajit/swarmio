@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 #![allow(dead_code)]
 
 use librqbit::spawn_utils::BlockingSpawner;
@@ -16,16 +44,14 @@ pub fn ffmpeg_available() -> bool {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .is_ok_and(|s| s.success())
 }
 
 pub fn ffmpeg_encoder_available(name: &str) -> bool {
     Command::new("ffmpeg")
         .args(["-hide_banner", "-encoders"])
         .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).contains(name))
-        .unwrap_or(false)
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(name))
 }
 
 /// Generate a small deterministic video fixture.
@@ -313,7 +339,7 @@ impl Seeder {
     }
 
     pub fn stop(self) {
-        let session = self.session.clone();
+        let session = Arc::clone(&self.session);
         self.runtime.block_on(async move {
             session.stop().await;
         });
@@ -322,7 +348,7 @@ impl Seeder {
 
 impl Drop for Seeder {
     fn drop(&mut self) {
-        let session = self.session.clone();
+        let session = Arc::clone(&self.session);
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.runtime.block_on(async move {
                 session.stop().await;

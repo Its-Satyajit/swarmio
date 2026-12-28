@@ -57,6 +57,7 @@ pub struct TextInput {
 }
 
 /// Render one Lucide icon through the embedded gpui-icons asset source.
+#[must_use]
 pub fn icon(icon: LucideIcon) -> gpui::Svg {
     svg().path(icon.asset_path())
 }
@@ -159,6 +160,7 @@ impl TextInput {
 
     /// Mask the value: render bullets instead of the typed text and never
     /// expose the value through accessibility or IME APIs.
+    #[must_use]
     pub fn with_masked(mut self) -> Self {
         self.masked = true;
         self
@@ -166,6 +168,7 @@ impl TextInput {
 
     /// Turn pasted line breaks into `separator` instead of dropping them, so
     /// a comma-or-newline separated list can be pasted into one line.
+    #[must_use]
     pub fn with_newline_separator(mut self, separator: char) -> Self {
         self.newline_separator = Some(separator);
         self
@@ -185,23 +188,27 @@ impl TextInput {
     }
 
     /// Render a leading icon inside the field and use the large Discover style.
+    #[must_use]
     pub fn with_leading_icon(mut self, icon: LucideIcon) -> Self {
         self.leading_icon = Some(icon);
         self
     }
 
     /// Use the taller, roomier field style used by Discover search.
+    #[must_use]
     pub fn with_large_style(mut self) -> Self {
         self.large = true;
         self
     }
 
     /// Show a subtle keyboard hint at the trailing edge of the field.
+    #[must_use]
     pub fn with_trailing_hint(mut self, hint: &'static str) -> Self {
         self.trailing_hint = Some(hint);
         self
     }
 
+    #[must_use]
     pub fn text(&self) -> &str {
         &self.text
     }
@@ -245,6 +252,7 @@ impl TextInput {
         }));
     }
 
+    #[must_use]
     pub fn focus_handle(&self) -> &FocusHandle {
         &self.focus_handle
     }
@@ -275,16 +283,14 @@ impl TextInput {
         self.text[..offset]
             .char_indices()
             .next_back()
-            .map(|(index, _)| index)
-            .unwrap_or(0)
+            .map_or(0, |(index, _)| index)
     }
 
     fn next_boundary(&self, offset: usize) -> usize {
         self.text[offset..]
             .char_indices()
             .nth(1)
-            .map(|(index, _)| offset + index)
-            .unwrap_or(self.text.len())
+            .map_or(self.text.len(), |(index, _)| offset + index)
     }
 
     fn replace_utf8_range(&mut self, range: Range<usize>, text: &str) {
@@ -565,7 +571,7 @@ impl Render for TextInput {
         let show_caret = focused && self.caret_on;
         let is_empty = self.text.is_empty();
         let display_text = if is_empty {
-            self.placeholder.to_string()
+            self.placeholder.to_owned()
         } else {
             self.displayed_text()
         };
@@ -595,7 +601,7 @@ impl Render for TextInput {
             .aria_placeholder(self.placeholder)
             .aria_value(aria_value)
             .accessibility_id(id)
-            .debug_selector(|| id.to_string())
+            .debug_selector(|| id.to_owned())
             .key_context("TextInput")
             .track_focus(&self.focus_handle)
             .on_click(move |_ev, window, cx| {
@@ -638,7 +644,7 @@ impl Render for TextInput {
         field = field.child(
             canvas(
                 |_, _, _| {},
-                move |bounds, _, window, cx| {
+                move |bounds, (), window, cx| {
                     window.handle_input(
                         &focus_for_paint,
                         ElementInputHandler::new(bounds, view),
@@ -734,7 +740,7 @@ fn button_fg(variant: ButtonVariant) -> u32 {
 
 fn build_button(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     icon_kind: Option<LucideIcon>,
     variant: ButtonVariant,
 ) -> Stateful<Div> {
@@ -749,7 +755,7 @@ fn build_button(
 
 fn build_button_with_leading(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     leading: Option<AnyElement>,
     variant: ButtonVariant,
 ) -> Stateful<Div> {
@@ -816,7 +822,7 @@ fn build_button_with_leading(
             .px(px(10.0))
             .rounded_full()
             .border_1()
-            .border_color(rgba(0x00000000))
+            .border_color(rgba(0x0000_0000))
             .text_sm()
             .text_color(rgb(theme::text_muted()))
             .cursor_pointer()
@@ -835,7 +841,7 @@ fn build_button_with_leading(
 
 fn button_with_loading_variant(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     loading: bool,
     icon_kind: LucideIcon,
     variant: ButtonVariant,
@@ -860,7 +866,7 @@ fn button_with_loading_variant(
 /// Button whose leading icon switches to an animated spinner while loading.
 pub fn button_with_loading_icon(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     loading: bool,
     icon_kind: LucideIcon,
     primary: bool,
@@ -881,7 +887,7 @@ pub fn button_with_loading_icon(
 /// Destructive button whose leading icon becomes a spinner while running.
 pub fn danger_button_with_loading_icon(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     loading: bool,
     icon_kind: LucideIcon,
 ) -> Stateful<Div> {
@@ -889,17 +895,14 @@ pub fn danger_button_with_loading_icon(
 }
 
 /// Small styled button element.
-pub fn button(
-    id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
-) -> Stateful<Div> {
+pub fn button(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
     build_button(id, label, None, ButtonVariant::Default)
 }
 
 /// Default button with a leading icon.
 pub fn button_with_icon(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     icon_kind: LucideIcon,
 ) -> Stateful<Div> {
     build_button(id, label, Some(icon_kind), ButtonVariant::Default)
@@ -907,7 +910,7 @@ pub fn button_with_icon(
 
 pub fn primary_button(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
 ) -> Stateful<Div> {
     build_button(id, label, None, ButtonVariant::Primary)
 }
@@ -915,7 +918,7 @@ pub fn primary_button(
 /// Primary button with a leading icon.
 pub fn primary_button_with_icon(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     icon_kind: LucideIcon,
 ) -> Stateful<Div> {
     build_button(id, label, Some(icon_kind), ButtonVariant::Primary)
@@ -923,7 +926,7 @@ pub fn primary_button_with_icon(
 
 pub fn danger_button(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
 ) -> Stateful<Div> {
     build_button(id, label, None, ButtonVariant::Danger)
 }
@@ -931,7 +934,7 @@ pub fn danger_button(
 /// Destructive button with a leading icon.
 pub fn danger_button_with_icon(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     icon_kind: LucideIcon,
 ) -> Stateful<Div> {
     build_button(id, label, Some(icon_kind), ButtonVariant::Danger)
@@ -940,7 +943,7 @@ pub fn danger_button_with_icon(
 /// Ghost button with a leading icon.
 pub fn ghost_button_with_icon(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     icon_kind: LucideIcon,
 ) -> Stateful<Div> {
     build_button(id, label, Some(icon_kind), ButtonVariant::Ghost)
@@ -950,7 +953,7 @@ pub fn ghost_button_with_icon(
 /// name and hover tooltip; use a text button when the action could be unclear.
 pub fn icon_only_button(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     icon_kind: LucideIcon,
 ) -> Stateful<Div> {
     let id = id.into();
@@ -987,6 +990,7 @@ pub fn icon_only_button(
 }
 
 /// Progress bar exposed as an accessibility node with a stable ID.
+#[must_use]
 pub fn accessible_progress_bar(
     id: &'static str,
     label: &'static str,
@@ -1002,11 +1006,12 @@ pub fn accessible_progress_bar(
         .aria_min_numeric_value(0.0)
         .aria_max_numeric_value(max.max(0.0))
         .accessibility_id(id)
-        .debug_selector(|| id.to_string())
+        .debug_selector(|| id.to_owned())
         .w_full()
         .child(progress_bar(fraction))
 }
 
+#[must_use]
 pub fn progress_bar(fraction: f32) -> impl IntoElement {
     progress_bar_with_colors(
         fraction,
@@ -1017,6 +1022,7 @@ pub fn progress_bar(fraction: f32) -> impl IntoElement {
 
 /// Progress bar drawn on top of artwork or video, where it keeps the fixed
 /// light media colors in both app appearances.
+#[must_use]
 pub fn progress_bar_on_media(fraction: f32) -> impl IntoElement {
     progress_bar_with_colors(
         fraction,
@@ -1056,6 +1062,7 @@ fn progress_bar_with_colors(
 /// Glass surface for floating chrome (menus, popovers, dialogs, top bar): the
 /// translucent fill from the theme plus a hairline border. Kept as a helper so
 /// the treatment stays identical everywhere and stays reversible.
+#[must_use]
 pub fn glass_surface() -> Div {
     div()
         .bg(rgba(theme::glass_strong()))
@@ -1064,6 +1071,7 @@ pub fn glass_surface() -> Div {
         .border_color(rgba(theme::subtle_border()))
 }
 
+#[must_use]
 pub fn card() -> Div {
     div()
         .flex()
@@ -1298,7 +1306,7 @@ pub fn poster_card(
 /// Quiet secondary action with no fill until hovered.
 pub fn ghost_button(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
 ) -> Stateful<Div> {
     build_button(id, label, None, ButtonVariant::Ghost)
 }
@@ -1315,7 +1323,7 @@ pub fn section_header(
         .role(Role::Group)
         .aria_label(title.clone())
         .accessibility_id(id)
-        .debug_selector(|| id.to_string())
+        .debug_selector(|| id.to_owned())
         .flex()
         .items_center()
         .justify_between()
@@ -1328,7 +1336,7 @@ pub fn section_header(
                 .text_color(rgb(theme::text()))
                 .child(title),
         )
-        .when_some(action, |el, action| el.child(action))
+        .when_some(action, ParentElement::child)
 }
 
 /// Guided empty state with an optional primary action.
@@ -1345,7 +1353,7 @@ pub fn empty_state(
         .role(Role::Group)
         .aria_label(title.clone())
         .accessibility_id(id)
-        .debug_selector(|| id.to_string())
+        .debug_selector(|| id.to_owned())
         .flex()
         .flex_col()
         .items_center()
@@ -1387,7 +1395,7 @@ pub fn empty_state(
                 .text_color(rgb(theme::text_muted()))
                 .child(body),
         )
-        .when_some(action, |el, action| el.child(action))
+        .when_some(action, ParentElement::child)
 }
 
 /// Selectable filter/sort chip with toggled accessibility state.
@@ -1418,7 +1426,7 @@ pub fn source_unavailable_label(id: impl Into<gpui::ElementId>) -> Stateful<Div>
 
 pub fn chip(
     id: impl Into<gpui::ElementId>,
-    label: impl Into<gpui::SharedString>,
+    label: impl Into<SharedString>,
     active: bool,
 ) -> Stateful<Div> {
     let id = id.into();
@@ -1470,20 +1478,20 @@ mod tests {
         // Cursor before, inside and after a multi-byte string.
         assert_eq!(
             split_display_at_caret("aé😀z", 0, false),
-            (String::new(), "aé😀z".to_string())
+            (String::new(), "aé😀z".to_owned())
         );
         assert_eq!(
             split_display_at_caret("aé😀z", 1, false),
-            ("a".to_string(), "é😀z".to_string())
+            ("a".to_owned(), "é😀z".to_owned())
         );
         // "é" is 2 bytes and "😀" is 4 bytes.
         assert_eq!(
             split_display_at_caret("aé😀z", 3, false),
-            ("aé".to_string(), "😀z".to_string())
+            ("aé".to_owned(), "😀z".to_owned())
         );
         assert_eq!(
             split_display_at_caret("aé😀z", "aé😀z".len(), false),
-            ("aé😀z".to_string(), String::new())
+            ("aé😀z".to_owned(), String::new())
         );
     }
 

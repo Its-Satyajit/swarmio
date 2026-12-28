@@ -1,7 +1,7 @@
 //! The result of inspecting a torrent's actual file list: videos, subtitles,
 //! artwork candidates and the content classification.
 //!
-//! Inspections are pure functions of (info_hash, name, files) so they can be
+//! Inspections are pure functions of (`info_hash`, name, files) so they can be
 //! cached, persisted and recomputed deterministically.
 
 use crate::media::MediaFile;
@@ -21,6 +21,7 @@ pub enum InspectionStatus {
 }
 
 impl InspectionStatus {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             InspectionStatus::Confirmed => "confirmed",
@@ -28,6 +29,7 @@ impl InspectionStatus {
         }
     }
 
+    #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         Some(match value {
             "confirmed" => InspectionStatus::Confirmed,
@@ -56,6 +58,7 @@ pub struct Inspection {
 }
 
 impl Inspection {
+    #[must_use]
     pub fn from_files(
         info_hash: &str,
         name: &str,
@@ -85,8 +88,8 @@ impl Inspection {
             InspectionStatus::Confirmed
         };
         Self {
-            info_hash: info_hash.to_string(),
-            name: name.to_string(),
+            info_hash: info_hash.to_owned(),
+            name: name.to_owned(),
             files: files.to_vec(),
             classification,
             videos,
@@ -99,20 +102,24 @@ impl Inspection {
         }
     }
 
+    #[must_use]
     pub fn has_video(&self) -> bool {
         self.status == InspectionStatus::Confirmed
     }
 
+    #[must_use]
     pub fn main_video(&self) -> Option<&VideoCandidate> {
         crate::media::classify::pick_main_video(&self.videos)
     }
 
+    #[must_use]
     pub fn video_for_index(&self, file_index: usize) -> Option<&VideoCandidate> {
         self.videos.iter().find(|v| v.file_index == file_index)
     }
 
     /// Subtitles associated with one video file (plus ambiguous ones that
     /// list this video as a candidate, marked ambiguous for the UI).
+    #[must_use]
     pub fn subtitles_for_video(&self, file_index: usize) -> Vec<&SubtitleAsset> {
         self.subtitles
             .iter()
@@ -126,6 +133,7 @@ impl Inspection {
     }
 
     /// Subtitle languages known for this torrent, de-duplicated.
+    #[must_use]
     pub fn subtitle_languages(&self) -> Vec<String> {
         let mut languages: Vec<String> = Vec::new();
         for asset in self
@@ -143,15 +151,18 @@ impl Inspection {
     }
 
     /// Automatically selected poster candidate.
+    #[must_use]
     pub fn poster_candidate(&self) -> Option<&ArtworkCandidate> {
         best_poster(&self.artwork, &self.classification)
     }
 
     /// Candidate for one artwork role.
+    #[must_use]
     pub fn artwork_for_role(&self, role: ArtworkType) -> Option<&ArtworkCandidate> {
         crate::media::artwork::best_for_role(&self.artwork, role)
     }
 
+    #[must_use]
     pub fn videos_for_category(&self) -> bool {
         matches!(
             self.classification.primary_category,
@@ -170,6 +181,7 @@ impl Inspection {
     }
 
     /// True when the torrent is series-shaped (episodes / season collection).
+    #[must_use]
     pub fn is_series(&self) -> bool {
         matches!(
             self.classification.format,
@@ -181,6 +193,7 @@ impl Inspection {
     /// re-uploaded gets a new infohash but keeps its title and its video bytes.
     /// Deliberately coarse - it is only used to warn about likely duplicates,
     /// never to merge or hide anything.
+    #[must_use]
     pub fn content_key(&self) -> Option<String> {
         if self.videos.is_empty() {
             return None;
@@ -260,7 +273,7 @@ mod tests {
         ] {
             let inspection = Inspection::from_files("abc", "Not A Video", &list, &rules);
             assert_eq!(inspection.status, InspectionStatus::NoVideo);
-            assert!(inspection.videos.is_empty());
+            assert_eq!(inspection.videos, [] as [VideoCandidate; 0]);
             assert!(!inspection.has_video());
         }
     }
@@ -297,8 +310,13 @@ mod tests {
         assert_eq!(subs_e2.len(), 1);
         assert_eq!(subs_e2[0].relative_path, "Show.S01E02.en.srt");
         assert!(
-            !inspection.files.iter().any(|f| f.path.ends_with(".exe")
-                && inspection.videos.iter().any(|v| v.file_index == f.index)),
+            !inspection
+                .files
+                .iter()
+                .any(|f| std::path::Path::new(&f.path)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+                    && inspection.videos.iter().any(|v| v.file_index == f.index)),
             "unrelated files are never video candidates"
         );
     }

@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 mod common;
 
 use common::{ffmpeg_encoder_available, generate_large_video, generate_video};
@@ -325,7 +353,10 @@ fn player_speed_audio_and_subtitle_controls_via_libmpv() {
         "state={:?}",
         player.state()
     );
-    assert!(player.state().subtitle_tracks.is_empty());
+    assert_eq!(
+        player.state().subtitle_tracks,
+        [] as [swarmio::core::state::MediaTrack; 0]
+    );
     let audio_id = player.state().audio_tracks[0].id;
 
     // Speed changes are applied and reported.
@@ -333,7 +364,7 @@ fn player_speed_audio_and_subtitle_controls_via_libmpv() {
     assert_eq!(player.state().speed, 1.5);
     player.set_speed(99.0).unwrap();
     assert_eq!(player.state().speed, 4.0);
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     let initial_pos = player.state().position;
     pump_player(&mut player, Duration::from_secs(5), |p| {
         p.state().position > initial_pos + 0.1
@@ -346,10 +377,16 @@ fn player_speed_audio_and_subtitle_controls_via_libmpv() {
 
     // Disabling subtitles with no subtitle track present is a no-op success.
     player.select_subtitle_track(None).unwrap();
-    assert!(player.state().subtitle_tracks.is_empty());
+    assert_eq!(
+        player.state().subtitle_tracks,
+        [] as [swarmio::core::state::MediaTrack; 0]
+    );
 
     // Stop resets the speed and clears the track lists.
     player.stop().unwrap();
     assert_eq!(player.state().speed, 1.0);
-    assert!(player.state().audio_tracks.is_empty());
+    assert_eq!(
+        player.state().audio_tracks,
+        [] as [swarmio::core::state::MediaTrack; 0]
+    );
 }

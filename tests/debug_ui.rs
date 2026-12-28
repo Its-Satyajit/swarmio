@@ -1,3 +1,31 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented
+)] // test code uses unwrap/expect/panic for concise assertions
+#![allow(
+    missing_docs,
+    clippy::too_many_lines,
+    clippy::match_same_arms,
+    clippy::needless_borrow,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::similar_names,
+    clippy::items_after_statements,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::ignore_without_reason,
+    clippy::many_single_char_names,
+    clippy::needless_continue,
+    clippy::float_cmp,
+    clippy::redundant_clone,
+    clippy::manual_let_else
+)] // integration tests are diagnostic harnesses; console output and test-style shapes are intentional
 mod common;
 
 use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
@@ -107,7 +135,7 @@ fn confirm_current_results(root: &Entity<AppView>, vcx: &mut VisualTestContext) 
         let rules = MediaRules::default();
         let mut map = std::collections::HashMap::new();
         for (key, name) in inspections {
-            let hash = key.trim_start_matches("btih:").to_string();
+            let hash = key.trim_start_matches("btih:").to_owned();
             let inspection = Inspection::from_files(
                 &hash,
                 &name,
@@ -302,7 +330,7 @@ fn debug_snapshot_lists_stable_ids_bounds_focus_and_navigation_works() {
         "library content starts below the floating header"
     );
     vcx.read_entity(&root, |view, _| {
-        assert_eq!(view.coordinator().state().screen, Screen::Library)
+        assert_eq!(view.coordinator().state().screen, Screen::Library);
     });
 }
 
@@ -352,7 +380,7 @@ fn debug_actions_type_focus_toggle_and_overlay() {
     assert!(component(&snap, "confirm.dialog").is_object());
     click(&mut vcx, "confirm.accept");
     vcx.read_entity(&root, |view, _| {
-        assert_eq!(view.coordinator().state().screen, Screen::Home)
+        assert_eq!(view.coordinator().state().screen, Screen::Home);
     });
     vcx.simulate_keystrokes("ctrl-shift-d");
     vcx.update(actions::ensure_frame);
@@ -392,7 +420,7 @@ fn debug_actions_click_by_id_and_coordinates_trigger_handlers() {
     assert_eq!(result["method"], "pointer_events");
     refresh(&mut vcx);
     vcx.read_entity(&root, |view, _| {
-        assert!(view.coordinator().state().notification.is_none())
+        assert!(view.coordinator().state().notification.is_none());
     });
 }
 
@@ -593,7 +621,7 @@ fn debug_gpui_download_transitions_and_buttons() {
     click(&mut vcx, "details.toggle_other_files");
     let snap = ui_snapshot(&root, &mut vcx);
     assert!(component(&snap, "details.file.0.select").is_object());
-    assert!(component(&snap, "details.file.0.row")["selected"] == false);
+    assert_eq!(component(&snap, "details.file.0.row")["selected"], false);
 
     click(&mut vcx, "details.file.0.select");
     let snap = ui_snapshot(&root, &mut vcx);
@@ -707,7 +735,7 @@ fn debug_torrent_details_group_files_into_folders() {
             .find(|f| f.relative_path.ends_with("Season 1/ep1.mkv"))
             .expect("season one episode");
         (
-            file.relative_path.trim_end_matches("/ep1.mkv").to_string(),
+            file.relative_path.trim_end_matches("/ep1.mkv").to_owned(),
             file.file_index,
         )
     });
@@ -716,7 +744,7 @@ fn debug_torrent_details_group_files_into_folders() {
         .split('/')
         .next()
         .expect("root folder")
-        .to_string();
+        .to_owned();
 
     let snap = ui_snapshot(&root, &mut vcx);
     assert_eq!(snap["screen"], "torrent_details");
@@ -818,7 +846,7 @@ fn debug_torrent_details_group_files_into_folders() {
     );
     root.read_with(&vcx, |view, _| {
         let torrent = view.coordinator().state().torrent(&torrent_id).unwrap();
-        assert!(torrent.selected_file_indices().is_empty());
+        assert_eq!(torrent.selected_file_indices(), [] as [usize; 0]);
     });
 
     // The Other section groups non-video files the same way.
@@ -841,7 +869,7 @@ fn torrent_details_resolving_explains_outcome_and_cancels() {
     let (root, mut vcx) = open_app(&tmp);
     root.update(&mut vcx, |view, _| {
         view.coordinator_mut().execute(Command::AddTorrent {
-            reference: "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+            reference: "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned(),
             download_dir: Some(tmp.path().join("dl")),
         });
     });
@@ -852,7 +880,7 @@ fn torrent_details_resolving_explains_outcome_and_cancels() {
     let note = component(&snap, "details.resolving_note")["label"]
         .as_str()
         .unwrap_or_default()
-        .to_string();
+        .to_owned();
     assert!(
         note.contains("single-video torrent starts automatically")
             && note.contains("multi-video torrent asks"),
@@ -939,7 +967,7 @@ fn debug_gpui_player_controls_shortcut_and_seek_bar() {
     let status_label = component(&snap, "player.status")["label"]
         .as_str()
         .unwrap_or_default()
-        .to_string();
+        .to_owned();
     assert!(
         status_label == "Playing" || status_label.starts_with("Buffering"),
         "unexpected status label {status_label:?}"
@@ -956,7 +984,7 @@ fn debug_gpui_player_controls_shortcut_and_seek_bar() {
     let status_label = component(&snap, "player.status")["label"]
         .as_str()
         .unwrap_or_default()
-        .to_string();
+        .to_owned();
     assert!(
         status_label == "Paused" || status_label.starts_with("Seeking"),
         "unexpected paused status label {status_label:?}"
@@ -1026,7 +1054,7 @@ fn debug_gpui_player_controls_shortcut_and_seek_bar() {
         "Playback speed 1.25x"
     );
     vcx.read_entity(&root, |view, _| {
-        assert_eq!(view.coordinator().state().player.speed, 1.25)
+        assert_eq!(view.coordinator().state().player.speed, 1.25);
     });
 
     // Keyboard shortcuts are listed in a ? overlay opened from the top bar,
@@ -1137,7 +1165,7 @@ fn text_input_editing_navigation_and_clipboard_paste() {
     assert_eq!(component(&snap, "add_video.input")["value"], "Xaé");
 
     // Paste replaces the active selection and strips line breaks/control chars.
-    vcx.write_to_clipboard(ClipboardItem::new_string("Paste\nTest\r\n".to_string()));
+    vcx.write_to_clipboard(ClipboardItem::new_string("Paste\nTest\r\n".to_owned()));
     vcx.simulate_keystrokes("ctrl-a ctrl-v");
     refresh(&mut vcx);
     let snap = ui_snapshot(&root, &mut vcx);
@@ -1145,7 +1173,7 @@ fn text_input_editing_navigation_and_clipboard_paste() {
 
     // Shift-selection replaces only the selected range.
     vcx.simulate_keystrokes("end shift-left shift-left shift-left shift-left");
-    vcx.write_to_clipboard(ClipboardItem::new_string("XYZ".to_string()));
+    vcx.write_to_clipboard(ClipboardItem::new_string("XYZ".to_owned()));
     vcx.simulate_keystrokes("ctrl-v");
     refresh(&mut vcx);
     let snap = ui_snapshot(&root, &mut vcx);
@@ -1217,8 +1245,8 @@ fn plugins_page_offers_manual_update_and_auto_update_setting() {
         let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/plugins/discover.py");
         db.save_engine_reliability(&swarmio::persistence::reliability::SavedReliability {
-            engine: "discover".to_string(),
-            category: "all".to_string(),
+            engine: "discover".to_owned(),
+            category: "all".to_owned(),
             score: 0.8,
             samples: 5,
             latency_ms: 900,
@@ -1232,7 +1260,7 @@ fn plugins_page_offers_manual_update_and_auto_update_setting() {
         .unwrap();
         let mut manager = swarmio::search::SearchPluginManager::new(&data_dir, Some(db));
         manager
-            .install_file(&fixture, Some("ftp://example.org/discover.py".to_string()))
+            .install_file(&fixture, Some("ftp://example.org/discover.py".to_owned()))
             .expect("install plugin with source URL");
     }
     let coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
@@ -1414,8 +1442,7 @@ fn plugin_row_opens_its_folder_and_reports_missing_folder() {
             .state()
             .notification
             .as_ref()
-            .map(|n| n.message.clone())
-            .unwrap_or_default()
+            .map_or_default(|n| n.message.clone())
     });
     assert!(
         message.contains("plugin folder not found"),
@@ -1446,7 +1473,7 @@ fn plugins_install_urls_accepts_newline_or_comma_lists() {
     let (root, mut vcx) = open_app(&tmp);
     click(&mut vcx, "nav.plugins");
     vcx.write_to_clipboard(ClipboardItem::new_string(
-        "https://a.example/one.py\nhttps://b.example/two.py\n".to_string(),
+        "https://a.example/one.py\nhttps://b.example/two.py\n".to_owned(),
     ));
     vcx.update(|window, cx| {
         actions::type_text(window, cx, Some("plugins.url_input"), "").unwrap();
@@ -1512,10 +1539,10 @@ fn plugins_page_shows_install_progress_and_disables_install_controls() {
     click(&mut vcx, "nav.plugins");
     root.update(&mut vcx, |view, cx| {
         view.coordinator_mut().state_mut().search.plugin_progress = Some(PluginProgress {
-            label: "Installing plugins".to_string(),
+            label: "Installing plugins".to_owned(),
             done: 12,
             total: 66,
-            current: "https://plugins.example/source-13.py".to_string(),
+            current: "https://plugins.example/source-13.py".to_owned(),
         });
         cx.notify();
     });
@@ -1566,9 +1593,9 @@ fn downloads_priority_stepper_and_automatic_playback_setting() {
             .state_mut()
             .torrents
             .push(TorrentView {
-                id: "stepper".to_string(),
+                id: "stepper".to_owned(),
                 info_hash: "b".repeat(40),
-                name: "Stepper.Show.S01E01.mkv".to_string(),
+                name: "Stepper.Show.S01E01.mkv".to_owned(),
                 source_reference: format!("magnet:?xt=urn:btih:{}", "b".repeat(40)),
                 source_engine: None,
                 download_dir: tmp.path().to_path_buf(),
@@ -1576,7 +1603,7 @@ fn downloads_priority_stepper_and_automatic_playback_setting() {
                 priority: 0,
                 files: vec![TorrentFileEntry {
                     file_index: 0,
-                    relative_path: "Stepper.Show.S01E01.mkv".to_string(),
+                    relative_path: "Stepper.Show.S01E01.mkv".to_owned(),
                     size: 1024 * 1024,
                     selected: true,
                     is_video: true,
@@ -1619,7 +1646,7 @@ fn downloads_priority_stepper_and_automatic_playback_setting() {
     let stats = component(&snap, "downloads.torrent.stepper.technical_stats")["label"]
         .as_str()
         .unwrap_or_default()
-        .to_string();
+        .to_owned();
     assert!(
         stats.contains("downloaded 0 B") && stats.contains("peers 0"),
         "unexpected technical stats {stats:?}"
@@ -1632,7 +1659,7 @@ fn downloads_priority_stepper_and_automatic_playback_setting() {
         component(snap, "downloads.torrent.stepper.priority_value")["label"]
             .as_str()
             .unwrap_or_default()
-            .to_string()
+            .to_owned()
     };
     let snap = ui_snapshot(&root, &mut vcx);
     assert!(
@@ -1691,11 +1718,11 @@ fn downloads_slots_counter_and_queued_filter_match_visible_status() {
     let tmp = tempfile::tempdir().unwrap();
     let (root, mut vcx) = open_app(&tmp);
     let make_torrent = |id: &str, status: TorrentStatus, engine: Option<&str>| TorrentView {
-        id: id.to_string(),
+        id: id.to_owned(),
         info_hash: format!("{:0>40}", id.repeat(8)),
         name: format!("{id}.Show.S01E01.mkv"),
         source_reference: format!("magnet:?xt=urn:btih:{}", id.repeat(8)),
-        source_engine: engine.map(str::to_string),
+        source_engine: engine.map(str::to_owned),
         download_dir: tmp.path().to_path_buf(),
         status,
         priority: 0,
@@ -1788,7 +1815,7 @@ fn downloads_slots_counter_and_queued_filter_match_visible_status() {
     let stats = component(&snap, "downloads.torrent.queued.technical_stats")["label"]
         .as_str()
         .unwrap_or_default()
-        .to_string();
+        .to_owned();
     assert!(
         stats.contains("downloaded 1.0 MB"),
         "technical stats should label progress_bytes as downloaded: {stats:?}"
@@ -1868,7 +1895,7 @@ fn library_renders_only_the_visible_rows_of_a_large_collection() {
             .iter()
             .filter_map(|component| component["id"].as_str())
             .filter(|id| id.starts_with("library.torrent.") && id.ends_with(".card"))
-            .map(str::to_string)
+            .map(str::to_owned)
             .collect()
     };
     let before = visible(&snap);
@@ -1943,7 +1970,7 @@ fn downloads_list_renders_only_visible_rows_of_a_large_collection() {
             .iter()
             .filter_map(|component| component["id"].as_str())
             .filter(|id| id.starts_with("downloads.torrent.") && id.ends_with(".details"))
-            .map(str::to_string)
+            .map(str::to_owned)
             .collect()
     };
     let before = visible(&snap);
@@ -2014,9 +2041,9 @@ fn seed_library_ia_fixture(root: &Entity<AppView>, vcx: &mut VisualTestContext) 
     root.update(vcx, |view, cx| {
         let state = view.coordinator_mut().state_mut();
         let make_torrent = |id: &str, name: &str, file: &str, added_at: i64| TorrentView {
-            id: id.to_string(),
-            info_hash: id.to_string(),
-            name: name.to_string(),
+            id: id.to_owned(),
+            info_hash: id.to_owned(),
+            name: name.to_owned(),
             source_reference: format!("magnet:?xt=urn:btih:{id}"),
             source_engine: None,
             download_dir: std::path::PathBuf::from("/tmp"),
@@ -2024,7 +2051,7 @@ fn seed_library_ia_fixture(root: &Entity<AppView>, vcx: &mut VisualTestContext) 
             priority: 0,
             files: vec![TorrentFileEntry {
                 file_index: 0,
-                relative_path: file.to_string(),
+                relative_path: file.to_owned(),
                 size: 1_000,
                 selected: true,
                 is_video: true,
@@ -2061,8 +2088,8 @@ fn seed_library_ia_fixture(root: &Entity<AppView>, vcx: &mut VisualTestContext) 
             id: 1,
             torrent_id: None,
             file_index: None,
-            title: "Local Clip".to_string(),
-            source_path: Some("/tmp/local-clip.mp4".to_string()),
+            title: "Local Clip".to_owned(),
+            source_path: Some("/tmp/local-clip.mp4".to_owned()),
             fallback_path: None,
             position: 5.0,
             duration: 30.0,
@@ -2080,7 +2107,7 @@ fn component_ids_with_prefix(snap: &Value, prefix: &str, suffix: &str) -> Vec<St
         .iter()
         .filter_map(|component| component["id"].as_str())
         .filter(|id| id.starts_with(prefix) && id.ends_with(suffix))
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect()
 }
 
@@ -2153,7 +2180,10 @@ fn library_separates_media_tabs_from_source_filter_and_shows_each_item_once() {
         component_ids_with_prefix(&snap, "library.item.", ".card").len(),
         1
     );
-    assert!(component_ids_with_prefix(&snap, "library.series.", ".card").is_empty());
+    assert_eq!(
+        component_ids_with_prefix(&snap, "library.series.", ".card"),
+        [] as [String; 0]
+    );
     assert!(component(&snap, "library.section.torrents").is_object());
     assert!(component(&snap, "library.section.local").is_object());
     click(&mut vcx, "library.source.local");
@@ -2485,7 +2515,7 @@ fn drag_and_drop_overlay_and_torrent_drop_work() {
 
     // Dragging files over the window shows the overlay.
     let mut dragged = ExternalPaths::default();
-    dragged.0.push(fixture.torrent_path.clone());
+    dragged.0.push(fixture.torrent_path);
     vcx.update(|window, cx| {
         window.dispatch_event(
             PlatformInput::FileDrop(FileDropEvent::Entered {
@@ -2569,8 +2599,7 @@ fn drag_and_drop_overlay_and_torrent_drop_work() {
     // Downloads density chips work with a real torrent present.
     if root.read_with(&vcx, |view, _| view.coordinator().state().screen) == Screen::Player {
         root.update(&mut vcx, |view, _| {
-            view.coordinator_mut()
-                .execute(swarmio::core::commands::Command::StopPlayback);
+            view.coordinator_mut().execute(Command::StopPlayback);
         });
         refresh(&mut vcx);
     }
@@ -2936,7 +2965,7 @@ fn saved_default_category_selects_discover_and_settings_after_ui_restart() {
         let mut coordinator =
             AppCoordinator::new_local_test(data_dir.clone(), download_dir.clone()).unwrap();
         let mut settings = coordinator.state().settings.clone();
-        settings.search_default_category = "tv".to_string();
+        settings.search_default_category = "tv".to_owned();
         coordinator.execute(swarmio::core::commands::Command::SaveSettings {
             settings: Box::new(settings),
         });
@@ -3122,7 +3151,7 @@ fn add_video_paste_history_remove_and_clear() {
     // Add Video has an explicit clipboard paste button.
     click(&mut vcx, "shell.add_video");
     vcx.write_to_clipboard(ClipboardItem::new_string(
-        "  https://example.org/movie.torrent  ".to_string(),
+        "  https://example.org/movie.torrent  ".to_owned(),
     ));
     click(&mut vcx, "add_video.paste");
     let snap = ui_snapshot(&root, &mut vcx);
@@ -3405,7 +3434,7 @@ fn redesigned_home_and_library_shelves_do_not_overlap() {
         .iter()
         .filter_map(|entry| entry["id"].as_str())
         .filter(|id| id.starts_with("home.history.") && id.ends_with(".card"))
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect();
     assert_eq!(history_ids.len(), 3);
     let history_bounds: Vec<_> = history_ids.iter().map(|id| bounds(&snap, id)).collect();
@@ -3426,7 +3455,7 @@ fn redesigned_home_and_library_shelves_do_not_overlap() {
         .iter()
         .filter_map(|entry| entry["id"].as_str())
         .filter(|id| id.starts_with("library.torrent.") && id.ends_with(".card"))
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect();
     assert_eq!(card_ids.len(), 4);
     let card_bounds: Vec<_> = card_ids.iter().map(|id| bounds(&snap, id)).collect();
@@ -3621,7 +3650,7 @@ fn history_navigation_is_primary_and_consistent_across_layouts() {
         assert!(!has_component(&snap, "topnav.menu_panel"));
         let (add_x, add_y, add_w, _) = component_bounds(&snap, "shell.add_video");
         assert!(
-            add_x + add_w <= width as f64 + 0.5,
+            add_x + add_w <= f64::from(width) + 0.5,
             "Add Video clipped at {width}"
         );
         assert!(add_y <= 56.0, "Add Video left the context bar at {width}");
@@ -3702,7 +3731,7 @@ fn history_navigation_is_primary_and_consistent_across_layouts() {
             "compact Add Video needs its visible label, got width {aw} at {width}"
         );
         assert!(
-            ax >= 0.0 && ax + aw <= width as f64 + 0.5,
+            ax >= 0.0 && ax + aw <= f64::from(width) + 0.5,
             "compact Add Video clipped at {width}: {ax}+{aw}"
         );
         click(&mut vcx, "topnav.menu");
@@ -3715,11 +3744,11 @@ fn history_navigation_is_primary_and_consistent_across_layouts() {
             assert_eq!(c["label"], label, "compact {id} label at {width}");
             let (x, y, w, h) = component_bounds(&snap, id);
             assert!(
-                x >= 0.0 && x + w <= width as f64 + 0.5,
+                x >= 0.0 && x + w <= f64::from(width) + 0.5,
                 "{id} x clipped at {width}"
             );
             assert!(
-                y >= 0.0 && y + h <= height as f64 + 0.5,
+                y >= 0.0 && y + h <= f64::from(height) + 0.5,
                 "{id} y clipped at {width}"
             );
             if let Some(px) = previous_x {
@@ -3879,17 +3908,17 @@ fn redesign_pages_have_search_filters_and_keyboard_tab_activation() {
         view.coordinator_mut().state_mut().github_contributors = vec![
             swarmio::github::Contributor {
                 id: 1,
-                login: "Its-Satyajit".to_string(),
-                avatar_url: "https://avatars.example/1".to_string(),
-                profile_url: "https://github.com/Its-Satyajit".to_string(),
+                login: "Its-Satyajit".to_owned(),
+                avatar_url: "https://avatars.example/1".to_owned(),
+                profile_url: "https://github.com/Its-Satyajit".to_owned(),
                 contributions: 262,
                 avatar_path: Some(avatar.clone()),
             },
             swarmio::github::Contributor {
                 id: 2,
-                login: "0xrimim".to_string(),
-                avatar_url: "https://avatars.example/2".to_string(),
-                profile_url: "https://github.com/0xrimim".to_string(),
+                login: "0xrimim".to_owned(),
+                avatar_url: "https://avatars.example/2".to_owned(),
+                profile_url: "https://github.com/0xrimim".to_owned(),
                 contributions: 16,
                 avatar_path: Some(avatar),
             },
@@ -4038,20 +4067,20 @@ fn discover_pages_results_and_reveals_more() {
         let search = &mut view.coordinator_mut().state_mut().search;
         search.running = false;
         search.cancelled = false;
-        search.last_query = Some("paging test".to_string());
+        search.last_query = Some("paging test".to_owned());
         search.show_all = true;
         search.results = (0..45)
             .map(|index| swarmio::search::SearchResult {
                 link: format!("magnet:?xt=urn:btih:{:040x}", index + 1),
                 name: format!("Paging Result {index}"),
-                size_bytes: 1024 * (index as i64 + 1),
-                seeds: 100 - index as i64,
+                size_bytes: 1024 * (i64::from(index) + 1),
+                seeds: 100 - i64::from(index),
                 leech: 1,
-                engine_url: "https://paging.example/".to_string(),
+                engine_url: "https://paging.example/".to_owned(),
                 desc_link: None,
                 pub_date: None,
-                engine: "paging".to_string(),
-                engine_name: "Paging Engine".to_string(),
+                engine: "paging".to_owned(),
+                engine_name: "Paging Engine".to_owned(),
                 extra_sources: Vec::new(),
             })
             .collect();
@@ -4062,7 +4091,7 @@ fn discover_pages_results_and_reveals_more() {
             .map(|result| {
                 (
                     result_key(result),
-                    ResultInspection::Unavailable("test fixture".to_string()),
+                    ResultInspection::Unavailable("test fixture".to_owned()),
                 )
             })
             .collect();
@@ -4184,7 +4213,7 @@ fn discover_pages_results_and_reveals_more() {
         }
         root.update(&mut vcx, |view, _| {
             view.coordinator_mut()
-                .execute(swarmio::core::commands::Command::SearchShowMoreResults)
+                .execute(swarmio::core::commands::Command::SearchShowMoreResults);
         });
         let snap = ui_snapshot(&root, &mut vcx);
         let now = vcx.read_entity(&root, |view, _| {
@@ -4196,7 +4225,7 @@ fn discover_pages_results_and_reveals_more() {
 
     root.update(&mut vcx, |view, _| {
         view.coordinator_mut()
-            .execute(swarmio::core::commands::Command::SearchShowMoreResults)
+            .execute(swarmio::core::commands::Command::SearchShowMoreResults);
     });
     let snap = ui_snapshot(&root, &mut vcx);
     assert!(
@@ -4227,7 +4256,7 @@ fn discover_filters_and_one_reveal_action_stay_truthful_while_unchecked() {
         let state = view.coordinator_mut().state_mut();
         state.search.running = false;
         state.search.cancelled = false;
-        state.search.last_query = Some("unchecked test".to_string());
+        state.search.last_query = Some("unchecked test".to_owned());
         state.search.show_all = false;
         state.search.reports.clear();
         state.search.results = (0..total)
@@ -4237,11 +4266,11 @@ fn discover_filters_and_one_reveal_action_stay_truthful_while_unchecked() {
                 size_bytes: 1024,
                 seeds: (total - index) as i64,
                 leech: 1,
-                engine_url: "https://unchecked.example/".to_string(),
+                engine_url: "https://unchecked.example/".to_owned(),
                 desc_link: None,
                 pub_date: None,
-                engine: "discover".to_string(),
-                engine_name: "Discover Test Engine".to_string(),
+                engine: "discover".to_owned(),
+                engine_name: "Discover Test Engine".to_owned(),
                 extra_sources: Vec::new(),
             })
             .collect();
@@ -4338,7 +4367,7 @@ fn discover_stacks_its_chrome_on_a_narrow_window() {
         let search = &mut view.coordinator_mut().state_mut().search;
         search.running = false;
         search.cancelled = false;
-        search.last_query = Some("narrow".to_string());
+        search.last_query = Some("narrow".to_owned());
         search.show_all = true;
         search.results = (0..12)
             .map(|index| swarmio::search::SearchResult {
@@ -4347,11 +4376,11 @@ fn discover_stacks_its_chrome_on_a_narrow_window() {
                 size_bytes: 1024 * 1024,
                 seeds: 10,
                 leech: 1,
-                engine_url: "https://narrow.example/".to_string(),
+                engine_url: "https://narrow.example/".to_owned(),
                 desc_link: None,
                 pub_date: None,
-                engine: "narrow".to_string(),
-                engine_name: "Narrow Engine".to_string(),
+                engine: "narrow".to_owned(),
+                engine_name: "Narrow Engine".to_owned(),
                 extra_sources: Vec::new(),
             })
             .collect();
@@ -4361,7 +4390,7 @@ fn discover_stacks_its_chrome_on_a_narrow_window() {
             .map(|result| {
                 (
                     result_key(result),
-                    ResultInspection::Unavailable("test fixture".to_string()),
+                    ResultInspection::Unavailable("test fixture".to_owned()),
                 )
             })
             .collect();
@@ -4422,7 +4451,7 @@ fn discover_renders_only_the_visible_rows_of_a_large_result_set() {
         let search = &mut view.coordinator_mut().state_mut().search;
         search.running = false;
         search.cancelled = false;
-        search.last_query = Some("large result set".to_string());
+        search.last_query = Some("large result set".to_owned());
         search.show_all = true;
         search.results = (0..TOTAL)
             .map(|index| swarmio::search::SearchResult {
@@ -4431,11 +4460,11 @@ fn discover_renders_only_the_visible_rows_of_a_large_result_set() {
                 size_bytes: 1024 * (index as i64 + 1),
                 seeds: 100,
                 leech: 1,
-                engine_url: "https://big.example/".to_string(),
+                engine_url: "https://big.example/".to_owned(),
                 desc_link: None,
                 pub_date: None,
-                engine: "big".to_string(),
-                engine_name: "Big Engine".to_string(),
+                engine: "big".to_owned(),
+                engine_name: "Big Engine".to_owned(),
                 extra_sources: Vec::new(),
             })
             .collect();
@@ -4445,7 +4474,7 @@ fn discover_renders_only_the_visible_rows_of_a_large_result_set() {
             .map(|result| {
                 (
                     result_key(result),
-                    ResultInspection::Unavailable("test fixture".to_string()),
+                    ResultInspection::Unavailable("test fixture".to_owned()),
                 )
             })
             .collect();
@@ -4508,15 +4537,15 @@ fn discover_list_and_status_strip_are_compact_with_details_in_tooltips() {
     let (root, mut vcx) = open_app_with_plugin(&tmp);
     let make_result = |index: usize, name: &str| SearchResult {
         link: format!("magnet:?xt=urn:btih:{:040x}&dn={name}", index + 1),
-        name: name.to_string(),
+        name: name.to_owned(),
         size_bytes: 2_000_000_000,
         seeds: 42,
         leech: 4,
-        engine_url: "https://discover.example/".to_string(),
-        desc_link: Some("https://discover.example/p/1".to_string()),
+        engine_url: "https://discover.example/".to_owned(),
+        desc_link: Some("https://discover.example/p/1".to_owned()),
         pub_date: None,
-        engine: "discover".to_string(),
-        engine_name: "Discover Test Engine".to_string(),
+        engine: "discover".to_owned(),
+        engine_name: "Discover Test Engine".to_owned(),
         extra_sources: Vec::new(),
     };
     root.update(&mut vcx, |view, cx| {
@@ -4556,7 +4585,7 @@ fn discover_list_and_status_strip_are_compact_with_details_in_tooltips() {
             ),
             (
                 result_key(&state.search.results[3]),
-                ResultInspection::Unavailable("timeout".to_string()),
+                ResultInspection::Unavailable("timeout".to_owned()),
             ),
             (
                 result_key(&state.search.results[4]),
@@ -4566,29 +4595,29 @@ fn discover_list_and_status_strip_are_compact_with_details_in_tooltips() {
         state.search.show_all = true;
         state.search.results_visible = 10;
         state.search.running = false;
-        state.search.last_query = Some("movies".to_string());
+        state.search.last_query = Some("movies".to_owned());
         state.search.reports = vec![
             EngineReport {
-                engine: "cpasbien".to_string(),
-                engine_name: "Cpasbien (french)".to_string(),
-                error: Some("timed out".to_string()),
+                engine: "cpasbien".to_owned(),
+                engine_name: "Cpasbien (french)".to_owned(),
+                error: Some("timed out".to_owned()),
                 ..Default::default()
             },
             EngineReport {
-                engine: "rarbg".to_string(),
-                engine_name: "The RarBG AP".to_string(),
-                error: Some("timed out".to_string()),
+                engine: "rarbg".to_owned(),
+                engine_name: "The RarBG AP".to_owned(),
+                error: Some("timed out".to_owned()),
                 ..Default::default()
             },
             EngineReport {
-                engine: "torrent9".to_string(),
-                engine_name: "Torrent9 (french)".to_string(),
-                error: Some("timed out".to_string()),
+                engine: "torrent9".to_owned(),
+                engine_name: "Torrent9 (french)".to_owned(),
+                error: Some("timed out".to_owned()),
                 ..Default::default()
             },
             EngineReport {
-                engine: "discover".to_string(),
-                engine_name: "Discover Test Engine".to_string(),
+                engine: "discover".to_owned(),
+                engine_name: "Discover Test Engine".to_owned(),
                 ..Default::default()
             },
         ];
@@ -4777,17 +4806,17 @@ fn failing_engine_is_a_muted_note_not_an_error_card() {
     root.update(&mut vcx, |view, cx| {
         let search = &mut view.coordinator_mut().state_mut().search;
         search.running = false;
-        search.last_query = Some("failing engine".to_string());
+        search.last_query = Some("failing engine".to_owned());
         search.reports = vec![
             EngineReport {
-                engine: "boom".to_string(),
-                engine_name: "Boom Engine".to_string(),
-                error: Some("timed out after 30s".to_string()),
+                engine: "boom".to_owned(),
+                engine_name: "Boom Engine".to_owned(),
+                error: Some("timed out after 30s".to_owned()),
                 ..Default::default()
             },
             EngineReport {
-                engine: "quiet".to_string(),
-                engine_name: "Quiet Engine".to_string(),
+                engine: "quiet".to_owned(),
+                engine_name: "Quiet Engine".to_owned(),
                 ..Default::default()
             },
         ];
@@ -4854,7 +4883,7 @@ fn plugins_page_shows_and_resets_reliability_scores() {
     click(&mut vcx, "nav.plugins");
     let snap = ui_snapshot(&root, &mut vcx);
     let scored = component(&snap, "plugins.discover.reliability");
-    let label = scored["label"].as_str().unwrap_or_default().to_string();
+    let label = scored["label"].as_str().unwrap_or_default().to_owned();
     assert!(
         label.contains('%'),
         "the plugin row shows a reliability percentage: {label}"
@@ -4870,7 +4899,7 @@ fn plugins_page_shows_and_resets_reliability_scores() {
         "no nested reliability toggle"
     );
     let details = component(&snap, "plugins.discover.reliability_details");
-    let details_label = details["label"].as_str().unwrap_or_default().to_string();
+    let details_label = details["label"].as_str().unwrap_or_default().to_owned();
     assert!(
         details_label.contains("1 ok") && details_label.contains("0 failed"),
         "the reliability breakdown shows outcome counts: {details_label}"
@@ -5231,7 +5260,7 @@ fn plugins_page_bulk_selection_persists_across_search_and_actions_apply_to_all()
     let snap = ui_snapshot(&root, &mut vcx);
     assert!(component(&snap, "plugins.empty").is_object());
     vcx.read_entity(&root, |view, _| {
-        assert!(view.coordinator().search_plugins().is_empty());
+        assert_eq!(view.coordinator().search_plugins(), []);
         let message = view
             .coordinator()
             .state()
@@ -5297,7 +5326,10 @@ fn settings_clear_library_clears_home_and_library_and_keeps_files() {
     root.update(&mut vcx, |view, cx| {
         let state = view.coordinator_mut().state_mut();
         state.history[0].source_path = Some(keep.to_string_lossy().to_string());
-        assert!(!state.media_items.is_empty());
+        assert_ne!(
+            state.media_items,
+            [] as [swarmio::media::model::MediaItem; 0]
+        );
         assert!(!state.history.is_empty());
         assert!(!state.torrents.is_empty());
         cx.notify();
@@ -5321,7 +5353,7 @@ fn settings_clear_library_clears_home_and_library_and_keeps_files() {
     let body = component(&snap, "confirm.message")["label"]
         .as_str()
         .unwrap_or_default()
-        .to_string();
+        .to_owned();
     assert!(
         body.contains("3 media items")
             && body.contains("1 history entry")
@@ -5346,7 +5378,7 @@ fn settings_clear_library_clears_home_and_library_and_keeps_files() {
     let delete_body = component(&delete_snap, "confirm.message")["label"]
         .as_str()
         .unwrap_or_default()
-        .to_string();
+        .to_owned();
     assert!(
         delete_body.contains("permanently deletes downloaded files managed by Swarmio"),
         "unexpected delete confirmation copy: {delete_body}"
@@ -5378,7 +5410,10 @@ fn settings_clear_library_clears_home_and_library_and_keeps_files() {
     assert!(keep.exists(), "downloaded/local files must be left on disk");
     root.read_with(&vcx, |view, _| {
         let state = view.coordinator().state();
-        assert!(state.media_items.is_empty());
+        assert_eq!(
+            state.media_items,
+            [] as [swarmio::media::model::MediaItem; 0]
+        );
         assert!(state.history.is_empty());
         assert!(state.torrents.is_empty());
     });
@@ -5457,7 +5492,10 @@ fn settings_clear_library_can_delete_downloaded_files() {
     assert!(keep.exists(), "local unowned file must stay on disk");
     root.read_with(&vcx, |view, _| {
         let state = view.coordinator().state();
-        assert!(state.media_items.is_empty());
+        assert_eq!(
+            state.media_items,
+            [] as [swarmio::media::model::MediaItem; 0]
+        );
         assert!(state.history.is_empty());
         assert!(state.torrents.is_empty());
     });
@@ -5792,7 +5830,7 @@ fn debug_gpui_player_up_next_counts_down_dismisses_and_advances() {
     let snap = ui_snapshot(&root, &mut vcx);
     let network = component(&snap, "player.torrent_network");
     assert_eq!(network["registered"], true);
-    let label = network["label"].as_str().unwrap_or_default().to_string();
+    let label = network["label"].as_str().unwrap_or_default().to_owned();
     assert!(
         label.contains(" of ") && label.contains("connections"),
         "unexpected network label {label:?}"
@@ -5806,7 +5844,7 @@ fn debug_gpui_player_up_next_counts_down_dismisses_and_advances() {
     let seek_label = component(&snap, "player.seek_bar")["label"]
         .as_str()
         .unwrap_or_default()
-        .to_string();
+        .to_owned();
     assert!(
         seek_label.contains("percent buffered"),
         "seek bar must describe the buffered share: {seek_label:?}"
@@ -5821,7 +5859,7 @@ fn debug_gpui_player_up_next_counts_down_dismisses_and_advances() {
     let countdown = component(&snap, "player.end_card.countdown")["label"]
         .as_str()
         .unwrap_or_default()
-        .to_string();
+        .to_owned();
     assert!(
         countdown.starts_with("Playing in "),
         "unexpected countdown label {countdown:?}"
@@ -5981,7 +6019,7 @@ fn debug_gpui_source_plugin_is_shown_for_search_torrents() {
             "completed",
             Some(0),
             0,
-            &[(0, "sourced.mp4".to_string(), 1_048_576, true, true)],
+            &[(0, "sourced.mp4".to_owned(), 1_048_576, true, true)],
             1_700_000_000,
             1_700_000_000,
         )
@@ -6223,8 +6261,7 @@ fn discover_summary_actions_and_duplicate_badges_are_plain_and_explained() {
         );
         assert!(
             x + width <= card_x + card_w + 0.5,
-            "{id} overflows the card: {x}+{width} > {}+{card_w}",
-            card_x
+            "{id} overflows the card: {x}+{width} > {card_x}+{card_w}"
         );
         assert!(x + width <= 600.5, "{id} clipped by window: {x}+{width}");
     }
@@ -6390,7 +6427,7 @@ fn text_value(snap: &Value, id: &str) -> String {
         .get("value")
         .and_then(Value::as_str)
         .unwrap_or("")
-        .to_string()
+        .to_owned()
 }
 
 #[test]
@@ -6527,8 +6564,8 @@ fn settings_tracks_every_field_dirty_state_and_disables_clean_save() {
     root.update(&mut vcx, |view, _| {
         let settings = &mut view.coordinator_mut().state_mut().settings;
         settings.volume = 31.0;
-        settings.theme = "dark".to_string();
-        settings.search_sort = "title".to_string();
+        settings.theme = "dark".to_owned();
+        settings.search_sort = "title".to_owned();
     });
     refresh(&mut vcx);
     let snap = ui_snapshot(&root, &mut vcx);
@@ -7178,20 +7215,20 @@ fn media_details_shows_provenance_and_tmdb_availability_links() {
         &swarmio::media::kinds::MediaRules::default(),
     );
     let mut item = MediaItem::from_inspection(&inspection, "t").remove(0);
-    item.id = "item-ui".to_string();
-    item.info_hash = "hash-ui".to_string();
-    item.external_provider = Some("tmdb".to_string());
-    item.external_id = Some("4242".to_string());
+    item.id = "item-ui".to_owned();
+    item.info_hash = "hash-ui".to_owned();
+    item.external_provider = Some("tmdb".to_owned());
+    item.external_id = Some("4242".to_owned());
     item.metadata_provenance = Some(MetadataProvenance {
-        provider: "tmdb".to_string(),
-        external_id: "4242".to_string(),
-        external_ids: [("imdb".to_string(), "tt424242".to_string())]
+        provider: "tmdb".to_owned(),
+        external_id: "4242".to_owned(),
+        external_ids: [("imdb".to_owned(), "tt424242".to_owned())]
             .into_iter()
             .collect(),
-        matched_title: Some("Movie".to_string()),
-        matched_title_field: Some("title".to_string()),
+        matched_title: Some("Movie".to_owned()),
+        matched_title_field: Some("title".to_owned()),
         confidence: 0.93,
-        supplied_fields: vec!["title".to_string(), "overview".to_string()],
+        supplied_fields: vec!["title".to_owned(), "overview".to_owned()],
         evidence: None,
         matched_at: 1,
     });
@@ -7206,16 +7243,16 @@ fn media_details_shows_provenance_and_tmdb_availability_links() {
         coordinator
             .state_mut()
             .settings
-            .streaming_availability_region = "US".to_string();
-        coordinator.state_mut().search.details_item = Some("item-ui".to_string());
+            .streaming_availability_region = "US".to_owned();
+        coordinator.state_mut().search.details_item = Some("item-ui".to_owned());
         coordinator.state_mut().search.availability = AvailabilityState::Loaded {
-            item_id: "item-ui".to_string(),
-            region: "US".to_string(),
+            item_id: "item-ui".to_owned(),
+            region: "US".to_owned(),
             info: Some(AvailabilityInfo {
-                region: "US".to_string(),
-                link: Some("https://www.themoviedb.org/movie/4242/watch?locale=US".to_string()),
+                region: "US".to_owned(),
+                link: Some("https://www.themoviedb.org/movie/4242/watch?locale=US".to_owned()),
                 offers: vec![AvailabilityOffer {
-                    provider_name: "Netflix".to_string(),
+                    provider_name: "Netflix".to_owned(),
                     offer_type: OfferType::Stream,
                     logo_url: None,
                 }],
@@ -7262,7 +7299,7 @@ fn discover_grid_render_never_auto_reveals_more_results() {
         let search = &mut view.coordinator_mut().state_mut().search;
         search.running = false;
         search.cancelled = false;
-        search.last_query = Some("reveal regression".to_string());
+        search.last_query = Some("reveal regression".to_owned());
         search.show_all = true;
         search.results = (0..TOTAL)
             .map(|index| swarmio::search::SearchResult {
@@ -7271,11 +7308,11 @@ fn discover_grid_render_never_auto_reveals_more_results() {
                 size_bytes: 1024 * (index as i64 + 1),
                 seeds: (TOTAL - index) as i64,
                 leech: 1,
-                engine_url: "https://reveal.example/".to_string(),
+                engine_url: "https://reveal.example/".to_owned(),
                 desc_link: None,
                 pub_date: None,
-                engine: "reveal".to_string(),
-                engine_name: "Reveal Engine".to_string(),
+                engine: "reveal".to_owned(),
+                engine_name: "Reveal Engine".to_owned(),
                 extra_sources: Vec::new(),
             })
             .collect();
@@ -7285,7 +7322,7 @@ fn discover_grid_render_never_auto_reveals_more_results() {
             .map(|result| {
                 (
                     result_key(result),
-                    ResultInspection::Unavailable("test fixture".to_string()),
+                    ResultInspection::Unavailable("test fixture".to_owned()),
                 )
             })
             .collect();
@@ -7689,8 +7726,8 @@ fn add_video_leads_with_local_video_and_home_keeps_it_available() {
                 id: 1,
                 torrent_id: None,
                 file_index: None,
-                title: "Local clip".to_string(),
-                source_path: Some("/tmp/local-clip.mkv".to_string()),
+                title: "Local clip".to_owned(),
+                source_path: Some("/tmp/local-clip.mkv".to_owned()),
                 fallback_path: None,
                 position: 10.0,
                 duration: 100.0,
@@ -7958,7 +7995,7 @@ fn multi_video_torrent_offers_guidance_and_download_all() {
     let summary = component(&snap, "details.summary")["label"]
         .as_str()
         .unwrap()
-        .to_string();
+        .to_owned();
     assert!(
         summary.starts_with("1 of 2 videos selected") && summary.ends_with("total"),
         "unexpected selection summary: {summary}"
@@ -8027,13 +8064,13 @@ fn torrent_details_wayfinding_has_back_and_downloads_nav_state() {
 
     let tmp = tempfile::tempdir().unwrap();
     let (root, mut vcx) = open_app(&tmp);
-    let torrent_id = "details-wayfinding".to_string();
+    let torrent_id = "details-wayfinding".to_owned();
     root.update(&mut vcx, |view, cx| {
         let state = view.coordinator_mut().state_mut();
         state.torrents.push(TorrentView {
             id: torrent_id.clone(),
             info_hash: "e".repeat(40),
-            name: "Wayfinding.Show.S01".to_string(),
+            name: "Wayfinding.Show.S01".to_owned(),
             source_reference: format!("magnet:?xt=urn:btih:{}", "e".repeat(40)),
             source_engine: None,
             download_dir: tmp.path().join("dl"),
@@ -8041,7 +8078,7 @@ fn torrent_details_wayfinding_has_back_and_downloads_nav_state() {
             priority: 0,
             files: vec![TorrentFileEntry {
                 file_index: 0,
-                relative_path: "Wayfinding.Show.S01E01.mkv".to_string(),
+                relative_path: "Wayfinding.Show.S01E01.mkv".to_owned(),
                 size: 1024 * 1024,
                 selected: false,
                 is_video: true,
@@ -8202,7 +8239,7 @@ fn discover_and_plugins_stay_plugin_free_and_explain_where_plugins_come_from() {
     assert_plugin_example(&snap, "plugins.setup_example.example");
     assert_eq!(component(&snap, "plugins.url_input")["value"], "");
     root.read_with(&vcx, |view, _| {
-        assert!(view.coordinator().search_plugins().is_empty());
+        assert_eq!(view.coordinator().search_plugins(), []);
     });
 }
 
@@ -8223,25 +8260,20 @@ fn search_recheck_runtime_command_reports_python_status() {
             .plugin_message
             .clone()
             .expect("runtime recheck reports a message");
-        match expected {
-            Ok(version) => {
-                assert_eq!(view.coordinator().search_runtime_status(), Ok(version));
-                assert!(
-                    message.0.contains("Python"),
-                    "unexpected success message: {:?}",
-                    message
-                );
-                assert!(!message.1);
-            }
-            Err(_) => {
-                assert!(view.coordinator().search_runtime_status().is_err());
-                assert!(
-                    message.0.contains("still unavailable"),
-                    "unexpected failure message: {:?}",
-                    message
-                );
-                assert!(message.1);
-            }
+        if let Ok(version) = expected {
+            assert_eq!(view.coordinator().search_runtime_status(), Ok(version));
+            assert!(
+                message.0.contains("Python"),
+                "unexpected success message: {message:?}"
+            );
+            assert!(!message.1);
+        } else {
+            assert!(view.coordinator().search_runtime_status().is_err());
+            assert!(
+                message.0.contains("still unavailable"),
+                "unexpected failure message: {message:?}"
+            );
+            assert!(message.1);
         }
     });
 }
@@ -8339,7 +8371,7 @@ fn player_back_returns_to_origin_pauses_and_keeps_stream() {
     let status_label = component(&snap, "player.status")["label"]
         .as_str()
         .unwrap_or_default()
-        .to_string();
+        .to_owned();
     assert!(
         status_label == "Paused" || status_label.starts_with("Seeking"),
         "unexpected status after returning: {status_label:?}"
@@ -8534,7 +8566,7 @@ fn every_dialog_has_a_close_x_in_its_top_right_corner() {
     click(&mut vcx, "nav.library");
     let snap = ui_snapshot(&root, &mut vcx);
     let details = component_ids_with_prefix(&snap, "library.item.", ".details");
-    assert!(!details.is_empty());
+    assert_ne!(details, [] as [String; 0]);
     click(&mut vcx, &details[0]);
     let snap = ui_snapshot(&root, &mut vcx);
     assert!(component(&snap, "media_details.dialog").is_object());
@@ -8599,7 +8631,7 @@ fn player_menus_have_a_close_x_in_the_header() {
         view.coordinator_mut().navigate(Screen::Player);
         let player = view.coordinator_mut().state_mut();
         player.player.status = swarmio::core::state::PlaybackStatus::Playing;
-        player.player.source_label = Some("Probe.mkv".to_string());
+        player.player.source_label = Some("Probe.mkv".to_owned());
         cx.notify();
     });
     refresh(&mut vcx);
@@ -8845,7 +8877,7 @@ fn add_video_keeps_dialog_open_while_submission_resolves() {
             .push_event_for_test(AppEvent::TorrentResolveFailed {
                 request_id: pending_id,
                 reference,
-                error: "tracker unreachable".to_string(),
+                error: "tracker unreachable".to_owned(),
             });
         view.coordinator_mut().process_events();
         view.sync_add_video_submission(cx);
@@ -8869,9 +8901,9 @@ fn downloads_row_shows_restoring_marker_without_changing_saved_status() {
     let (root, mut vcx) = open_app(&tmp);
     let id = "restore-row";
     let view = TorrentView {
-        id: id.to_string(),
+        id: id.to_owned(),
         info_hash: "c".repeat(40),
-        name: "Saved.Show.S01E01.mkv".to_string(),
+        name: "Saved.Show.S01E01.mkv".to_owned(),
         source_reference: format!("magnet:?xt=urn:btih:{}", "c".repeat(40)),
         source_engine: None,
         download_dir: tmp.path().to_path_buf(),
@@ -8879,7 +8911,7 @@ fn downloads_row_shows_restoring_marker_without_changing_saved_status() {
         priority: 0,
         files: vec![TorrentFileEntry {
             file_index: 0,
-            relative_path: "Saved.Show.S01E01.mkv".to_string(),
+            relative_path: "Saved.Show.S01E01.mkv".to_owned(),
             size: 2 * 1024 * 1024,
             selected: true,
             is_video: true,
@@ -8895,7 +8927,7 @@ fn downloads_row_shows_restoring_marker_without_changing_saved_status() {
         state.torrents.push(view);
         state
             .restoring_torrents
-            .insert(id.to_string(), "c".repeat(40));
+            .insert(id.to_owned(), "c".repeat(40));
         cx.notify();
     });
     click(&mut vcx, "nav.downloads");
@@ -8934,9 +8966,9 @@ fn window_title_tracks_playback_and_transfer_speeds() {
     root.update(&mut vcx, |view, cx| {
         let state = view.coordinator_mut().state_mut();
         state.torrents.push(TorrentView {
-            id: "title-torrent".to_string(),
+            id: "title-torrent".to_owned(),
             info_hash: "9".repeat(40),
-            name: "Movie.mkv".to_string(),
+            name: "Movie.mkv".to_owned(),
             source_reference: format!("magnet:?xt=urn:btih:{}", "9".repeat(40)),
             source_engine: None,
             download_dir: tmp.path().to_path_buf(),
@@ -8954,7 +8986,7 @@ fn window_title_tracks_playback_and_transfer_speeds() {
             updated_at: 0,
         });
         state.player.status = PlaybackStatus::Playing;
-        state.player.source_label = Some("Movie.mkv".to_string());
+        state.player.source_label = Some("Movie.mkv".to_owned());
         cx.notify();
     });
     refresh(&mut vcx);

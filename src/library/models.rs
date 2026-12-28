@@ -23,6 +23,7 @@ pub struct LibraryEntry {
 }
 
 impl LibraryEntry {
+    #[must_use]
     pub fn from_torrent(view: &TorrentView) -> Self {
         let selected = view.selected_file_entry();
         let selected_count = view.selected_file_indices().len();
@@ -58,6 +59,7 @@ impl LibraryEntry {
 
 pub use crate::core::state::HistoryEntry as PlaybackHistoryEntry;
 
+#[must_use]
 pub fn history_title(entry: &HistoryEntry) -> String {
     entry.title.clone()
 }

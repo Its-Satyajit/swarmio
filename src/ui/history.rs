@@ -22,10 +22,10 @@ pub(crate) fn history_display_title(
     let file = raw.rsplit(" - ").next().unwrap_or(raw).trim();
     let cleaned = crate::media::classify::clean_title(file);
     let title = media_title
-        .map(str::to_string)
+        .map(str::to_owned)
         .or(cleaned)
-        .unwrap_or_else(|| raw.to_string());
-    let secondary = (!file.is_empty() && file != title).then(|| file.to_string());
+        .unwrap_or_else(|| raw.to_owned());
+    let secondary = (!file.is_empty() && file != title).then(|| file.to_owned());
     (title, secondary)
 }
 
@@ -131,7 +131,7 @@ impl AppView {
                             .role(gpui::Role::Heading)
                             .aria_label("Watch history")
                             .accessibility_id("history.list_heading")
-                            .debug_selector(|| "history.list_heading".to_string())
+                            .debug_selector(|| "history.list_heading".to_owned())
                             .text_size(px(theme::TYPE_SUBSECTION_TITLE))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::text()))
@@ -169,7 +169,7 @@ impl AppView {
             list = list.child(
                 div()
                     .id("history.columns")
-                    .debug_selector(|| "history.columns".to_string())
+                    .debug_selector(|| "history.columns".to_owned())
                     .flex()
                     .items_center()
                     .gap(px(COLUMN_GAP))
@@ -262,10 +262,10 @@ impl AppView {
                         .role(gpui::Role::Label)
                         .aria_label(title_aria)
                         .accessibility_id(title_id)
-                        .debug_selector(move || title_debug.clone())
+                        .debug_selector(move || title_debug)
                         .text_size(px(theme::TYPE_BODY))
                         .text_color(rgb(theme::text()))
-                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .font_weight(FontWeight::MEDIUM)
                         .truncate()
                         .tooltip(tooltip_text(title_tooltip))
                         .child(display_title),
@@ -280,7 +280,7 @@ impl AppView {
                             .role(gpui::Role::Label)
                             .aria_label(file_aria)
                             .accessibility_id(file_id)
-                            .debug_selector(move || file_debug.clone())
+                            .debug_selector(move || file_debug)
                             .font_family(theme::FONT_MONO)
                             .text_size(px(theme::TYPE_CAPTION))
                             .text_color(rgb(theme::text_muted()))
@@ -293,7 +293,7 @@ impl AppView {
                 .role(gpui::Role::Label)
                 .aria_label(date_aria)
                 .accessibility_id(date_id)
-                .debug_selector(move || date_debug.clone())
+                .debug_selector(move || date_debug)
                 .flex_none()
                 .when(!compact, |el| el.w(px(DATE_COLUMN)))
                 .text_size(px(theme::TYPE_LABEL))
@@ -306,7 +306,7 @@ impl AppView {
                 .gap(px(6.0))
                 .flex_none()
                 .when(!compact, |el| el.w(px(PROGRESS_COLUMN)))
-                .when(compact, |el| el.w_full())
+                .when(compact, Styled::w_full)
                 .child(crate::ui::animation::progress::animated_progress_bar(
                     format!("history.progress.{}", entry.id),
                     progress,
@@ -317,7 +317,7 @@ impl AppView {
                         .role(gpui::Role::Label)
                         .aria_label(played_aria)
                         .accessibility_id(played_id)
-                        .debug_selector(move || played_debug.clone())
+                        .debug_selector(move || played_debug)
                         .font_family(theme::FONT_MONO)
                         .font_features(theme::tabular_numbers())
                         .text_size(px(theme::TYPE_CAPTION))
@@ -439,7 +439,7 @@ fn history_scroll(content: impl IntoElement) -> AnyElement {
         .role(gpui::Role::Group)
         .aria_label("History")
         .accessibility_id("history.screen")
-        .debug_selector(|| "history.screen".to_string())
+        .debug_selector(|| "history.screen".to_owned())
         .size_full()
         .overflow_y_scroll()
         .restrict_scroll_to_axis()
@@ -463,7 +463,7 @@ mod tests {
             id: 1,
             torrent_id: None,
             file_index: None,
-            title: title.to_string(),
+            title: title.to_owned(),
             source_path: None,
             fallback_path: None,
             position: 0.0,
@@ -478,8 +478,8 @@ mod tests {
         assert_eq!(
             history_display_title(&raw, None),
             (
-                "Another Movie".to_string(),
-                Some("Another.Movie.2021.1080p.mkv".to_string())
+                "Another Movie".to_owned(),
+                Some("Another.Movie.2021.1080p.mkv".to_owned())
             )
         );
 
@@ -487,8 +487,8 @@ mod tests {
         assert_eq!(
             history_display_title(&stream, None),
             (
-                "My Show".to_string(),
-                Some("My.Show.S01E01.1080p.mkv".to_string())
+                "My Show".to_owned(),
+                Some("My.Show.S01E01.1080p.mkv".to_owned())
             )
         );
 
@@ -496,15 +496,15 @@ mod tests {
         assert_eq!(
             history_display_title(&metadata, Some("The Real Title")),
             (
-                "The Real Title".to_string(),
-                Some("Another.Movie.2021.1080p.mkv".to_string())
+                "The Real Title".to_owned(),
+                Some("Another.Movie.2021.1080p.mkv".to_owned())
             )
         );
 
         let plain = entry("First local clip");
         assert_eq!(
             history_display_title(&plain, None),
-            ("First local clip".to_string(), None)
+            ("First local clip".to_owned(), None)
         );
     }
 }

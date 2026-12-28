@@ -76,6 +76,7 @@ pub const COLUMN_GAP: f32 = 12.0;
 pub const CONTROL_HEIGHT: f32 = 36.0;
 
 /// Poster tile size for a given column width, locked to `POSTER_RATIO`.
+#[must_use]
 pub fn poster_height(width: f32) -> f32 {
     (width * POSTER_RATIO).round()
 }
@@ -109,6 +110,7 @@ pub struct PlayerPanelRows {
 /// Total logical height of the player controls panel for the given optional
 /// rows. Shared by the GPUI panel and the native video-surface geometry so the
 /// embedded video window never overlaps the controls (or leaves a gap).
+#[must_use]
 pub fn player_panel_height(rows: PlayerPanelRows) -> f32 {
     PLAYER_CONTROLS_HEIGHT
         + if rows.tracks {
@@ -132,6 +134,7 @@ pub fn player_panel_height(rows: PlayerPanelRows) -> f32 {
 /// Number of grid columns that fit `viewport_width` (minus the
 /// `CONTENT_PADDING_X` gutters) for items at least `min_item_width` wide with
 /// `gap` spacing.
+#[must_use]
 pub fn responsive_columns(
     viewport_width: f32,
     min_item_width: f32,

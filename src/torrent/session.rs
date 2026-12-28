@@ -35,6 +35,7 @@ pub struct SessionConfig {
 }
 
 impl SessionConfig {
+    #[must_use]
     pub fn app(download_dir: PathBuf, persistence_folder: Option<PathBuf>) -> Self {
         Self {
             download_dir,
@@ -47,6 +48,7 @@ impl SessionConfig {
         }
     }
 
+    #[must_use]
     pub fn local_test(download_dir: PathBuf, listen_addr: Option<SocketAddr>) -> Self {
         Self {
             download_dir,
@@ -72,12 +74,12 @@ pub struct TorrentSession {
 }
 
 impl TorrentSession {
-    pub fn new(config: SessionConfig) -> Result<Self> {
+    pub fn new(config: &SessionConfig) -> Result<Self> {
         Self::new_with_tracker(config, None)
     }
 
     pub fn new_with_tracker(
-        config: SessionConfig,
+        config: &SessionConfig,
         ownership_tracker: Option<Arc<dyn ManagedFileTracker>>,
     ) -> Result<Self> {
         let runtime = Builder::new_multi_thread()
@@ -142,6 +144,7 @@ impl TorrentSession {
         })
     }
 
+    #[must_use]
     pub fn session(&self) -> &Arc<Session> {
         &self.session
     }
@@ -155,6 +158,7 @@ impl TorrentSession {
         self.session.ratelimits.set_download_bps(bps);
     }
 
+    #[must_use]
     pub fn runtime_handle(&self) -> Handle {
         self.runtime.handle().clone()
     }
@@ -163,6 +167,7 @@ impl TorrentSession {
         self.runtime.block_on(future)
     }
 
+    #[must_use]
     pub fn http_client(&self) -> &reqwest::Client {
         &self.http
     }
@@ -197,8 +202,7 @@ impl TorrentSession {
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
+                .map_or(0, |d| d.as_nanos())
         ));
         if let Err(e) = std::fs::OpenOptions::new()
             .create_new(true)
@@ -306,7 +310,7 @@ impl TorrentSession {
         let name = handle
             .name()
             .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| "Unnamed torrent".to_string());
+            .unwrap_or_else(|| "Unnamed torrent".to_owned());
 
         let metadata_result = handle.with_metadata(|metadata| {
             let file_list: Vec<(PathBuf, u64)> = metadata
@@ -345,7 +349,7 @@ impl TorrentSession {
 
     pub async fn delete(
         &self,
-        handle: &std::sync::Arc<librqbit::ManagedTorrent>,
+        handle: &Arc<librqbit::ManagedTorrent>,
         delete_files: bool,
     ) -> Result<()> {
         self.session
@@ -354,7 +358,7 @@ impl TorrentSession {
             .map_err(|e| AppError::Torrent(format!("failed to remove torrent: {e:#}")))
     }
 
-    pub async fn pause(&self, handle: &std::sync::Arc<librqbit::ManagedTorrent>) -> Result<()> {
+    pub async fn pause(&self, handle: &Arc<librqbit::ManagedTorrent>) -> Result<()> {
         if handle.is_paused() {
             return Ok(());
         }
@@ -364,7 +368,7 @@ impl TorrentSession {
             .map_err(|e| AppError::Torrent(format!("failed to pause torrent: {e:#}")))
     }
 
-    pub async fn unpause(&self, handle: &std::sync::Arc<librqbit::ManagedTorrent>) -> Result<()> {
+    pub async fn unpause(&self, handle: &Arc<librqbit::ManagedTorrent>) -> Result<()> {
         if !handle.is_paused() {
             return Ok(());
         }
@@ -385,7 +389,7 @@ impl TorrentSession {
 
     pub async fn update_only_files(
         &self,
-        handle: &std::sync::Arc<librqbit::ManagedTorrent>,
+        handle: &Arc<librqbit::ManagedTorrent>,
         file_indices: &[usize],
     ) -> Result<()> {
         handle
@@ -428,7 +432,7 @@ impl Default for AddTorrentParams {
 }
 
 pub struct AddedTorrent {
-    pub handle: std::sync::Arc<librqbit::ManagedTorrent>,
+    pub handle: Arc<librqbit::ManagedTorrent>,
     pub info_hash: String,
     pub name: String,
     pub files: Vec<TorrentFileEntry>,
