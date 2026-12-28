@@ -50,7 +50,20 @@ mod dll {
 
     fn load_library_inner() -> Result<usize, String> {
         let expected = expected_dll_path();
-        let candidates = [expected.clone(), expected.with_file_name("mpv-2.dll")];
+        let mut candidates = vec![expected.clone(), expected.with_file_name("mpv-2.dll")];
+        // Cargo places test executables under `build/<pkg>/<hash>/out`, while
+        // the build script stages `libmpv-2.dll` in the profile directory
+        // beside the normal binaries. Fall back to that profile directory when
+        // the executable lives under a Cargo `build` tree.
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(profile_dir) = exe
+                .ancestors()
+                .find(|path| path.file_name().is_some_and(|name| name == "build"))
+                .and_then(|path| path.parent())
+        {
+            candidates.push(profile_dir.join("libmpv-2.dll"));
+            candidates.push(profile_dir.join("mpv-2.dll"));
+        }
         let mut found_any = false;
         let mut last_error = 0u32;
         for path in candidates {
