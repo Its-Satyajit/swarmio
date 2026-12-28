@@ -25,7 +25,7 @@ impl AppView {
         let compact = window.viewport_size().width.as_f32() < 720.0;
         let media_view = self.media_library_cached();
         let state = self.coordinator.state();
-        let history = state.history.clone();
+        let history = self.coordinator.visible_history();
         let active: Vec<TorrentView> = state
             .torrents
             .iter()

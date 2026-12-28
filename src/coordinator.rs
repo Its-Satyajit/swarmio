@@ -4626,6 +4626,36 @@ impl AppCoordinator {
             .collect()
     }
 
+    /// Playback history entries visible under the current adult-content
+    /// setting. Adult-classified library items stay hidden until the user
+    /// enables "Show adult content".
+    #[must_use]
+    pub fn visible_history(&self) -> Vec<HistoryEntry> {
+        self.state
+            .history
+            .iter()
+            .filter(|entry| self.history_entry_visible(entry))
+            .cloned()
+            .collect()
+    }
+
+    #[must_use]
+    pub fn history_entry_visible(&self, entry: &HistoryEntry) -> bool {
+        if self.state.settings.show_adult_content {
+            return true;
+        }
+        let Some(torrent_id) = entry.torrent_id.as_deref() else {
+            return true;
+        };
+        !self.state.media_items.iter().any(|item| {
+            item.torrent_id == torrent_id
+                && entry
+                    .file_index
+                    .is_none_or(|index| item.video.torrent_file_index == index)
+                && item.category.is_adult()
+        })
+    }
+
     #[must_use]
     pub fn local_entries(&self) -> Vec<LibraryEntry> {
         let mut entries: Vec<LibraryEntry> = self

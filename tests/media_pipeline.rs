@@ -846,7 +846,8 @@ fn media_settings_round_trip_through_the_database() {
     };
     library.save_settings(&settings).unwrap();
     let loaded = library.load_settings();
-    assert!(loaded.show_adult_content);
+    // Adult content visibility is reset to off on every launch.
+    assert!(!loaded.show_adult_content);
     assert!(!loaded.auto_subtitles);
     assert!(!loaded.plugin_auto_update);
     assert!(!loaded.plugin_auto_disable);

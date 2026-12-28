@@ -35,7 +35,7 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let history = self.coordinator.state().history.clone();
+        let history = self.coordinator.visible_history();
         let compact = window.viewport_size().width.as_f32() < 720.0;
 
         let has_history = !history.is_empty();

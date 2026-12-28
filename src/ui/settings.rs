@@ -1917,17 +1917,24 @@ impl AppView {
             let label = "Preferred subtitle language";
             let desc = "Used for embedded and external subtitle tracks when subtitles are selected automatically.";
             if content_section_match || matches_query(&query, &[label, desc]) {
-                let mut language_chips = div().flex().flex_wrap().items_center().gap_2().child(
-                    chip(
-                        "settings.subtitle_lang.none",
-                        "No preference",
-                        draft.preferred_subtitle_language.is_none(),
-                    )
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.settings_draft.preferred_subtitle_language = None;
-                        cx.notify();
-                    })),
-                );
+                let mut language_chips = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_end()
+                    .gap_2()
+                    .w(px(if compact { 220.0 } else { 360.0 }))
+                    .child(
+                        chip(
+                            "settings.subtitle_lang.none",
+                            "No preference",
+                            draft.preferred_subtitle_language.is_none(),
+                        )
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.settings_draft.preferred_subtitle_language = None;
+                            cx.notify();
+                        })),
+                    );
                 for (code, name) in [
                     ("en", "English"),
                     ("hi", "Hindi"),

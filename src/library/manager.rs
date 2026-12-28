@@ -90,9 +90,10 @@ impl LibraryManager {
         if let Some(v) = get("plugin_auto_disable").and_then(|v| v.parse().ok()) {
             settings.plugin_auto_disable = v;
         }
-        if let Some(v) = get("show_adult_content").and_then(|v| v.parse().ok()) {
-            settings.show_adult_content = v;
-        }
+        // Safety: adult content visibility is always disabled on launch,
+        // regardless of a previously saved value.
+        let _ = get("show_adult_content");
+        settings.show_adult_content = false;
         if let Some(v) = get("auto_subtitles").and_then(|v| v.parse().ok()) {
             settings.auto_subtitles = v;
         }

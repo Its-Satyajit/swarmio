@@ -7033,7 +7033,8 @@ fn settings_saved_values_persist_after_restart() {
     );
     assert_eq!(settings.plugin_auto_update, !before.plugin_auto_update);
     assert_eq!(settings.plugin_auto_disable, !before.plugin_auto_disable);
-    assert_eq!(settings.show_adult_content, !before.show_adult_content);
+    // Adult content visibility is reset to off on every launch/relaunch.
+    assert!(!settings.show_adult_content);
     assert_eq!(settings.auto_subtitles, !before.auto_subtitles);
     assert_eq!(
         settings.external_metadata_enabled,

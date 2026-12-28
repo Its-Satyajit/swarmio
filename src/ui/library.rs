@@ -670,7 +670,8 @@ impl AppView {
                 .py(px(34.0))
                 .px_4()
                 .rounded(px(theme::RADIUS_LG))
-                .bg(rgb(theme::surface()))
+                .bg(rgba(theme::control_glass()))
+                .backdrop_blur(px(12.0))
                 .border_1()
                 .border_color(rgba(theme::subtle_border()))
                 .child(
@@ -1391,7 +1392,8 @@ fn compact_empty_panel(title: &str, body: &str) -> AnyElement {
         .py(px(28.0))
         .px_4()
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::surface()))
+        .bg(rgba(theme::control_glass()))
+        .backdrop_blur(px(12.0))
         .border_1()
         .border_color(rgba(theme::subtle_border()))
         .child(
