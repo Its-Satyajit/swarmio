@@ -5,7 +5,7 @@
 ///
 /// Legacy measurement: the shell now uses [`SIDEBAR_WIDTH`] and
 /// [`CONTEXT_BAR_HEIGHT`]. Kept because the embedded player surface geometry
-/// (`playback::render_surface`) still reads it.
+/// (`ffi::platform::render_surface`) still reads it.
 pub const TOP_NAV_HEIGHT: f32 = 56.0;
 
 /// Width of the persistent left navigation rail in logical pixels.

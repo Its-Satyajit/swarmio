@@ -3,7 +3,6 @@
 //! Linux and Windows load libmpv at runtime so a missing library cannot stop
 //! Swarmio from starting. The app can then show the package or exact file path
 //! needed to fix playback instead of failing in the OS dynamic loader.
-#![allow(unsafe_code)] // SAFETY: dedicated dynamic libmpv loader (dlopen/LoadLibrary FFI).
 
 pub use libmpv_sys::*;
 
@@ -33,6 +32,7 @@ mod dll {
     use std::sync::OnceLock;
 
     #[link(name = "kernel32")]
+    // SAFETY: direct Win32 kernel32 FFI declarations used to load libmpv at runtime.
     unsafe extern "system" {
         fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
         fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *mut c_void;
@@ -63,10 +63,12 @@ mod dll {
                 .encode_wide()
                 .chain(std::iter::once(0))
                 .collect();
+            // SAFETY: the wide path is NUL-terminated and the returned handle is null-checked.
             let handle = unsafe { LoadLibraryW(wide.as_ptr()) };
             if !handle.is_null() {
                 return Ok(handle as usize);
             }
+            // SAFETY: read immediately after a failed LoadLibraryW call on the same thread.
             last_error = unsafe { GetLastError() };
         }
         if found_any {
@@ -85,6 +87,7 @@ mod dll {
 
     pub fn load_symbol(name: &[u8]) -> Option<*const c_void> {
         let handle = load_library().ok()? as *mut c_void;
+        // SAFETY: the module handle came from a successful LoadLibraryW and `name` is NUL-terminated.
         let proc = unsafe { GetProcAddress(handle, name.as_ptr()) };
         if proc.is_null() {
             None
@@ -122,14 +125,17 @@ mod unix_dll {
                 continue;
             };
             let handle =
+                // SAFETY: the candidate name is a live NUL-terminated CString.
                 unsafe { libc::dlopen(c_name.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
             if !handle.is_null() {
                 return Ok(handle as usize);
             }
             if first_error.is_none() {
+                // SAFETY: returns a thread-local error string or null; null is checked before CStr.
                 let err = unsafe { libc::dlerror() };
                 if !err.is_null() {
                     first_error = Some(
+                        // SAFETY: dlerror returned a non-null NUL-terminated error string valid until the next dl call.
                         unsafe { CStr::from_ptr(err) }
                             .to_string_lossy()
                             .into_owned(),
@@ -153,6 +159,7 @@ mod unix_dll {
 
     pub fn load_symbol(name: &[u8]) -> Option<*const c_void> {
         let handle = load_library().ok()? as *mut c_void;
+        // SAFETY: handle came from dlopen and the symbol name is NUL-terminated.
         let ptr = unsafe { libc::dlsym(handle, name.as_ptr().cast::<std::os::raw::c_char>()) };
         if ptr.is_null() { None } else { Some(ptr) }
     }
@@ -183,13 +190,17 @@ macro_rules! define_mpv_fn {
     ($name:ident($($arg:ident: $ty:ty),* $(,)?) -> $ret:ty, $fallback:expr) => {
         /// # Safety
         /// Arguments must satisfy libmpv's C API contract for this function.
+        // SAFETY: the caller upholds the documented libmpv C contract for this symbol.
         pub unsafe fn $name($($arg: $ty),*) -> $ret {
+            // SAFETY: runtime-loaded libmpv symbol FFI; pointers and argument contracts follow the libmpv client API.
             unsafe {
                 match raw_load_symbol(concat!(stringify!($name), "\0").as_bytes()) {
                     Some(ptr) => {
+                        // SAFETY: the pointer came from dlsym/GetProcAddress for the declared symbol signature.
                         let function: unsafe extern "C" fn($($ty),*) -> $ret =
                             std::mem::transmute::<
                                 *const std::ffi::c_void,
+                                // SAFETY: runtime-loaded libmpv symbol FFI; pointers and argument contracts follow the libmpv client API.
                                 unsafe extern "C" fn($($ty),*) -> $ret,
                             >(ptr);
                         function($($arg),*)

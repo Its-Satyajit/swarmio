@@ -277,36 +277,6 @@ fn read_capped<R: Read + Send + 'static>(
     })
 }
 
-/// Kill a plugin process and every child it spawned (Nova uses
-/// `multiprocessing`, which starts children in the same process group).
-#[cfg(unix)]
-#[allow(unsafe_code)] // SAFETY: single libc::kill call to reap the plugin process group.
-fn kill_tree(pid: u32) {
-    // SAFETY: `kill` with a negative pid signals the process group; the group
-    // exists because the child was spawned with `process_group(0)`.
-    unsafe {
-        libc::kill(-(pid as i32), libc::SIGKILL);
-    }
-}
-
-#[cfg(windows)]
-fn kill_tree(pid: u32) {
-    // `multiprocessing` children survive TerminateProcess on the parent and
-    // keep the stdout/stderr pipes open, so the reader threads would block
-    // until the children finish on their own. `/T` kills the whole tree.
-    let mut command = std::process::Command::new("taskkill");
-    command
-        .args(["/F", "/T", "/PID", &pid.to_string()])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    hide_console(&mut command);
-    let _ = command.status();
-}
-
-#[cfg(not(any(unix, windows)))]
-fn kill_tree(_pid: u32) {}
-
 /// Where a plugin process runs: a private per-run working directory and a
 /// plugin home directory that persists between runs (plugins commonly write
 /// caches under `$HOME/.local/share` or `$HOME/.cache`). The plugin home is
@@ -512,7 +482,6 @@ fn sandboxed_command(
 /// The common, scrubbed command line: isolated Python, private working
 /// directory, only the variables Python needs, no shell. On Linux the
 /// program is wrapped in Bubblewrap when available.
-#[allow(unsafe_code)] // SAFETY: single libc::setrlimit call in pre_exec (async-signal-safe).
 fn base_command(
     python: &Path,
     workspace: Workspace<'_>,
@@ -570,23 +539,7 @@ fn base_command(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    #[cfg(target_os = "linux")]
-    if let Some(bytes) = memory_bytes {
-        use std::os::unix::process::CommandExt;
-        // SAFETY: only async-signal-safe `setrlimit` runs in the child.
-        unsafe {
-            command.pre_exec(move || {
-                let limit = libc::rlimit {
-                    rlim_cur: bytes as libc::rlim_t,
-                    rlim_max: bytes as libc::rlim_t,
-                };
-                libc::setrlimit(libc::RLIMIT_AS, &raw const limit);
-                Ok(())
-            });
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    let _ = memory_bytes;
+    crate::ffi::process::limit_memory(&mut command, memory_bytes);
     command
 }
 
@@ -630,13 +583,13 @@ fn execute(
         }
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
             cancelled = true;
-            kill_tree(pid);
+            crate::ffi::process::kill_process_tree(pid);
             let _ = child.kill();
             break;
         }
         if started.elapsed() >= limits.timeout {
             timed_out = true;
-            kill_tree(pid);
+            crate::ffi::process::kill_process_tree(pid);
             let _ = child.kill();
             break;
         }

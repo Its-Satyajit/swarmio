@@ -1,12 +1,9 @@
-pub mod backend;
 pub mod controller;
 pub mod events;
-pub mod mpv_lib;
-pub mod render_surface;
-pub mod software_surface;
 pub mod wake;
 
-pub use backend::Mpv;
+pub use crate::ffi::backend::Mpv;
+pub use crate::ffi::platform::render_surface::EmbeddedSurface;
+pub use crate::ffi::platform::software_surface::{SoftwareRenderSurface, software_render_size};
 pub use controller::PlayerController;
 pub use events::{PlayerEvent, PlayerEvents, PropertyValue};
-pub use software_surface::SoftwareRenderSurface;

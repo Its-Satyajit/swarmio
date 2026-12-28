@@ -1,4 +1,3 @@
-#![allow(unsafe_code)] // SAFETY: dedicated X11/Wayland render-surface FFI module (Xlib calls, Send impl justified at use).
 use crate::core::errors::{AppError, Result};
 use gpui::{IntoElement, SharedString, Text, div, prelude::*, px, rgb};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -195,13 +194,11 @@ struct X11Surface {
 }
 
 #[cfg(target_os = "linux")]
-unsafe impl Send for X11Surface {}
-
-#[cfg(target_os = "linux")]
 use std::ffi::c_void;
 
 #[cfg(target_os = "linux")]
 #[link(name = "X11")]
+// SAFETY: direct Xlib FFI declarations; all calls pass handles returned by XOpenDisplay/XCreateSimpleWindow.
 unsafe extern "C" {
     fn XOpenDisplay(name: *const std::ffi::c_char) -> *mut c_void;
     fn XCloseDisplay(display: *mut c_void) -> i32;
@@ -245,6 +242,7 @@ unsafe extern "C" {
 #[cfg(target_os = "linux")]
 impl X11Surface {
     fn create(parent: u64) -> Result<Self> {
+        // SAFETY: null return is checked before the display is used.
         let display = unsafe { XOpenDisplay(std::ptr::null()) };
         if display.is_null() {
             return Err(AppError::Player(
@@ -252,8 +250,10 @@ impl X11Surface {
             ));
         }
         // Start with a reasonable rect; the UI updates it on every render.
+        // SAFETY: display came from XOpenDisplay and parent is the host window ID.
         let window = unsafe { XCreateSimpleWindow(display, parent, 0, 40, 800, 600, 0, 0, 0) };
         if window == 0 {
+            // SAFETY: the X11 display/window handles are owned by X11Surface and only used on its owning thread.
             unsafe {
                 XCloseDisplay(display);
             }
@@ -261,6 +261,7 @@ impl X11Surface {
                 "failed to create embedded X11 video window".into(),
             ));
         }
+        // SAFETY: the X11 display/window handles are owned by X11Surface and only used on its owning thread.
         unsafe {
             XSync(display, 0);
         }
@@ -281,6 +282,7 @@ impl X11Surface {
         let x = x.max(0);
         let y = y.max(0);
         self.bounds = (x, y, width, height);
+        // SAFETY: the X11 display/window handles are owned by X11Surface and only used on its owning thread.
         unsafe {
             XMoveResizeWindow(self.display, self.window, x, y, width, height);
             XFlush(self.display);
@@ -295,6 +297,7 @@ impl X11Surface {
         let mut win_x = 0i32;
         let mut win_y = 0i32;
         let mut mask = 0u32;
+        // SAFETY: the X11 display/window handles are owned by X11Surface and only used on its owning thread.
         let ok = unsafe {
             XQueryPointer(
                 self.display,
@@ -331,6 +334,7 @@ impl X11Surface {
         if visible == self.mapped {
             return;
         }
+        // SAFETY: the X11 display/window handles are owned by X11Surface and only used on its owning thread.
         unsafe {
             if visible {
                 XMapWindow(self.display, self.window);
@@ -350,6 +354,7 @@ impl X11Surface {
 #[cfg(target_os = "linux")]
 impl Drop for X11Surface {
     fn drop(&mut self) {
+        // SAFETY: the X11 display/window handles are owned by X11Surface and only used on its owning thread.
         unsafe {
             XDestroyWindow(self.display, self.window);
             XFlush(self.display);
@@ -370,6 +375,7 @@ mod tests {
         fn window_handle(&self) -> std::result::Result<WindowHandle<'_>, HandleError> {
             let raw =
                 RawWindowHandle::Wayland(WaylandWindowHandle::new(NonNull::<c_void>::dangling()));
+            // SAFETY: the test raw handle points to a dangling non-null pointer valid for this borrowed handle value.
             Ok(unsafe { WindowHandle::borrow_raw(raw) })
         }
     }

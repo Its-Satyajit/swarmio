@@ -30,8 +30,8 @@
 //! server drives the coordinator's lookup, match acceptance, title/genre/
 //! overview enrichment and external poster download/validation.
 //!
-//! Kept in its own test binary because it sets `SWARMIO_TMDB`_* environment
-//! variables read by `ExternalConfig::from_env`.
+//! Endpoints and API key are injected explicitly through the coordinator
+//! (no process environment mutation).
 
 mod common;
 
@@ -45,6 +45,7 @@ use std::time::{Duration, Instant};
 use swarmio::coordinator::AppCoordinator;
 use swarmio::core::commands::Command;
 use swarmio::core::state::PlaybackStatus;
+use swarmio::media::providers::{Endpoints, ProviderId};
 
 fn wait_until(mut condition: impl FnMut() -> bool, timeout: Duration, what: &str) {
     let deadline = Instant::now() + timeout;
@@ -182,20 +183,8 @@ impl Drop for MockTmdb {
 }
 
 #[test]
-#[allow(unsafe_code)] // SAFETY: test-only env setup before the coordinator starts; single test process.
 fn external_metadata_enriches_movie_and_uses_validated_external_poster() {
     let mut server = MockTmdb::start(poster_png(300, 450));
-    // SAFETY: this integration test binary is its own process and the test
-    // sets these variables before constructing the coordinator.
-    unsafe {
-        std::env::set_var("SWARMIO_TMDB_API_KEY", "test-key");
-        std::env::set_var("SWARMIO_TMDB_BASE_URL", format!("http://{}/3", server.addr));
-        std::env::set_var(
-            "SWARMIO_TMDB_IMAGE_BASE",
-            format!("http://{}/images", server.addr),
-        );
-    }
-
     let tmp = tempfile::tempdir().unwrap();
     let source_dir = tmp.path().join("src");
     std::fs::create_dir_all(&source_dir).unwrap();
@@ -213,6 +202,11 @@ fn external_metadata_enriches_movie_and_uses_validated_external_poster() {
 
     let mut coord =
         AppCoordinator::new_local_test(tmp.path().join("data"), tmp.path().join("dl")).unwrap();
+    let mut endpoints = Endpoints::from_env();
+    endpoints.tmdb_base = format!("http://{}/3", server.addr);
+    endpoints.tmdb_image_base = format!("http://{}/images", server.addr);
+    coord.set_provider_endpoints(endpoints);
+    assert!(coord.set_provider_key(ProviderId::Tmdb, "test-key"));
     coord.set_initial_peers_for_test(vec![seeder.addr]);
     coord.ensure_headless_player_for_test().unwrap();
 

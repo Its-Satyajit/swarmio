@@ -29,8 +29,8 @@
 mod common;
 
 use std::time::{Duration, Instant};
-use swarmio::playback::backend::Mpv;
-use swarmio::playback::software_surface::{SoftwareRenderSurface, software_render_size};
+use swarmio::ffi::backend::Mpv;
+use swarmio::ffi::platform::software_surface::{SoftwareRenderSurface, software_render_size};
 use swarmio::playback::wake::WakeSignal;
 use tempfile::TempDir;
 

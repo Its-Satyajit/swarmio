@@ -1,6 +1,5 @@
-#![allow(unsafe_code)] // SAFETY: dedicated libmpv custom-protocol FFI module; callbacks are extern "C" and pointer invariants are documented at each call site.
+use super::libmpv as sys;
 use crate::core::errors::{AppError, Result};
-use crate::playback::mpv_lib as sys;
 use crate::streaming::stream::{VideoSource, blocking_read};
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -80,13 +79,14 @@ impl StreamRegistry {
 }
 
 /// Ownership guard for the raw registry pointer passed to libmpv.
-pub struct StreamProtocolGuard {
+pub(in crate::ffi) struct StreamProtocolGuard {
     registry_ptr: *const StreamRegistry,
 }
 
 impl Drop for StreamProtocolGuard {
     fn drop(&mut self) {
         if !self.registry_ptr.is_null() {
+            // SAFETY: raw pointers are owned by libmpv or by this registry and remain valid for the duration of the call.
             unsafe {
                 drop(Arc::from_raw(self.registry_ptr));
             }
@@ -126,12 +126,14 @@ struct StreamCookie {
 /// # Safety
 /// `ctx` must be a valid `mpv_handle` created by `mpv_create`, and must not be
 /// destroyed before the returned guard.
-pub unsafe fn register_stream_protocol(
+// SAFETY: raw pointers are owned by libmpv or by this registry and remain valid for the duration of the call.
+pub(in crate::ffi) unsafe fn register_stream_protocol(
     ctx: *mut sys::mpv_handle,
     registry: Arc<StreamRegistry>,
 ) -> Result<StreamProtocolGuard> {
-    let registry_ptr = Arc::into_raw(registry);
     let protocol = CString::new(PROTOCOL_NAME).map_err(|e| AppError::Player(e.to_string()))?;
+    let registry_ptr = Arc::into_raw(registry);
+    // SAFETY: raw pointers are owned by libmpv or by this registry and remain valid for the duration of the call.
     let rc = unsafe {
         sys::mpv_stream_cb_add_ro(
             ctx,
@@ -141,18 +143,28 @@ pub unsafe fn register_stream_protocol(
         )
     };
     if rc < 0 {
+        // SAFETY: registry_ptr came from Arc::into_raw above and is released exactly once here on failure.
         unsafe {
             drop(Arc::from_raw(registry_ptr));
         }
-        let err = unsafe { CStr::from_ptr(sys::mpv_error_string(rc)) };
+        // SAFETY: libmpv returns a static string or null; null is handled below.
+        let err = unsafe { sys::mpv_error_string(rc) };
+        let detail = if err.is_null() {
+            format!("mpv error {rc}")
+        } else {
+            // SAFETY: err is a non-null NUL-terminated string valid for this call.
+            unsafe { CStr::from_ptr(err) }
+                .to_string_lossy()
+                .into_owned()
+        };
         return Err(AppError::Player(format!(
-            "failed to register stream protocol: {}",
-            err.to_string_lossy()
+            "failed to register stream protocol: {detail}"
         )));
     }
     Ok(StreamProtocolGuard { registry_ptr })
 }
 
+// SAFETY: libmpv calls this with user_data as the leaked Arc pointer and valid uri/info pointers; nulls are checked.
 unsafe extern "C" fn open_callback(
     user_data: *mut c_void,
     uri: *mut c_char,
@@ -161,7 +173,9 @@ unsafe extern "C" fn open_callback(
     if user_data.is_null() || uri.is_null() || info.is_null() {
         return sys::mpv_error_MPV_ERROR_LOADING_FAILED;
     }
+    // SAFETY: user_data is the Arc<StreamRegistry> pointer registered in register_stream_protocol.
     let registry = unsafe { &*(user_data as *const StreamRegistry) };
+    // SAFETY: uri is non-null and NUL-terminated for the duration of the callback.
     let uri = unsafe { CStr::from_ptr(uri) }.to_string_lossy();
     let Some(rest) = uri
         .strip_prefix("tvs://")
@@ -184,6 +198,7 @@ unsafe extern "C" fn open_callback(
         position: AtomicU64::new(0),
         cancelled: CancellationToken::new(),
     });
+    // SAFETY: raw pointers are owned by libmpv or by this registry and remain valid for the duration of the call.
     unsafe {
         (*info).cookie = Box::into_raw(cookie).cast::<c_void>();
         (*info).read_fn = Some(read_callback);
@@ -195,10 +210,12 @@ unsafe extern "C" fn open_callback(
     0
 }
 
+// SAFETY: mpv passes the cookie from open_callback and a writable buffer of `nbytes`; nulls are checked.
 unsafe extern "C" fn read_callback(cookie: *mut c_void, buf: *mut c_char, nbytes: u64) -> i64 {
     if cookie.is_null() || buf.is_null() || nbytes == 0 {
         return 0;
     }
+    // SAFETY: cookie is the live Box<StreamCookie> created in open_callback until close_callback.
     let cookie = unsafe { &*(cookie as *const StreamCookie) };
     if cookie.cancelled.is_cancelled() {
         return -1;
@@ -220,6 +237,7 @@ unsafe extern "C" fn read_callback(cookie: *mut c_void, buf: *mut c_char, nbytes
                 return 0;
             }
             let n = bytes.len();
+            // SAFETY: raw pointers are owned by libmpv or by this registry and remain valid for the duration of the call.
             unsafe {
                 std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf.cast::<u8>(), n);
             }
@@ -230,10 +248,12 @@ unsafe extern "C" fn read_callback(cookie: *mut c_void, buf: *mut c_char, nbytes
     }
 }
 
+// SAFETY: cookie is the live stream cookie and offset is checked for range.
 unsafe extern "C" fn seek_callback(cookie: *mut c_void, offset: i64) -> i64 {
     if cookie.is_null() || offset < 0 {
         return i64::from(sys::mpv_error_MPV_ERROR_GENERIC);
     }
+    // SAFETY: cookie is the live Box<StreamCookie> created in open_callback until close_callback.
     let cookie = unsafe { &*(cookie as *const StreamCookie) };
     let offset = offset as u64;
     if offset > cookie.size {
@@ -243,18 +263,22 @@ unsafe extern "C" fn seek_callback(cookie: *mut c_void, offset: i64) -> i64 {
     offset as i64
 }
 
+// SAFETY: cookie is the live stream cookie from open_callback.
 unsafe extern "C" fn size_callback(cookie: *mut c_void) -> i64 {
     if cookie.is_null() {
         return i64::from(sys::mpv_error_MPV_ERROR_UNSUPPORTED);
     }
+    // SAFETY: cookie is the live Box<StreamCookie> created in open_callback until close_callback.
     let cookie = unsafe { &*(cookie as *const StreamCookie) };
     cookie.size.min(i64::MAX as u64) as i64
 }
 
+// SAFETY: cookie is the Box pointer created in open_callback and is consumed exactly once here.
 unsafe extern "C" fn close_callback(cookie: *mut c_void) {
     if cookie.is_null() {
         return;
     }
+    // SAFETY: cookie was allocated with Box::into_raw in open_callback and is only freed here.
     let cookie = unsafe { Box::from_raw(cookie.cast::<StreamCookie>()) };
     cookie.cancelled.cancel();
     // Never block mpv's stream thread waiting for an in-flight read that may
@@ -267,10 +291,12 @@ unsafe extern "C" fn close_callback(cookie: *mut c_void) {
     });
 }
 
+// SAFETY: cookie is the live stream cookie; null is checked before use.
 unsafe extern "C" fn cancel_callback(cookie: *mut c_void) {
     if cookie.is_null() {
         return;
     }
+    // SAFETY: cookie is the live Box<StreamCookie> created in open_callback until close_callback.
     let cookie = unsafe { &*(cookie as *const StreamCookie) };
     cookie.cancelled.cancel();
 }
@@ -336,6 +362,7 @@ mod tests {
         });
         let raw = Box::into_raw(cookie).cast::<c_void>();
         // If close waited on the pending source close, this would hang.
+        // SAFETY: test passes a pointer from Box::into_raw and consumes it exactly once in close_callback.
         unsafe { close_callback(raw) };
     }
 }

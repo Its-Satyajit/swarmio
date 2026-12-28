@@ -1,14 +1,12 @@
-#![allow(unsafe_code)] // SAFETY: dedicated libmpv FFI wrapper module; every call documents its pointer/threading invariants.
+use super::libmpv as sys;
+use super::stream_protocol::{StreamProtocolGuard, StreamRegistry, register_stream_protocol};
 use crate::core::errors::{AppError, Result};
 use crate::playback::events::{EndFileReason, PlayerEvent, PropertyValue};
-use crate::playback::mpv_lib as sys;
 use crate::playback::wake::Waker;
-use crate::streaming::mpv_protocol::{
-    StreamProtocolGuard, StreamRegistry, register_stream_protocol,
-};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
@@ -19,12 +17,35 @@ use std::time::Duration;
 ///
 /// Video output embeds into the host window via mpv's `wid` option (X11 on
 /// Linux). No separate mpv process is ever launched.
-pub struct Mpv {
+/// Owns the raw libmpv handle and its stream-protocol guard.
+///
+/// Kept behind an `Arc` so a render context created from this handle keeps
+/// libmpv alive until the render context itself is freed, regardless of which
+/// wrapper the caller drops first.
+pub(in crate::ffi) struct MpvInner {
     ctx: *mut sys::mpv_handle,
+    /// Dropped after `Drop::drop` destroys the mpv handle.
+    _protocol_guard: Option<StreamProtocolGuard>,
+}
+
+impl Drop for MpvInner {
+    fn drop(&mut self) {
+        // SAFETY: ctx was created by mpv_create, is non-null, and the event
+        // thread has been joined; protocol_guard drops after the handle.
+        unsafe {
+            if !self.ctx.is_null() {
+                sys::mpv_terminate_destroy(self.ctx);
+                self.ctx = std::ptr::null_mut();
+            }
+        }
+    }
+}
+
+pub struct Mpv {
+    inner: Rc<MpvInner>,
     event_rx: Receiver<PlayerEvent>,
     event_thread: Option<JoinHandle<()>>,
     stop: Arc<AtomicBool>,
-    protocol_guard: Option<StreamProtocolGuard>,
     /// Optional foreground wakeup called after each event is queued.
     event_waker: Arc<Mutex<Option<Waker>>>,
 }
@@ -48,6 +69,7 @@ impl Mpv {
         options: &[(&str, &str)],
     ) -> Result<Self> {
         sys::ensure_loaded().map_err(AppError::Player)?;
+        // SAFETY: the libmpv handle is valid for the lifetime of `Mpv` and all pointers passed match the requested format.
         unsafe {
             let ctx = sys::mpv_create();
             if ctx.is_null() {
@@ -203,11 +225,13 @@ impl Mpv {
                 })?;
 
             Ok(Self {
-                ctx,
+                inner: Rc::new(MpvInner {
+                    ctx,
+                    _protocol_guard: protocol_guard,
+                }),
                 event_rx,
                 event_thread: Some(event_thread),
                 stop,
-                protocol_guard,
                 event_waker,
             })
         }
@@ -346,7 +370,8 @@ impl Mpv {
             .collect::<Result<_>>()?;
         let mut ptrs: Vec<*const c_char> = c_args.iter().map(|a| a.as_ptr()).collect();
         ptrs.push(std::ptr::null());
-        let rc = unsafe { sys::mpv_command(self.ctx, ptrs.as_mut_ptr()) };
+        // SAFETY: `self.inner.ctx` is a valid mpv_handle; `ptrs` is a NULL-terminated array of pointers into live `c_args` for this call.
+        let rc = unsafe { sys::mpv_command(self.inner.ctx, ptrs.as_mut_ptr()) };
         self.check(rc, "mpv_command")
     }
 
@@ -354,16 +379,18 @@ impl Mpv {
         let c_name = CString::new(name).map_err(|e| AppError::Player(e.to_string()))?;
         let c_value = CString::new(value).map_err(|e| AppError::Player(e.to_string()))?;
         let rc =
-            unsafe { sys::mpv_set_property_string(self.ctx, c_name.as_ptr(), c_value.as_ptr()) };
+            // SAFETY: `self.inner.ctx` is valid and both names/values are live NUL-terminated strings.
+            unsafe { sys::mpv_set_property_string(self.inner.ctx, c_name.as_ptr(), c_value.as_ptr()) };
         self.check(rc, "set_property_string")
     }
 
     pub fn set_property_flag(&self, name: &str, value: bool) -> Result<()> {
         let c_name = CString::new(name).map_err(|e| AppError::Player(e.to_string()))?;
         let mut flag: std::os::raw::c_int = i32::from(value);
+        // SAFETY: the libmpv handle is valid for the lifetime of `Mpv` and all pointers passed match the requested format.
         let rc = unsafe {
             sys::mpv_set_property(
-                self.ctx,
+                self.inner.ctx,
                 c_name.as_ptr(),
                 sys::mpv_format_MPV_FORMAT_FLAG,
                 (&raw mut flag).cast::<c_void>(),
@@ -375,9 +402,10 @@ impl Mpv {
     pub fn set_property_double(&self, name: &str, value: f64) -> Result<()> {
         let c_name = CString::new(name).map_err(|e| AppError::Player(e.to_string()))?;
         let mut val = value;
+        // SAFETY: the libmpv handle is valid for the lifetime of `Mpv` and all pointers passed match the requested format.
         let rc = unsafe {
             sys::mpv_set_property(
-                self.ctx,
+                self.inner.ctx,
                 c_name.as_ptr(),
                 sys::mpv_format_MPV_FORMAT_DOUBLE,
                 (&raw mut val).cast::<c_void>(),
@@ -389,13 +417,16 @@ impl Mpv {
     #[must_use]
     pub fn get_property_string(&self, name: &str) -> Option<String> {
         let c_name = CString::new(name).ok()?;
-        let ptr = unsafe { sys::mpv_get_property_string(self.ctx, c_name.as_ptr()) };
+        // SAFETY: `self.inner.ctx` is valid and the data pointer points to a live local matching the requested MPV_FORMAT.
+        let ptr = unsafe { sys::mpv_get_property_string(self.inner.ctx, c_name.as_ptr()) };
         if ptr.is_null() {
             return None;
         }
+        // SAFETY: non-null pointer returned by libmpv is valid NUL-terminated UTF-8-ish data; copied immediately.
         let value = unsafe { CStr::from_ptr(ptr) }
             .to_string_lossy()
             .into_owned();
+        // SAFETY: pointer came from mpv_get_property_string and is freed exactly once.
         unsafe { sys::mpv_free(ptr.cast::<c_void>()) };
         Some(value)
     }
@@ -404,9 +435,10 @@ impl Mpv {
     pub fn get_property_flag(&self, name: &str) -> Option<bool> {
         let c_name = CString::new(name).ok()?;
         let mut val: std::os::raw::c_int = 0;
+        // SAFETY: the libmpv handle is valid for the lifetime of `Mpv` and all pointers passed match the requested format.
         let rc = unsafe {
             sys::mpv_get_property(
-                self.ctx,
+                self.inner.ctx,
                 c_name.as_ptr(),
                 sys::mpv_format_MPV_FORMAT_FLAG,
                 (&raw mut val).cast::<c_void>(),
@@ -419,9 +451,10 @@ impl Mpv {
     pub fn get_property_double(&self, name: &str) -> Option<f64> {
         let c_name = CString::new(name).ok()?;
         let mut val: f64 = 0.0;
+        // SAFETY: the libmpv handle is valid for the lifetime of `Mpv` and all pointers passed match the requested format.
         let rc = unsafe {
             sys::mpv_get_property(
-                self.ctx,
+                self.inner.ctx,
                 c_name.as_ptr(),
                 sys::mpv_format_MPV_FORMAT_DOUBLE,
                 (&raw mut val).cast::<c_void>(),
@@ -445,12 +478,15 @@ impl Mpv {
     #[allow(clippy::useless_conversion)]
     #[must_use]
     pub fn client_api_version() -> u64 {
+        // SAFETY: no arguments; pure version query into libmpv.
         u64::from(unsafe { sys::mpv_client_api_version() })
     }
 
+    /// Borrow the raw libmpv handle together with an ownership guard that
+    /// keeps libmpv alive for as long as the returned `Arc` is held.
     #[must_use]
-    pub fn raw_handle(&self) -> *mut sys::mpv_handle {
-        self.ctx
+    pub(in crate::ffi) fn handle_with_guard(&self) -> (*mut sys::mpv_handle, Rc<MpvInner>) {
+        (self.inner.ctx, Rc::clone(&self.inner))
     }
 }
 
@@ -460,13 +496,8 @@ impl Drop for Mpv {
         if let Some(thread) = self.event_thread.take() {
             let _ = thread.join();
         }
-        unsafe {
-            if !self.ctx.is_null() {
-                sys::mpv_terminate_destroy(self.ctx);
-                self.ctx = std::ptr::null_mut();
-            }
-        }
-        self.protocol_guard.take();
+        // The libmpv handle is destroyed by `MpvInner::drop` once no render
+        // context guard holds it any more.
     }
 }
 
@@ -475,6 +506,7 @@ fn call_raw(ctx: *mut sys::mpv_handle, f: impl FnOnce(*mut sys::mpv_handle) -> i
 }
 
 fn mpv_error_string(rc: std::os::raw::c_int) -> String {
+    // SAFETY: the libmpv handle is valid for the lifetime of `Mpv` and all pointers passed match the requested format.
     unsafe {
         let ptr = sys::mpv_error_string(rc);
         if ptr.is_null() {
@@ -488,6 +520,7 @@ fn mpv_error_string(rc: std::os::raw::c_int) -> String {
 fn set_option(ctx: *mut sys::mpv_handle, name: &str, value: &str) -> Result<()> {
     let c_name = CString::new(name).map_err(|e| AppError::Player(e.to_string()))?;
     let c_value = CString::new(value).map_err(|e| AppError::Player(e.to_string()))?;
+    // SAFETY: ctx is valid and both strings are live NUL-terminated C strings.
     let rc = unsafe { sys::mpv_set_option_string(ctx, c_name.as_ptr(), c_value.as_ptr()) };
     if rc < 0 {
         return Err(AppError::Player(format!(
@@ -503,6 +536,7 @@ fn cptr_to_string(ptr: *const c_char) -> Option<String> {
         None
     } else {
         Some(
+            // SAFETY: non-null pointer returned by libmpv is valid NUL-terminated UTF-8-ish data; copied immediately.
             unsafe { CStr::from_ptr(ptr) }
                 .to_string_lossy()
                 .into_owned(),
@@ -510,28 +544,34 @@ fn cptr_to_string(ptr: *const c_char) -> Option<String> {
     }
 }
 
+// SAFETY: called on the mpv event thread with a property payload matching `prop.format`; string pointers are null-checked and copied immediately.
 unsafe fn parse_property(prop: &sys::mpv_event_property) -> PropertyValue {
     if prop.data.is_null() {
         return PropertyValue::None;
     }
     match prop.format {
         sys::mpv_format_MPV_FORMAT_FLAG => {
+            // SAFETY: prop.data points to the type indicated by `prop.format` in the libmpv event payload.
             let v = unsafe { *(prop.data as *const std::os::raw::c_int) };
             PropertyValue::Flag(v != 0)
         }
         sys::mpv_format_MPV_FORMAT_DOUBLE => {
+            // SAFETY: prop.data points to the type indicated by `prop.format` in the libmpv event payload.
             let v = unsafe { *(prop.data as *const f64) };
             PropertyValue::Double(v)
         }
         sys::mpv_format_MPV_FORMAT_INT64 => {
+            // SAFETY: prop.data points to the type indicated by `prop.format` in the libmpv event payload.
             let v = unsafe { *(prop.data as *const i64) };
             PropertyValue::Int(v)
         }
         sys::mpv_format_MPV_FORMAT_STRING => {
+            // SAFETY: prop.data points to the type indicated by `prop.format` in the libmpv event payload.
             let p = unsafe { *(prop.data as *const *const c_char) };
             if p.is_null() {
                 PropertyValue::None
             } else {
+                // SAFETY: the libmpv handle is valid for the lifetime of `Mpv` and all pointers passed match the requested format.
                 PropertyValue::String(unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
             }
         }

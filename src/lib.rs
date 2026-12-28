@@ -47,6 +47,7 @@ pub mod backup;
 pub mod coordinator;
 pub mod core;
 pub mod debug;
+pub mod ffi;
 pub mod github;
 pub mod library;
 pub mod logging;
@@ -62,5 +63,5 @@ pub mod updater;
 
 /// Backwards-compatible re-export of the libmpv wrapper.
 pub mod mpv {
-    pub use crate::playback::backend::Mpv;
+    pub use crate::ffi::backend::Mpv;
 }

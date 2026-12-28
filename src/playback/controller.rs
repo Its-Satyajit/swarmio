@@ -1,12 +1,12 @@
 use crate::core::errors::{AppError, Result};
 use crate::core::state::{MediaTrack, PlaybackStatus, PlayerState};
-use crate::playback::backend::Mpv;
+use crate::ffi::backend::Mpv;
+use crate::ffi::platform::render_surface::EmbeddedSurface;
+use crate::ffi::platform::software_surface::{SoftwareRenderSurface, software_render_size};
+use crate::ffi::stream_protocol::{PROTOCOL_NAME, StreamRegistry};
 use crate::playback::events::{EndFileReason, PlayerEvent, PlayerEvents, PropertyValue};
-use crate::playback::render_surface::EmbeddedSurface;
-use crate::playback::software_surface::{SoftwareRenderSurface, software_render_size};
 use crate::playback::wake::Waker;
 use crate::streaming::buffering::derive_playback_status;
-use crate::streaming::mpv_protocol::{PROTOCOL_NAME, StreamRegistry};
 use gpui::RenderImage;
 use raw_window_handle::HasWindowHandle;
 use std::path::Path;

@@ -4,17 +4,17 @@
 //! native window embedding (`wid`) cannot attach, most notably native Wayland.
 //! Frames are rendered by mpv into an aligned CPU buffer and wrapped in a
 //! [`gpui::RenderImage`] for GPUI to paint in the video surface area.
-#![allow(unsafe_code)] // SAFETY: dedicated libmpv render-context FFI module (extern "C" callbacks and pixel buffers).
 
+use super::super::backend::{Mpv, MpvInner};
+use super::super::libmpv as sys;
 use crate::core::errors::{AppError, Result};
-use crate::playback::backend::Mpv;
-use crate::playback::mpv_lib as sys;
 use crate::playback::wake::Waker;
 use gpui::RenderImage;
 use image::{Frame, ImageBuffer, Rgba};
 use std::ffi::{CString, c_void};
 use std::os::raw::c_int;
 use std::ptr;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -72,6 +72,7 @@ struct UpdateCallback {
     waker: Mutex<Option<Waker>>,
 }
 
+// SAFETY: cb_ctx points to the `UpdateCallback` owned by SoftwareRenderSurface, which unsets it before dropping.
 unsafe extern "C" fn on_update(cb_ctx: *mut c_void) {
     if cb_ctx.is_null() {
         return;
@@ -79,6 +80,7 @@ unsafe extern "C" fn on_update(cb_ctx: *mut c_void) {
     // SAFETY: cb_ctx points to the `UpdateCallback` owned by
     // SoftwareRenderSurface, which keeps it alive until after the callback is
     // unset in Drop.
+    // SAFETY: the libmpv render context and callback pointers are owned by this surface and kept valid until Drop.
     let callback = unsafe { &*(cb_ctx as *const UpdateCallback) };
     callback.pending.store(true, Ordering::Release);
     if let Ok(waker) = callback.waker.lock()
@@ -127,6 +129,8 @@ fn pack_bgr0_to_bgra(src: &[u8], out: &mut [u8], row_bytes: usize, height: usize
 /// Must be created, rendered and dropped on the same thread.
 pub struct SoftwareRenderSurface {
     ctx: *mut sys::mpv_render_context,
+    /// Keeps the libmpv instance alive until this render context is freed.
+    _mpv: Rc<MpvInner>,
     update: Arc<UpdateCallback>,
     width: u32,
     height: u32,
@@ -138,7 +142,7 @@ pub struct SoftwareRenderSurface {
 
 impl SoftwareRenderSurface {
     pub fn new(mpv: &Mpv) -> Result<Self> {
-        let mpv = mpv.raw_handle();
+        let (mpv, mpv_guard) = mpv.handle_with_guard();
         let update = Arc::new(UpdateCallback {
             pending: AtomicBool::new(false),
             waker: Mutex::new(None),
@@ -155,6 +159,7 @@ impl SoftwareRenderSurface {
             },
         ];
         let mut ctx: *mut sys::mpv_render_context = ptr::null_mut();
+        // SAFETY: params and api_type are live for the call and `ctx` is a non-null output slot.
         let rc = unsafe { sys::mpv_render_context_create(&raw mut ctx, mpv, params.as_mut_ptr()) };
         if rc < 0 {
             return Err(AppError::Player(format!(
@@ -162,6 +167,7 @@ impl SoftwareRenderSurface {
                 error_string(rc)
             )));
         }
+        // SAFETY: the libmpv render context and callback pointers are owned by this surface and kept valid until Drop.
         unsafe {
             sys::mpv_render_context_set_update_callback(
                 ctx,
@@ -171,6 +177,7 @@ impl SoftwareRenderSurface {
         }
         Ok(Self {
             ctx,
+            _mpv: mpv_guard,
             update,
             width: 0,
             height: 0,
@@ -293,6 +300,7 @@ impl SoftwareRenderSurface {
                 data: ptr::null_mut(),
             },
         ];
+        // SAFETY: ctx is valid and every param points to a live local or the caller-provided output buffer.
         let rc = unsafe { sys::mpv_render_context_render(self.ctx, params.as_mut_ptr()) };
         if rc < 0 {
             return Err(AppError::Player(format!(
@@ -309,6 +317,7 @@ impl Drop for SoftwareRenderSurface {
         if self.ctx.is_null() {
             return;
         }
+        // SAFETY: the libmpv render context and callback pointers are owned by this surface and kept valid until Drop.
         unsafe {
             sys::mpv_render_context_set_update_callback(self.ctx, None, ptr::null_mut());
             sys::mpv_render_context_free(self.ctx);
@@ -318,6 +327,7 @@ impl Drop for SoftwareRenderSurface {
 }
 
 fn error_string(rc: c_int) -> String {
+    // SAFETY: the libmpv render context and callback pointers are owned by this surface and kept valid until Drop.
     unsafe {
         let ptr = sys::mpv_error_string(rc);
         if ptr.is_null() {
