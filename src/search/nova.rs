@@ -336,10 +336,11 @@ fn sandboxed_command(
 /// `AppContainer` runner: only the variables Python, Winsock and the plugin's
 /// caches need, with every user-profile path redirected into the sandbox.
 fn env_entries(workspace: Workspace<'_>) -> Vec<(String, String)> {
-    let home = workspace.home.to_string_lossy().into_owned();
-    let workdir = workspace.workdir.to_string_lossy().into_owned();
     let mut entries: Vec<(String, String)> = vec![
-        ("HOME".to_owned(), home.clone()),
+        (
+            "HOME".to_owned(),
+            workspace.home.to_string_lossy().into_owned(),
+        ),
         (
             "XDG_DATA_HOME".to_owned(),
             workspace
@@ -352,7 +353,10 @@ fn env_entries(workspace: Workspace<'_>) -> Vec<(String, String)> {
             "XDG_CACHE_HOME".to_owned(),
             workspace.home.join(".cache").to_string_lossy().into_owned(),
         ),
-        ("TMPDIR".to_owned(), workdir.clone()),
+        (
+            "TMPDIR".to_owned(),
+            workspace.workdir.to_string_lossy().into_owned(),
+        ),
         ("LANG".to_owned(), "C.UTF-8".to_owned()),
         ("LC_ALL".to_owned(), "C.UTF-8".to_owned()),
         // Keep glibc from reserving a 64 MiB malloc arena per plugin thread,
@@ -369,6 +373,8 @@ fn env_entries(workspace: Workspace<'_>) -> Vec<(String, String)> {
         let system32 = Path::new(&system_root).join("System32");
         let system_drive =
             std::env::var_os("SystemDrive").unwrap_or_else(|| std::ffi::OsString::from("C:"));
+        let home = workspace.home.to_string_lossy().into_owned();
+        let workdir = workspace.workdir.to_string_lossy().into_owned();
         entries.extend([
             (
                 "SystemRoot".to_owned(),
