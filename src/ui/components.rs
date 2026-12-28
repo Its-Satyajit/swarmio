@@ -579,17 +579,22 @@ pub fn media_poster_card(
                 })
                 .when_some(progress, |el, fraction| {
                     el.child(
+                        // Floating pill inset from the poster edge so it
+                        // never collides with the rounded tile corners.
                         div()
                             .absolute()
-                            .left_0()
-                            .right_0()
-                            .bottom_0()
+                            .left(px(8.0))
+                            .right(px(8.0))
+                            .bottom(px(8.0))
                             .h(px(4.0))
+                            .rounded_full()
+                            .overflow_hidden()
                             .bg(progress_track)
                             .child(
                                 div()
                                     .h_full()
                                     .w(relative(fraction.clamp(0.0, 1.0)))
+                                    .rounded_full()
                                     .bg(progress_fill),
                             ),
                     )

@@ -225,6 +225,15 @@ fn recommended_score_at(entry: &DiscoverEntry, query: &str, now: i64) -> f64 {
         - release_quality_penalty(&name)
 }
 
+/// Priority used when choosing which raw search results to inspect first.
+/// Query relevance dominates so the best matching titles are checked even
+/// when they have fewer seeders than unrelated high-seed results.
+#[must_use]
+pub fn inspection_priority(query: &str, name: &str, seeds: i64) -> f64 {
+    title_closeness_score(query, name) + quality_score(name) - release_quality_penalty(name)
+        + seeders_score(seeds)
+}
+
 fn title_closeness_score(query: &str, name: &str) -> f64 {
     let tokens: Vec<String> = query
         .split(|c: char| !c.is_alphanumeric())
@@ -1440,5 +1449,15 @@ mod tests {
         assert!((fresh_score - old_score) <= 8.0);
         assert!(age_score(Some(now), now) <= 8.0);
         assert_eq!(age_score(None, now), 0.0);
+    }
+
+    #[test]
+    fn inspection_priority_prefers_query_relevant_titles_over_high_seed_unrelated() {
+        let relevant = inspection_priority("the matrix", "The.Matrix.1999.1080p.BluRay.x264", 20);
+        let unrelated = inspection_priority("the matrix", "Some.Other.Movie.2024.2160p", 5000);
+        assert!(
+            relevant > unrelated,
+            "query match ({relevant}) should outrank high-seed unrelated ({unrelated})"
+        );
     }
 }

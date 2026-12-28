@@ -553,8 +553,18 @@ fn render_discover_skeleton_list() -> AnyElement {
 }
 
 impl AppView {
+    /// Reset the Discover scroll positions when a new search starts (or the
+    /// result set changes shape). Reusing a stale uniform-list offset across
+    /// results with a different row count can leave the virtualized list
+    /// blank until the user scrolls.
+    fn reset_discover_scroll(&mut self) {
+        self.discover_scroll = ScrollHandle::new();
+        self.discover_list_scroll = gpui::UniformListScrollHandle::new();
+    }
+
     fn run_discover_search(&mut self, cx: &mut Context<Self>) {
         let query = self.search_input.read(cx).text().to_owned();
+        self.reset_discover_scroll();
         self.coordinator.execute(Command::SearchSetQuery { query });
         self.coordinator.execute(Command::SearchRun);
         cx.notify();
@@ -567,6 +577,7 @@ impl AppView {
         if self.coordinator.state().search.category == category {
             return;
         }
+        self.reset_discover_scroll();
         self.coordinator.execute(Command::SearchSetCategory {
             category: category.to_owned(),
         });

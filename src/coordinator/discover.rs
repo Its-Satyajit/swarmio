@@ -44,6 +44,20 @@ pub const EXTERNAL_ARTWORK_INDEX: usize = usize::MAX;
 /// Artwork id suffix for a poster the user supplied as a URL.
 pub const USER_POSTER_SUFFIX: &str = ":art:user-url";
 const INSPECTION_TIMEOUT: Duration = Duration::from_secs(12);
+/// Dead magnet listings (no seeders) rarely resolve; give them less of the
+/// inspection budget so live results are checked sooner.
+const INSPECTION_TIMEOUT_ZERO_SEEDS: Duration = Duration::from_secs(5);
+const INSPECTION_TIMEOUT_LOW_SEEDS: Duration = Duration::from_secs(8);
+
+fn inspection_timeout(seeds: i64) -> Duration {
+    if seeds <= 0 {
+        INSPECTION_TIMEOUT_ZERO_SEEDS
+    } else if seeds < 5 {
+        INSPECTION_TIMEOUT_LOW_SEEDS
+    } else {
+        INSPECTION_TIMEOUT
+    }
+}
 const FETCH_ARTWORK_TIMEOUT: Duration = Duration::from_secs(45);
 const FETCH_SUBTITLE_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_SUBTITLE_BYTES: u64 = 5 * 1024 * 1024;
@@ -53,10 +67,11 @@ struct InspectJob {
     key: String,
     link: String,
     engine: String,
-    /// Larger values run first. Automatic jobs use the result's seeder count
-    /// so healthy high-seed results are checked before lower-seed ones; an
-    /// explicit user request uses [`InspectJob::USER_PRIORITY`].
+    /// Larger values run first (query relevance with seeders as tiebreaker);
+    /// an explicit user request uses [`InspectJob::USER_PRIORITY`].
     priority: i64,
+    /// Per-job metadata timeout, shortened for dead/low-seed listings.
+    timeout: Duration,
 }
 
 impl InspectJob {
@@ -111,6 +126,14 @@ impl InspectionPool {
     fn queued_len(&self) -> usize {
         self.queue.lock().map_or(0, |queue| queue.len())
     }
+}
+
+/// Convert the relevance/scoring priority into the integer priority used by
+/// the inspection queue. User-requested inspections still use
+/// [`InspectJob::USER_PRIORITY`] and jump ahead of every automatic job.
+fn inspection_job_priority(query: &str, result: &SearchResult) -> i64 {
+    let score = organize::inspection_priority(query, &result.name, result.seeds);
+    (score * 1000.0).round() as i64
 }
 
 fn sanitize_component(value: &str) -> String {
@@ -1005,9 +1028,18 @@ impl AppCoordinator {
             return;
         }
         let mut results = self.state.search.results.clone();
-        // Prioritize higher-seed results when the auto-inspection budget is
-        // shared across engines streaming at different speeds.
-        results.sort_by_key(|result| std::cmp::Reverse(result.seeds));
+        // Prioritize results that best match the query (with seeds as a
+        // tiebreaker) so the automatic inspection budget checks the most
+        // promising titles instead of only the highest-seed rows.
+        let query = self.state.search.last_query.clone().unwrap_or_default();
+        results.sort_by(|a, b| {
+            let a_priority = organize::inspection_priority(&query, &a.name, a.seeds);
+            let b_priority = organize::inspection_priority(&query, &b.name, b.seeds);
+            b_priority
+                .partial_cmp(&a_priority)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| b.seeds.cmp(&a.seeds))
+        });
         let visible = self
             .state
             .search
@@ -1023,9 +1055,11 @@ impl AppCoordinator {
             if self.state.search.inspections.contains_key(&key) && !deferred {
                 continue;
             }
-            // Results the user cannot see yet stay unchecked until the next
-            // page is revealed, so the inspector is never flooded.
-            if rank >= visible {
+            // When the user reveals another page, only that visible window is
+            // inspected beyond the automatic budget. Automatic streaming
+            // inspection considers the whole result set (up to the budget) in
+            // relevance order so a good match is never stranded by pagination.
+            if user_revealed && rank >= visible {
                 self.state
                     .search
                     .inspections
@@ -1072,7 +1106,8 @@ impl AppCoordinator {
                     key,
                     link: result.link.clone(),
                     engine: result.engine.clone(),
-                    priority: result.seeds,
+                    priority: inspection_job_priority(&query, &result),
+                    timeout: inspection_timeout(result.seeds),
                 });
             } else {
                 self.state
@@ -1171,8 +1206,16 @@ impl AppCoordinator {
                     if pool.cancel.load(Ordering::Relaxed) {
                         break;
                     }
-                    let (outcome, prefetched) =
-                        run_inspection_job(&session, &opts, &data_dir, db.clone(), &rules, &job);
+                    let mut job_opts = opts.clone();
+                    job_opts.timeout = job.timeout;
+                    let (outcome, prefetched) = run_inspection_job(
+                        &session,
+                        &job_opts,
+                        &data_dir,
+                        db.clone(),
+                        &rules,
+                        &job,
+                    );
                     let _ = tx.send(AppEvent::InspectionFinished {
                         request_id: pool.request_id,
                         key: job.key,
@@ -1212,6 +1255,7 @@ impl AppCoordinator {
             link,
             engine,
             priority: InspectJob::USER_PRIORITY,
+            timeout: INSPECTION_TIMEOUT,
         }]);
         self.spawn_inspection_workers(&pool, 1);
     }
@@ -3058,6 +3102,7 @@ mod tests {
             link: "magnet:?xt=urn:btih:0000000000000000000000000000000000000002&dn=Missing".into(),
             engine: "demo".into(),
             priority: 10,
+            timeout: INSPECTION_TIMEOUT,
         };
         let start = std::time::Instant::now();
         let (outcome, prefetched) = run_inspection_job(
@@ -3320,6 +3365,7 @@ mod tests {
             link: "magnet:?xt=urn:btih:0000000000000000000000000000000000000003".to_owned(),
             engine: "demo".to_owned(),
             priority,
+            timeout: INSPECTION_TIMEOUT,
         };
         pool.push_jobs([job("low", 5), job("high", 80)]);
         pool.push_jobs([job("new-high", 95), job("user", InspectJob::USER_PRIORITY)]);
@@ -3328,5 +3374,12 @@ mod tests {
             .collect();
         assert_eq!(popped, vec!["user", "new-high", "high", "low"]);
         assert_eq!(pool.queued_len(), 0);
+    }
+
+    #[test]
+    fn dead_and_low_seed_inspections_get_shorter_timeouts() {
+        assert!(inspection_timeout(0) < inspection_timeout(3));
+        assert!(inspection_timeout(3) < inspection_timeout(50));
+        assert_eq!(inspection_timeout(50), INSPECTION_TIMEOUT);
     }
 }
