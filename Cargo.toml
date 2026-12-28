@@ -42,7 +42,7 @@ libc = "0.2"
 # Native Win32 API bindings for the Windows AppContainer + Job Object plugin
 # sandbox (`src/ffi/sandbox/`). Only the feature areas the sandbox uses are
 # enabled; the crate is already in the dependency graph through gpui/winit.
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
