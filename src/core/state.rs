@@ -698,7 +698,7 @@ impl ResultInspection {
 /// Number of Discover results revealed per page. The grid renders at most one
 /// page of cards at a time and only those results are queued for metadata
 /// inspection, so a 1000-result search never floods the inspector.
-pub const RESULT_PAGE_SIZE: usize = 25;
+pub const RESULT_PAGE_SIZE: usize = 20;
 /// Default minimum seeder count for Discover searches.
 pub const DEFAULT_MIN_SEEDERS: i64 = 10;
 
@@ -851,9 +851,6 @@ pub struct SearchChrome {
     /// Error of a failure that belongs to the search as a whole rather than to
     /// one engine (a report with no engine name).
     pub whole_search_error: Option<String>,
-    /// True when no report carries an engine error, which lets the screen show
-    /// its empty states instead of a failure banner.
-    pub reports_ok: bool,
     /// Engines that answered without an error.
     pub ok_engines: usize,
 }
@@ -894,10 +891,6 @@ impl SearchState {
                 .iter()
                 .find(|report| report.engine.is_empty() && report.error.is_some())
                 .and_then(|report| report.error.clone()),
-            reports_ok: self
-                .reports
-                .iter()
-                .all(|report| report.error.is_none() || report.engine.is_empty()),
             ok_engines: self
                 .reports
                 .iter()
@@ -1206,7 +1199,6 @@ mod chrome_tests {
         assert_eq!(chrome.results_visible, 40);
         assert_eq!(chrome.inspect_total, 3);
         assert_eq!(chrome.inspect_done, 1);
-        assert!(chrome.reports_ok);
         assert_eq!(chrome.failed_engines, [] as [String; 0]);
         assert!(chrome.whole_search_error.is_none());
     }

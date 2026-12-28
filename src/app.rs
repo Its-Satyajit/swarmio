@@ -15,6 +15,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+/// While a Discover search is streaming, updates are batched at 20 FPS so a
+/// burst of engine events never repaints or re-organises the result list per
+/// event.
+const DISCOVER_STREAM_INTERVAL: Duration = Duration::from_millis(50);
+
 /// Dropped paths grouped by how the app handles them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DroppedPaths {
@@ -643,6 +648,9 @@ pub struct AppView {
     /// redrawn ~10-30 times a second and organising every result is far too
     /// expensive to do per frame.
     pub(crate) discover_cache: Option<(u64, Rc<crate::search::organize::DiscoverSummary>)>,
+    /// When the cached Discover summary was last recomputed, used to throttle
+    /// re-organising while engine results stream in.
+    pub(crate) discover_summary_at: Option<Instant>,
     /// Grouped media library cache, keyed by the media-library fingerprint.
     pub(crate) media_library_cache: Option<(u64, Rc<crate::media::model::MediaLibraryView>)>,
     /// Episode context for the playing item, keyed by the media-library
@@ -953,6 +961,7 @@ impl AppView {
 
         let tick_task = cx.spawn(async move |view, cx| {
             let mut interval = Duration::from_millis(100);
+            let mut last_discover_notify = Instant::now();
             loop {
                 cx.background_executor().timer(interval).await;
                 let updated = view.update(cx, |view, cx| {
@@ -993,7 +1002,10 @@ impl AppView {
                     if view.sync_notification_presence(cx) {
                         changed = true;
                     }
-                    let is_player = view.coordinator.state().screen == Screen::Player;
+                    let screen = view.coordinator.state().screen;
+                    let is_player = screen == Screen::Player;
+                    let is_discover_streaming =
+                        screen == Screen::Search && view.coordinator.state().search.running;
                     if is_player {
                         let now = Instant::now();
                         if view.coordinator.player_mut().poll_surface_pointer_moved()
@@ -1016,13 +1028,29 @@ impl AppView {
                         changed = true;
                     }
                     if changed {
-                        cx.notify();
+                        let notify = if is_discover_streaming {
+                            // Coalesce streamed event bursts into 20 FPS frames.
+                            if last_discover_notify.elapsed() >= DISCOVER_STREAM_INTERVAL {
+                                last_discover_notify = Instant::now();
+                                true
+                            } else {
+                                false
+                            }
+                        } else {
+                            true
+                        };
+                        if notify {
+                            cx.notify();
+                        }
                     }
                     crate::perf::tick(changed, tick_started.elapsed());
                     // Keep the controls fade smooth when video frames drive the
-                    // redraws; otherwise the tick stays at 10 Hz.
+                    // redraws; otherwise the tick stays at 10 Hz, or 20 Hz while
+                    // Discover is streaming and batching results.
                     if is_player && view.player_controls.is_animating() {
                         Duration::from_millis(16)
+                    } else if is_discover_streaming {
+                        DISCOVER_STREAM_INTERVAL
                     } else {
                         Duration::from_millis(100)
                     }
@@ -1168,6 +1196,7 @@ impl AppView {
                 false,
             ),
             discover_cache: None,
+            discover_summary_at: None,
             episode_cache: None,
             media_library_cache: None,
             topnav_menu_open: false,
@@ -1317,8 +1346,21 @@ impl AppView {
         {
             return Rc::clone(summary);
         }
+        // During a streaming search, batch summary rebuilds to 20 FPS so a
+        // burst of engine events does not re-organise the list per repaint.
+        let streaming = self.coordinator.state().search.running
+            && self.coordinator.state().screen == Screen::Search;
+        if streaming
+            && self
+                .discover_summary_at
+                .is_some_and(|at| at.elapsed() < DISCOVER_STREAM_INTERVAL)
+            && let Some((_, summary)) = &self.discover_cache
+        {
+            return Rc::clone(summary);
+        }
         let summary = Rc::new(self.coordinator.discover_summary());
         self.discover_cache = Some((fingerprint, Rc::clone(&summary)));
+        self.discover_summary_at = Some(Instant::now());
         summary
     }
 

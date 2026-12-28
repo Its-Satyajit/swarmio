@@ -54,10 +54,16 @@ impl SearchResult {
     /// normalized link. Titles are never used.
     #[must_use]
     pub fn dedupe_key(&self) -> String {
-        if let Some(hash) = self.infohash() {
+        Self::dedupe_key_for_link(&self.link)
+    }
+
+    /// The same key for a bare link (used before results are parsed).
+    #[must_use]
+    pub fn dedupe_key_for_link(link: &str) -> String {
+        if let Some(hash) = crate::media::infohash_from_magnet(link) {
             return format!("btih:{hash}");
         }
-        format!("link:{}", self.link.trim())
+        format!("link:{}", link.trim())
     }
 
     /// AiO-Free and similar Nova plugins emit notice/help rows using the
@@ -197,6 +203,51 @@ pub fn parse_results(stdout: &str, engine: &str, engine_name: &str) -> (Vec<Sear
     (results, malformed)
 }
 
+fn push_extra_source(result: &mut SearchResult, source: DuplicateSource) {
+    let is_primary = result.engine == source.engine && result.link == source.link;
+    let already_extra = result
+        .extra_sources
+        .iter()
+        .any(|existing| existing.engine == source.engine && existing.link == source.link);
+    if !is_primary && !already_extra {
+        result.extra_sources.push(source);
+    }
+}
+
+/// Merge a newly streamed engine result set into the already-arrived results,
+/// keeping the combined list seed-ordered and deduplicated without re-sorting
+/// the whole list on every engine event.
+#[must_use]
+pub fn merge_streamed_results(
+    existing: Vec<SearchResult>,
+    incoming: Vec<SearchResult>,
+) -> Vec<SearchResult> {
+    if incoming.is_empty() {
+        return existing;
+    }
+    let mut incoming = incoming;
+    incoming.sort_by_key(|result| std::cmp::Reverse(result.seeds));
+    let mut merged = Vec::with_capacity(existing.len() + incoming.len());
+    let mut left = existing.into_iter().peekable();
+    let mut right = incoming.into_iter().peekable();
+    loop {
+        let take_left = match (left.peek(), right.peek()) {
+            (Some(a), Some(b)) => a.seeds >= b.seeds,
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => break,
+        };
+        if take_left {
+            if let Some(result) = left.next() {
+                merged.push(result);
+            }
+        } else if let Some(result) = right.next() {
+            merged.push(result);
+        }
+    }
+    dedupe_results(merged)
+}
+
 /// Remove duplicate torrents (same magnet infohash or same normalized link),
 /// keeping the first occurrence position and the entry with the most seeds.
 /// Alternative providers are preserved in `extra_sources`; a magnet link is
@@ -213,24 +264,33 @@ pub fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
             if result.seeds > existing.seeds {
                 let mut winner = result;
                 let previous = existing.clone();
-                let previous_is_magnet = is_magnet(&previous.link);
-                winner.extra_sources.push(DuplicateSource {
-                    engine: previous.engine.clone(),
-                    engine_name: previous.engine_name.clone(),
-                    link: previous.link.clone(),
-                    seeds: previous.seeds,
-                    leech: previous.leech,
-                });
-                for extra in previous.extra_sources.clone() {
-                    if !winner.extra_sources.iter().any(|e| e.link == extra.link) {
-                        winner.extra_sources.push(extra);
-                    }
+                let promote_magnet = !is_magnet(&winner.link) && is_magnet(&previous.link);
+                if promote_magnet {
+                    let winner_source = DuplicateSource {
+                        engine: winner.engine.clone(),
+                        engine_name: winner.engine_name.clone(),
+                        link: winner.link.clone(),
+                        seeds: winner.seeds,
+                        leech: winner.leech,
+                    };
+                    push_extra_source(&mut winner, winner_source);
+                    winner.link = previous.link.clone();
+                    winner.engine = previous.engine.clone();
+                    winner.engine_name = previous.engine_name.clone();
+                } else {
+                    push_extra_source(
+                        &mut winner,
+                        DuplicateSource {
+                            engine: previous.engine.clone(),
+                            engine_name: previous.engine_name.clone(),
+                            link: previous.link.clone(),
+                            seeds: previous.seeds,
+                            leech: previous.leech,
+                        },
+                    );
                 }
-                if !is_magnet(&winner.link) && previous_is_magnet {
-                    // Keep the magnet as the usable primary link.
-                    winner.link = previous.link;
-                    winner.engine = previous.engine;
-                    winner.engine_name = previous.engine_name;
+                for extra in previous.extra_sources {
+                    push_extra_source(&mut winner, extra);
                 }
                 *existing = winner;
             } else {
@@ -241,13 +301,8 @@ pub fn dedupe_results(results: Vec<SearchResult>) -> Vec<SearchResult> {
                     seeds: result.seeds,
                     leech: result.leech,
                 };
-                if !existing
-                    .extra_sources
-                    .iter()
-                    .any(|e| e.link == candidate.link)
-                    && existing.engine != candidate.engine
-                {
-                    existing.extra_sources.push(candidate);
+                if existing.engine != candidate.engine {
+                    push_extra_source(existing, candidate);
                 }
             }
         } else {

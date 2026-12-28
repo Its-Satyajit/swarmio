@@ -4124,7 +4124,11 @@ impl AppCoordinator {
                             report.error
                         ),
                     );
-                    self.state.search.results.extend(results);
+                    // Streaming engines merge into the already-arrived set,
+                    // deduplicated and seed-sorted so fast sources stay ahead.
+                    let existing = std::mem::take(&mut self.state.search.results);
+                    self.state.search.results =
+                        crate::search::results::merge_streamed_results(existing, results);
                     if let Some(existing) = self
                         .state
                         .search

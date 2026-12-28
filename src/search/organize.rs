@@ -6,7 +6,7 @@ use crate::core::state::{
     DiscoverAudioLanguage, DiscoverSizeFilter, ResultInspection, SearchSort, now_unix,
 };
 use crate::media::VideoCategory;
-use crate::search::SearchResult;
+use crate::search::{DuplicateSource, SearchResult};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -19,11 +19,7 @@ pub fn result_key(result: &SearchResult) -> String {
 /// Key for a bare link (used before results are parsed).
 #[must_use]
 pub fn link_key(link: &str) -> String {
-    if let Some(hash) = crate::media::infohash_from_magnet(link) {
-        format!("btih:{hash}")
-    } else {
-        format!("link:{}", link.trim())
-    }
+    SearchResult::dedupe_key_for_link(link)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,6 +111,17 @@ pub fn detect_audio_languages(text: &str) -> Vec<DiscoverAudioLanguage> {
     languages
 }
 
+/// Title and inspected video paths that language filters match against.
+fn entry_match_texts(entry: &DiscoverEntry) -> Vec<&str> {
+    let mut texts: Vec<&str> = vec![entry.result.name.as_str()];
+    if let Some(inspection) = entry.inspection.inspection() {
+        for video in &inspection.videos {
+            texts.push(video.relative_path.as_str());
+        }
+    }
+    texts
+}
+
 fn entry_matches_custom_audio_language(entry: &DiscoverEntry, language: &str) -> bool {
     let needles: Vec<String> = language
         .split_whitespace()
@@ -124,32 +131,17 @@ fn entry_matches_custom_audio_language(entry: &DiscoverEntry, language: &str) ->
     if needles.is_empty() {
         return true;
     }
-    let matches = |text: &str| {
+    entry_match_texts(entry).into_iter().any(|text| {
         let tokens = split_release_tokens(text);
         needles.iter().all(|needle| tokens.contains(needle))
-    };
-    if matches(&entry.result.name) {
-        return true;
-    }
-    entry
-        .inspection
-        .inspection()
-        .into_iter()
-        .flat_map(|inspection| inspection.videos.iter())
-        .any(|video| matches(&video.relative_path))
+    })
 }
 
 fn entry_matches_audio_language(entry: &DiscoverEntry, language: DiscoverAudioLanguage) -> bool {
     if language == DiscoverAudioLanguage::Any {
         return true;
     }
-    let mut texts: Vec<&str> = vec![entry.result.name.as_str()];
-    if let Some(inspection) = entry.inspection.inspection() {
-        for video in &inspection.videos {
-            texts.push(video.relative_path.as_str());
-        }
-    }
-    texts
+    entry_match_texts(entry)
         .into_iter()
         .any(|text| detect_audio_languages(text).contains(&language))
 }
@@ -361,6 +353,18 @@ fn age_score(pub_date: Option<i64>, now: i64) -> f64 {
     8.0 * (-age_days / 14.0).exp()
 }
 
+fn push_source(entry: &mut DiscoverEntry, source: DuplicateSource) {
+    let is_primary = entry.result.engine == source.engine && entry.result.link == source.link;
+    let already_extra = entry
+        .result
+        .extra_sources
+        .iter()
+        .any(|existing| existing.engine == source.engine && existing.link == source.link);
+    if !is_primary && !already_extra {
+        entry.result.extra_sources.push(source);
+    }
+}
+
 /// Organize search results into the Discover view.
 ///
 /// `poster_lookup(info_hash)` returns a cached poster path when artwork for
@@ -394,53 +398,36 @@ pub fn organize_results(
     // release twice. Results that could not be inspected have no infohash, so
     // they stay as they are.
     let mut confirmed_pos: HashMap<String, usize> = HashMap::new();
-    let mut seen = 0;
-    while seen < entries.len() {
-        let infohash = match &entries[seen].inspection {
+    let mut deduped: Vec<DiscoverEntry> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let infohash = match &entry.inspection {
             ResultInspection::Confirmed(inspection) | ResultInspection::NoVideo(inspection) => {
                 Some(inspection.info_hash.clone())
             }
             _ => None,
         };
-        if let Some(hash) = infohash.clone()
-            && let Some(&existing_index) = confirmed_pos.get(&hash)
-        {
-            let merged = entries.remove(seen);
-            let existing = &mut entries[existing_index];
-            existing.provider_count += merged.provider_count;
-            let mut add_sources = merged.result.sources();
-            for source in add_sources.drain(..) {
-                if source.link != existing.result.link
-                    && !existing
-                        .result
-                        .extra_sources
-                        .iter()
-                        .any(|e| e.link == source.link)
-                {
-                    existing.result.extra_sources.push(source);
-                }
-            }
-            if merged.result.seeds > existing.result.seeds {
-                let previous = std::mem::replace(&mut existing.result, merged.result);
-                existing.index = merged.index;
-                existing
-                    .result
-                    .extra_sources
-                    .push(crate::search::DuplicateSource {
-                        engine: previous.engine,
-                        engine_name: previous.engine_name,
-                        link: previous.link,
-                        seeds: previous.seeds,
-                        leech: previous.leech,
-                    });
-            }
-            continue;
-        }
         if let Some(hash) = infohash {
-            confirmed_pos.insert(hash, seen);
+            if let Some(&existing_index) = confirmed_pos.get(&hash) {
+                let existing = &mut deduped[existing_index];
+                if entry.result.seeds > existing.result.seeds {
+                    let previous = std::mem::replace(&mut existing.result, entry.result);
+                    existing.index = entry.index;
+                    for source in previous.sources() {
+                        push_source(existing, source);
+                    }
+                } else {
+                    for source in entry.result.sources() {
+                        push_source(existing, source);
+                    }
+                }
+                existing.provider_count = 1 + existing.result.extra_sources.len();
+                continue;
+            }
+            confirmed_pos.insert(hash, deduped.len());
         }
-        seen += 1;
+        deduped.push(entry);
     }
+    let mut entries = deduped;
 
     // 2b. Flag likely duplicates: a different infohash for the same release
     // (re-uploaded) is never merged, but the card warns about it.

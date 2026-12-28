@@ -25,8 +25,9 @@ use crate::search::{SearchPluginManager, SearchResult, is_magnet};
 use crate::torrent::inspect::{InspectOptions, inspect_list_only_blocking};
 use crate::torrent::metadata::TorrentInput;
 use crate::torrent::trackers::{append_magnet_trackers, magnet_trackers};
+use std::collections::BinaryHeap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -44,20 +45,6 @@ pub const EXTERNAL_ARTWORK_INDEX: usize = usize::MAX;
 /// Artwork id suffix for a poster the user supplied as a URL.
 pub const USER_POSTER_SUFFIX: &str = ":art:user-url";
 const INSPECTION_TIMEOUT: Duration = Duration::from_secs(12);
-/// Dead magnet listings (no seeders) rarely resolve; give them less of the
-/// inspection budget so live results are checked sooner.
-const INSPECTION_TIMEOUT_ZERO_SEEDS: Duration = Duration::from_secs(5);
-const INSPECTION_TIMEOUT_LOW_SEEDS: Duration = Duration::from_secs(8);
-
-fn inspection_timeout(seeds: i64) -> Duration {
-    if seeds <= 0 {
-        INSPECTION_TIMEOUT_ZERO_SEEDS
-    } else if seeds < 5 {
-        INSPECTION_TIMEOUT_LOW_SEEDS
-    } else {
-        INSPECTION_TIMEOUT
-    }
-}
 const FETCH_ARTWORK_TIMEOUT: Duration = Duration::from_secs(45);
 const FETCH_SUBTITLE_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_SUBTITLE_BYTES: u64 = 5 * 1024 * 1024;
@@ -78,13 +65,44 @@ impl InspectJob {
     const USER_PRIORITY: i64 = i64::MAX;
 }
 
+/// One queue entry ordered by priority, with enqueue order as the tie-break so
+/// equal-priority jobs still run FIFO.
+struct QueuedInspectJob {
+    priority: i64,
+    sequence: u64,
+    job: InspectJob,
+}
+
+impl PartialEq for QueuedInspectJob {
+    fn eq(&self, other: &Self) -> bool {
+        self.priority == other.priority && self.sequence == other.sequence
+    }
+}
+
+impl Eq for QueuedInspectJob {}
+
+impl PartialOrd for QueuedInspectJob {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for QueuedInspectJob {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.priority
+            .cmp(&other.priority)
+            .then_with(|| other.sequence.cmp(&self.sequence))
+    }
+}
+
 /// A bounded worker pool for metadata inspections belonging to one search
 /// request. New jobs can be pushed while the search is still streaming engine
 /// results; workers wait for work only while the queue has jobs and exit when
 /// it becomes empty.
 pub(crate) struct InspectionPool {
     request_id: u64,
-    queue: Mutex<Vec<InspectJob>>,
+    queue: Mutex<BinaryHeap<QueuedInspectJob>>,
+    next_sequence: AtomicU64,
     cancel: Arc<AtomicBool>,
     active_workers: AtomicUsize,
 }
@@ -93,7 +111,8 @@ impl InspectionPool {
     fn new(request_id: u64) -> Self {
         Self {
             request_id,
-            queue: Mutex::new(Vec::new()),
+            queue: Mutex::new(BinaryHeap::new()),
+            next_sequence: AtomicU64::new(0),
             cancel: Arc::new(AtomicBool::new(false)),
             active_workers: AtomicUsize::new(0),
         }
@@ -103,24 +122,25 @@ impl InspectionPool {
         self.cancel.store(true, Ordering::Relaxed);
     }
 
-    /// Add jobs and keep the queue ordered by priority (stable, so equal
-    /// priorities keep their enqueue order). New high-seed jobs jump ahead of
-    /// lower-seed jobs that are still waiting.
+    /// Add jobs to the priority queue. Higher priorities run first; equal
+    /// priorities keep their enqueue order.
     fn push_jobs(&self, jobs: impl IntoIterator<Item = InspectJob>) {
         if let Ok(mut queue) = self.queue.lock() {
-            queue.extend(jobs);
-            queue.sort_by_key(|job| std::cmp::Reverse(job.priority));
+            for job in jobs {
+                let sequence = self.next_sequence.fetch_add(1, Ordering::Relaxed);
+                queue.push(QueuedInspectJob {
+                    priority: job.priority,
+                    sequence,
+                    job,
+                });
+            }
         }
     }
 
     #[cfg(test)]
     fn pop_job(&self) -> Option<InspectJob> {
         let mut queue = self.queue.lock().ok()?;
-        if queue.is_empty() {
-            None
-        } else {
-            Some(queue.remove(0))
-        }
+        queue.pop().map(|queued| queued.job)
     }
 
     fn queued_len(&self) -> usize {
@@ -128,12 +148,10 @@ impl InspectionPool {
     }
 }
 
-/// Convert the relevance/scoring priority into the integer priority used by
-/// the inspection queue. User-requested inspections still use
+/// Automatic inspections run highest-seed first; on-demand inspections use
 /// [`InspectJob::USER_PRIORITY`] and jump ahead of every automatic job.
-fn inspection_job_priority(query: &str, result: &SearchResult) -> i64 {
-    let score = organize::inspection_priority(query, &result.name, result.seeds);
-    (score * 1000.0).round() as i64
+fn inspection_job_priority(result: &SearchResult) -> i64 {
+    result.seeds.max(0)
 }
 
 fn sanitize_component(value: &str) -> String {
@@ -788,19 +806,49 @@ impl AppCoordinator {
             result.link.hash(&mut hasher);
             result.name.hash(&mut hasher);
             result.seeds.hash(&mut hasher);
+            result.leech.hash(&mut hasher);
             result.size_bytes.hash(&mut hasher);
+            result.pub_date.hash(&mut hasher);
+            result.engine.hash(&mut hasher);
+            result.engine_name.hash(&mut hasher);
+            result.desc_link.hash(&mut hasher);
             result.extra_sources.len().hash(&mut hasher);
+            for source in &result.extra_sources {
+                source.engine.hash(&mut hasher);
+                source.engine_name.hash(&mut hasher);
+                source.link.hash(&mut hasher);
+                source.seeds.hash(&mut hasher);
+                source.leech.hash(&mut hasher);
+            }
         }
         hasher.write_usize(search.inspections.len());
         for (key, inspection) in &search.inspections {
             key.hash(&mut hasher);
-            // Inspection contents are immutable behind their Arc, so the
-            // pointer identifies the value; the discriminant distinguishes the
-            // variants.
             match inspection {
                 ResultInspection::Confirmed(inspection) | ResultInspection::NoVideo(inspection) => {
                     1u8.hash(&mut hasher);
-                    (Arc::as_ptr(inspection) as usize).hash(&mut hasher);
+                    inspection.info_hash.hash(&mut hasher);
+                    inspection.name.hash(&mut hasher);
+                    inspection.total_size.hash(&mut hasher);
+                    inspection.files.len().hash(&mut hasher);
+                    for file in &inspection.files {
+                        file.path.hash(&mut hasher);
+                        file.size.hash(&mut hasher);
+                    }
+                    inspection.videos.len().hash(&mut hasher);
+                    for video in &inspection.videos {
+                        video.relative_path.hash(&mut hasher);
+                    }
+                    inspection
+                        .classification
+                        .primary_category
+                        .as_str()
+                        .hash(&mut hasher);
+                    inspection.classification.title.hash(&mut hasher);
+                    inspection.classification.series_title.hash(&mut hasher);
+                    inspection.classification.year.hash(&mut hasher);
+                    inspection.classification.season.hash(&mut hasher);
+                    inspection.classification.episode.hash(&mut hasher);
                 }
                 ResultInspection::Unavailable(message) => {
                     2u8.hash(&mut hasher);
@@ -965,36 +1013,15 @@ impl AppCoordinator {
         }
     }
 
+    /// In-memory inspection cache only. SQLite reads happen in the inspection
+    /// worker so the UI thread never blocks on the database.
     fn cached_inspection(&mut self, info_hash: &str) -> Option<Inspection> {
-        if let Some(cached) = self.inspections.get(info_hash) {
-            return Some(cached.clone());
-        }
-        let db = Arc::clone(self.library.db()?);
-        match db.load_inspection(info_hash, &self.media_rules) {
-            Ok(Some(inspection)) => {
-                self.inspections
-                    .insert(info_hash.to_owned(), inspection.clone());
-                Some(inspection)
-            }
-            Ok(None) => None,
-            Err(e) => {
-                log("media", format!("failed to read cached inspection: {e}"));
-                None
-            }
-        }
+        self.inspections.get(info_hash).cloned()
     }
 
     fn cache_inspection(&mut self, inspection: &Inspection) {
-        let is_new = !self.inspections.contains_key(&inspection.info_hash);
         self.inspections
             .insert(inspection.info_hash.clone(), inspection.clone());
-        if let Some(db) = self.library.db() {
-            if let Err(e) = db.save_inspection(inspection) {
-                log("media", format!("failed to cache inspection: {e}"));
-            } else if is_new {
-                let _ = db.prune_inspections(MAX_CACHED_INSPECTIONS);
-            }
-        }
     }
 
     fn state_for_inspection(inspection: &Inspection) -> ResultInspection {
@@ -1013,6 +1040,24 @@ impl AppCoordinator {
             .insert(key.to_owned(), Self::state_for_inspection(inspection));
     }
 
+    /// True when the current Discover filters already hide this result, so
+    /// inspecting its metadata would waste a worker and timeout budget.
+    fn result_is_filtered_out(&self, result: &SearchResult) -> bool {
+        let search = &self.state.search;
+        if !self.state.settings.show_adult_content
+            && crate::media::classify::text_looks_adult(&result.name)
+        {
+            return true;
+        }
+        if let Some(engine) = &search.engine
+            && &result.engine != engine
+            && !result.extra_sources.iter().any(|s| &s.engine == engine)
+        {
+            return true;
+        }
+        false
+    }
+
     /// Queue inspection jobs for any newly arrived streamed results. Cached
     /// inspections and torrents already in downloads are reused immediately;
     /// only results inside the revealed window ([`SearchState::results_visible`])
@@ -1027,43 +1072,29 @@ impl AppCoordinator {
         if request_id != self.state.search.request_id {
             return;
         }
-        let mut results = self.state.search.results.clone();
-        // Prioritize results that best match the query (with seeds as a
-        // tiebreaker) so the automatic inspection budget checks the most
-        // promising titles instead of only the highest-seed rows.
-        let query = self.state.search.last_query.clone().unwrap_or_default();
-        results.sort_by(|a, b| {
-            let a_priority = organize::inspection_priority(&query, &a.name, a.seeds);
-            let b_priority = organize::inspection_priority(&query, &b.name, b.seeds);
-            b_priority
-                .partial_cmp(&a_priority)
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| b.seeds.cmp(&a.seeds))
-        });
         let visible = self
             .state
             .search
             .results_visible
             .max(crate::core::state::RESULT_PAGE_SIZE);
+        let total = self.state.search.results.len();
+        let visible_end = visible.min(total);
+        // Only the revealed window is ever inspected; later results stay
+        // Deferred until the user reveals their page. Clone just that page
+        // instead of the whole result list on every streamed engine event.
+        let visible_results = self.state.search.results[..visible_end].to_vec();
         let mut jobs: Vec<InspectJob> = Vec::new();
-        for (rank, result) in results.into_iter().enumerate() {
-            let key = organize::result_key(&result);
+        for result in &visible_results {
+            let key = organize::result_key(result);
+            let already_known = self.state.search.inspections.contains_key(&key);
             let deferred = matches!(
                 self.state.search.inspections.get(&key),
                 Some(ResultInspection::Deferred)
             );
-            if self.state.search.inspections.contains_key(&key) && !deferred {
+            if already_known && !deferred {
                 continue;
             }
-            // When the user reveals another page, only that visible window is
-            // inspected beyond the automatic budget. Automatic streaming
-            // inspection considers the whole result set (up to the budget) in
-            // relevance order so a good match is never stranded by pagination.
-            if user_revealed && rank >= visible {
-                self.state
-                    .search
-                    .inspections
-                    .insert(key, ResultInspection::Deferred);
+            if !user_revealed && self.result_is_filtered_out(result) {
                 continue;
             }
             // 1. Cached inspection for this infohash?
@@ -1106,8 +1137,12 @@ impl AppCoordinator {
                     key,
                     link: result.link.clone(),
                     engine: result.engine.clone(),
-                    priority: inspection_job_priority(&query, &result),
-                    timeout: inspection_timeout(result.seeds),
+                    priority: if user_revealed {
+                        InspectJob::USER_PRIORITY
+                    } else {
+                        inspection_job_priority(result)
+                    },
+                    timeout: INSPECTION_TIMEOUT,
                 });
             } else {
                 self.state
@@ -1115,6 +1150,18 @@ impl AppCoordinator {
                     .inspections
                     .insert(key, ResultInspection::Deferred);
             }
+        }
+        // Anything past the revealed page stays unchecked until revealed.
+        let beyond: Vec<String> = self.state.search.results[visible_end..]
+            .iter()
+            .map(organize::result_key)
+            .filter(|key| !self.state.search.inspections.contains_key(key))
+            .collect();
+        for key in beyond {
+            self.state
+                .search
+                .inspections
+                .insert(key, ResultInspection::Deferred);
         }
         if jobs.is_empty() {
             return;
@@ -1196,12 +1243,12 @@ impl AppCoordinator {
                         let Ok(mut queue) = pool.queue.lock() else {
                             break;
                         };
-                        if queue.is_empty() {
+                        let Some(job) = queue.pop() else {
                             pool.active_workers.fetch_sub(1, Ordering::SeqCst);
                             retired = true;
                             break 'worker;
-                        }
-                        queue.remove(0)
+                        };
+                        job.job
                     };
                     if pool.cancel.load(Ordering::Relaxed) {
                         break;
@@ -1212,7 +1259,7 @@ impl AppCoordinator {
                         &session,
                         &job_opts,
                         &data_dir,
-                        db.clone(),
+                        db.as_ref(),
                         &rules,
                         &job,
                     );
@@ -2810,15 +2857,33 @@ fn run_inspection_job(
     session: &crate::torrent::TorrentSession,
     opts: &InspectOptions,
     data_dir: &Path,
-    db: Option<Arc<crate::persistence::Database>>,
+    db: Option<&Arc<crate::persistence::Database>>,
     rules: &crate::media::MediaRules,
     job: &InspectJob,
 ) -> (InspectionOutcome, Option<PathBuf>) {
+    // Cached inspections live in SQLite; read them here on the worker thread
+    // rather than blocking the UI thread while queuing jobs.
+    if let Some(db) = db
+        && let Some(hash) = infohash_from_magnet(&job.link)
+    {
+        match db.load_inspection(&hash, rules) {
+            Ok(Some(cached)) => {
+                let outcome = if cached.has_video() {
+                    InspectionOutcome::Video(Box::new(cached))
+                } else {
+                    InspectionOutcome::NoVideo(Box::new(cached))
+                };
+                return (outcome, None);
+            }
+            Ok(None) => {}
+            Err(e) => log("media", format!("failed to read cached inspection: {e}")),
+        }
+    }
     let mut prefetched = None;
     let input = if is_magnet(&job.link) {
         TorrentInput::Magnet(job.link.clone())
     } else {
-        let manager = SearchPluginManager::new(data_dir, db);
+        let manager = SearchPluginManager::new(data_dir, db.cloned());
         match manager.download_torrent(&job.engine, &job.link) {
             Ok(path) => {
                 prefetched = Some(path.clone());
@@ -2832,20 +2897,25 @@ fn run_inspection_job(
             }
         }
     };
-    match inspect_list_only_blocking(session, &input, &opts) {
+    let outcome = match inspect_list_only_blocking(session, &input, &opts) {
         Ok(raw) => {
             let inspection = Inspection::from_files(&raw.info_hash, &raw.name, &raw.files, rules);
+            if let Some(db) = db {
+                if let Err(e) = db.save_inspection(&inspection) {
+                    log("media", format!("failed to cache inspection: {e}"));
+                } else {
+                    let _ = db.prune_inspections(MAX_CACHED_INSPECTIONS);
+                }
+            }
             if inspection.has_video() {
-                (InspectionOutcome::Video(Box::new(inspection)), prefetched)
+                InspectionOutcome::Video(Box::new(inspection))
             } else {
-                (InspectionOutcome::NoVideo(Box::new(inspection)), prefetched)
+                InspectionOutcome::NoVideo(Box::new(inspection))
             }
         }
-        Err(error) => (
-            InspectionOutcome::Unavailable(redact_sensitive(&error.to_string())),
-            prefetched,
-        ),
-    }
+        Err(error) => InspectionOutcome::Unavailable(redact_sensitive(&error.to_string())),
+    };
+    (outcome, prefetched)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3377,9 +3447,7 @@ mod tests {
     }
 
     #[test]
-    fn dead_and_low_seed_inspections_get_shorter_timeouts() {
-        assert!(inspection_timeout(0) < inspection_timeout(3));
-        assert!(inspection_timeout(3) < inspection_timeout(50));
-        assert_eq!(inspection_timeout(50), INSPECTION_TIMEOUT);
+    fn inspection_timeout_is_twelve_seconds() {
+        assert_eq!(INSPECTION_TIMEOUT, Duration::from_secs(12));
     }
 }

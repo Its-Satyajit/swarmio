@@ -17,6 +17,7 @@ use gpui::{
     linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba, uniform_list,
 };
 use gpui_icons::LucideIcon;
+use std::rc::Rc;
 
 /// Explains the plugin-free default: the app ships no search engine, does not
 /// recommend one and does not link to any plugin directory. Users supply
@@ -363,7 +364,6 @@ fn discover_empty_state(
                 .py(px(44.0))
                 .rounded(px(theme::RADIUS_LG))
                 .bg(rgba(theme::control_glass()))
-                .backdrop_blur(px(12.0))
                 .border_1()
                 .border_color(rgba(theme::subtle_border()))
                 .child(
@@ -1338,7 +1338,6 @@ impl AppView {
             .p(px(if compact { 16.0 } else { 20.0 }))
             .rounded(px(theme::RADIUS_XL))
             .bg(rgba(theme::glass_strong()))
-            .backdrop_blur(px(20.0))
             .border_1()
             .border_color(rgba(theme::subtle_border()))
             .child(
@@ -1406,11 +1405,16 @@ impl AppView {
         // readable identity column; below that the counts fold into the
         // identity's secondary line.
         let wide = viewport_width >= 1440.0;
-        // Organising every result is the single most expensive thing this
-        // screen could do per frame, so use the cached view. The small clone
-        // below keeps the render helpers' `&SearchState` signatures intact.
-        let summary = self.discover_summary_cached();
         let search = self.coordinator.state().search.chrome();
+        // Organising every result is the single most expensive thing this
+        // screen could do per frame, so use the cached view. While the first
+        // search is still waiting for any result the screen only renders the
+        // skeleton, so skip the summary and its fingerprint entirely.
+        let summary = if search.running && search.results_len == 0 {
+            Rc::new(DiscoverSummary::default())
+        } else {
+            self.discover_summary_cached()
+        };
         let show_adult = self.coordinator.state().settings.show_adult_content;
         let plugins: Vec<InstalledPlugin> = self
             .coordinator
@@ -2031,9 +2035,7 @@ impl AppView {
                     )
                     .child(render_discover_skeleton_list()),
             );
-        } else if let Some(query) = &search.last_query
-            && search.reports_ok
-        {
+        } else if let Some(query) = &search.last_query {
             if summary.checking > 0 {
                 content = content.child(discover_empty_state(
                     "search.checking",

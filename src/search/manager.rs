@@ -1120,9 +1120,26 @@ impl SearchPluginManager {
             .reliability
             .lock()
             .map_or_default(|scores| scores.clone());
+        // Resolve the score once per engine; the sort comparator must not
+        // allocate key strings on every comparison.
+        let engine_scores: HashMap<String, Reliability> = engines
+            .iter()
+            .map(|(engine, _)| {
+                (
+                    engine.clone(),
+                    reliability_lookup(&scores, engine, &category),
+                )
+            })
+            .collect();
+        let score_of = |engine: &str| {
+            engine_scores
+                .get(engine)
+                .copied()
+                .unwrap_or_else(Reliability::neutral)
+        };
         engines.sort_by(|a, b| {
-            let left = reliability_lookup(&scores, &a.0, &category).ordering_key();
-            let right = reliability_lookup(&scores, &b.0, &category).ordering_key();
+            let left = score_of(&a.0).ordering_key();
+            let right = score_of(&b.0).ordering_key();
             right
                 .partial_cmp(&left)
                 .unwrap_or(std::cmp::Ordering::Equal)
@@ -1136,12 +1153,7 @@ impl SearchPluginManager {
         }
         let engine_timeouts: HashMap<String, Duration> = engines
             .iter()
-            .map(|(engine, _)| {
-                (
-                    engine.clone(),
-                    reliability_lookup(&scores, engine, &category).timeout(timeout),
-                )
-            })
+            .map(|(engine, _)| (engine.clone(), score_of(engine).timeout(timeout)))
             .collect();
         let reliability = Arc::clone(&self.reliability);
         let reliability_db = self.db.clone();

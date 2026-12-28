@@ -91,7 +91,6 @@ pub(crate) fn render_discover_skeleton_row(index: usize) -> AnyElement {
         .py(px(7.0))
         .rounded(px(theme::RADIUS_MD))
         .bg(rgba(theme::control_glass()))
-        .backdrop_blur(px(12.0))
         .border_1()
         .border_color(rgba(theme::subtle_border()))
         .child(
@@ -584,7 +583,7 @@ impl AppView {
                     .size(px(11.0))
                     .text_color(rgb(play_fg)),
             )
-            .child(if compact { "Play" } else { "Play now" })
+            .child("Play now")
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.coordinator.execute(Command::SearchOpenResult {
                     link: link.clone(),
@@ -631,7 +630,7 @@ impl AppView {
                     .hover(|style| style.bg(rgb(theme::surface())))
             })
             .tooltip(tooltip_text("Add to library: download without playing"))
-            .child(if compact { "Add" } else { "Add to library" })
+            .child("Add to library")
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.coordinator.execute(Command::SearchOpenResult {
                     link: link_library.clone(),
@@ -814,7 +813,6 @@ impl AppView {
                 .rounded(px(theme::RADIUS_MD))
                 .overflow_hidden()
                 .bg(rgba(theme::control_glass()))
-                .backdrop_blur(px(12.0))
                 .border_1()
                 .border_color(rgba(theme::subtle_border()))
                 .when(hover_error, |el| el.opacity(0.86))
@@ -847,7 +845,6 @@ impl AppView {
             .rounded(px(theme::RADIUS_MD))
             .overflow_hidden()
             .bg(rgba(theme::control_glass()))
-            .backdrop_blur(px(12.0))
             .border_1()
             .border_color(rgba(theme::subtle_border()))
             .when(hover_error, |el| el.opacity(0.86))
