@@ -247,6 +247,16 @@ fn replaced_file_with_stale_record_is_refused() {
     let original_len = std::fs::metadata(&path).unwrap().len();
     std::fs::remove_file(&path).unwrap();
     std::fs::write(&path, vec![0u8; original_len as usize]).unwrap();
+    // Same length, different file. Move the mtime as well: on Windows the
+    // replacement can reuse the deleted file's id within the same timestamp
+    // tick, and then only the timestamp tells the two apart.
+    let moved = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(moved)
+        .unwrap();
     assert!(matches!(
         delete_owned_file(&record),
         DeleteOutcome::Refused(_)

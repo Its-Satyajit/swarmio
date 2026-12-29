@@ -73,14 +73,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # libmpv is linked with -lmpv, SQLite/OpenSSL through pkg-config and
-      # GPUI's X11 backend links libxkbcommon-x11. lld is the linker
-      # .cargo/config.toml asks for. See docs/PACKAGING.md.
+      # Only what the release build links against: libmpv (-lmpv), OpenSSL
+      # (through librqbit), GPUI's X11 backend (libxkbcommon-x11), pkg-config
+      # to find them, and lld, the linker .cargo/config.toml asks for.
+      # SQLite is `bundled`, and the `mpv` command itself is only a test
+      # dependency - both are in the CI job below, not here.
       - name: System packages
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libmpv-dev mpv pkg-config libssl-dev libsqlite3-dev \
+            libmpv-dev pkg-config libssl-dev \
             libxkbcommon-dev libxkbcommon-x11-dev lld
 
       - uses: dtolnay/rust-toolchain@stable

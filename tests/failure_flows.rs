@@ -147,9 +147,13 @@ fn removing_torrent_during_playback_stops_cleanly_and_keeps_files() {
         downloaded_path.exists(),
         "removal without delete_files must keep downloaded data"
     );
-    assert_eq!(
-        std::fs::metadata(&downloaded_path).unwrap().len(),
-        partial_len
+    // The transfer is still running when the torrent is removed, so the file
+    // may legitimately have grown past the snapshot taken above. What is being
+    // checked is that removal kept the bytes rather than truncating them.
+    let kept_len = std::fs::metadata(&downloaded_path).unwrap().len();
+    assert!(
+        kept_len >= partial_len,
+        "removal without delete_files must keep downloaded data ({kept_len} bytes, was {partial_len})"
     );
 
     coordinator.shutdown();
