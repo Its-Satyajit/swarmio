@@ -24,8 +24,8 @@ $arch = switch ($rawArch) {
     "ARM64" { "arm64" }
     default { $rawArch.ToLowerInvariant() }
 }
-if ($arch -ne "x86_64") {
-    throw "release packaging currently supports x86_64 Windows only (detected $arch)"
+if ($arch -notin @("x86_64", "arm64")) {
+    throw "release packaging supports x86_64 and arm64 Windows (detected $arch)"
 }
 $name = "swarmio-$version-windows-$arch"
 $stage = Join-Path "dist" $name

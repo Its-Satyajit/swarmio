@@ -1,9 +1,12 @@
-# Build and publish the Linux and Windows release archives for a version tag.
+# Build and publish the Linux (x86_64 and aarch64) and Windows release archives
+# for a version tag.
 #
 # Push a tag like v0.1.0 (or run this workflow with a tag name) and both
 # scripts in scripts/ run on their native runner; the archives and separate
-# debug symbols (.debug / .pdb) are attached to the GitHub Release for that tag. Linux needs the distro packages below,
-# Windows provisions libmpv itself with scripts/fetch-mpv-windows.ps1.
+# debug symbols (.debug / .pdb) are attached to the GitHub Release for that tag.
+# Linux needs the distro packages below, Windows provisions libmpv itself with
+# scripts/fetch-mpv-windows.ps1. Each architecture is built on its own runner
+# rather than cross-compiled, so the result links the distro's own libmpv.
 name: Release
 
 on:
@@ -15,31 +18,75 @@ on:
         description: "Release tag to publish (e.g. v0.1.0)"
         required: true
 
+# Read-only by default; only the publish job needs to write the release.
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
 
 jobs:
-  linux:
-    name: Package Linux
+  # Seconds, against the ~half hour the two release builds cost: a tag that
+  # disagrees with Cargo.toml would ship a binary that reports the wrong
+  # version, and the updater compares that string against the release tag.
+  preflight:
+    name: Check the tag matches Cargo.toml
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version and tag agree
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          echo "Cargo.toml: $version  tag: $TAG"
+          case "$TAG" in
+            v*) ;;
+            *) echo "error: tag '$TAG' must look like v<version>" >&2; exit 1 ;;
+          esac
+          if [ "$TAG" != "v$version" ]; then
+            echo "error: tag '$TAG' does not match v$version in Cargo.toml" >&2
+            echo "       bump the version first: the app, the updater and the user agent all read it from there" >&2
+            exit 1
+          fi
+
+  linux:
+    name: Package Linux (${{ matrix.arch }})
+    needs: preflight
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-26.04
+          # GitHub-hosted arm64 runner (documented label; there is no
+          # `ubuntu-latest-arm`). `uname -m` there is aarch64, which is the
+          # name package-linux.sh and install-linux.sh both use. Available in
+          # private repositories too since 2026-01-29.
+          - arch: aarch64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
 
       # libmpv is linked with -lmpv, SQLite/OpenSSL through pkg-config and
-      # GPUI's X11 backend links libxkbcommon-x11. See docs/PACKAGING.md.
+      # GPUI's X11 backend links libxkbcommon-x11. lld is the linker
+      # .cargo/config.toml asks for. See docs/PACKAGING.md.
       - name: System packages
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libmpv-dev mpv pkg-config libssl-dev libsqlite3-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev
+            libxkbcommon-dev libxkbcommon-x11-dev lld
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # The cache key includes the runner's architecture, so the two builds do
+      # not share a target directory.
       - uses: Swatinem/rust-cache@v2
 
       - name: Package
@@ -47,15 +94,28 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-package
+          name: linux-package-${{ matrix.arch }}
           path: |
             dist/*.tar.gz
             dist/*.debug
           if-no-files-found: error
 
   windows:
-    name: Package Windows
-    runs-on: windows-2025
+    name: Package Windows (${{ matrix.arch }})
+    needs: preflight
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: windows-2025
+          # GitHub-hosted arm64 Windows runner. scripts/fetch-mpv-windows.ps1
+          # picks the upstream mpv-dev-aarch64 archive and builds an ARM64
+          # import library from it.
+          - arch: arm64
+            runner: windows-11-arm
     defaults:
       run:
         shell: pwsh
@@ -75,7 +135,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: windows-package
+          name: windows-package-${{ matrix.arch }}
           path: |
             dist/*.zip
             dist/*.pdb
@@ -85,6 +145,9 @@ jobs:
     name: Publish GitHub Release
     needs: [linux, windows]
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 

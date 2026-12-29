@@ -1,4 +1,4 @@
-# Install the latest Swarmio release for Windows (x86_64).
+# Install the latest Swarmio release for Windows (x86_64 or arm64).
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
@@ -24,10 +24,8 @@ if (-not $IsWindows -and $env:OS -ne "Windows_NT") {
 $rawArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $arch = switch ($rawArch.ToUpperInvariant()) {
     "AMD64" { "x86_64" }
-    "ARM64" {
-        throw "Windows ARM64 builds are not available yet (no verified ARM64 libmpv package)."
-    }
-    default { throw "unsupported Windows architecture: $rawArch (supported: x86_64)" }
+    "ARM64" { "arm64" }
+    default { throw "unsupported Windows architecture: $rawArch (supported: x86_64, arm64)" }
 }
 
 $tag = $Version.Trim()

@@ -21,14 +21,28 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Least privilege: the checks only read the repository.
+permissions:
+  contents: read
+
+# A new push to the same branch or pull request cancels the run it supersedes.
+# `master` keeps its run: it is the record of what landed there.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+  # CI never reuses an incremental session, and a stale one only bloats the
+  # cache Swatinem/rust-cache saves (the action sets this too; explicit for clarity).
+  CARGO_INCREMENTAL: "0"
 
 jobs:
   checks:
     name: fmt, clippy and tests
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -51,31 +65,41 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      # Only `master` writes the cache back: a pull request's cache is scoped to
+      # its own branch, so uploading a few GB per PR buys nothing and burns the
+      # repository's cache quota. PRs still restore master's cache.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - run: cargo fmt --all -- --check
 
       - name: FFI boundary check
         run: python scripts/check_unsafe_boundary.py
 
-      - run: cargo check --locked --all-targets --all-features
-
+      # clippy type-checks every target and feature set too, so a separate
+      # `cargo check` step only re-did that work under a second compiler
+      # wrapper (the two share no artifacts). Its errors still fail the job.
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
       - run: cargo doc --locked --no-deps --all-features
 
-      # The GPUI test windows and the libmpv instances both go through the
-      # runner's software graphics stack; running 23 of them in parallel on a
-      # 2-core runner once produced a SIGSEGV in the debug_ui binary (same
-      # commit passed on a re-run). Serialise the suites there.
+      # nextest runs one process per test, so the suites that own a libmpv
+      # instance or a GPUI window can be held to one test at a time while the
+      # rest keeps the full thread pool - and the two resource groups run
+      # alongside each other. Sharing those resources across processes is what
+      # turned a parallel debug_ui run into a SIGSEGV once, so the grouping is
+      # not optional: .config/nextest.toml declares it and documents the split.
+      # Measured 1m43s against 3m12s for the serialised suite, 12 cores.
+      - uses: taiki-e/install-action@nextest
+
       - name: Test
-        env:
-          RUST_TEST_THREADS: 1
-        run: cargo test --locked --all-features
+        run: cargo nextest run --locked --all-features
 
   checks-windows:
     name: clippy and tests (Windows)
     runs-on: windows-2025
+    timeout-minutes: 45
     defaults:
       run:
         shell: pwsh
@@ -92,6 +116,8 @@ jobs:
           components: clippy
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       # ffmpeg only generates the media fixtures for the integration tests.
       - name: Install ffmpeg
@@ -106,8 +132,6 @@ jobs:
 
       - name: FFI boundary check
         run: python scripts/check_unsafe_boundary.py
-
-      - run: cargo check --locked --all-targets --all-features
 
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
@@ -133,6 +157,7 @@ jobs:
     if: vars.SWARMIO_VISUAL_GATE == '1'
     needs: checks
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 

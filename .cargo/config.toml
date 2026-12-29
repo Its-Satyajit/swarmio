@@ -5,3 +5,15 @@
 # Linux-only: the Windows MSVC linker rejects `-fuse-ld=lld`.
 [target.'cfg(target_os = "linux")']
 rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+# The same flags the CI job uses, so a clean local run means the same thing.
+# (`--all-features` turns on `frame-profiler`, which `cargo test` needs to see
+# the profiler tests.)
+[alias]
+lint = "clippy --locked --all-targets --all-features -- -D warnings"
+# The runner the workflow uses: 1m43s against 1m55s for `test-all`, and the
+# only one that can run the two resource groups side by side.
+ntest = "nextest run --locked --all-features"
+# Fallback when nextest is not installed; serialises the GPU/mpv suites.
+test-all = "test --locked --all-features"
+doc-check = "doc --locked --no-deps --all-features"

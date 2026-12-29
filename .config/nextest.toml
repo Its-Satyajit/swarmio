@@ -1,0 +1,48 @@
+# cargo-nextest configuration (`cargo nextest run --locked --all-features`).
+#
+# The suites that own a libmpv instance or a GPUI window share the machine's
+# graphics stack, and two of them running at once can take each other down (a
+# SIGSEGV on a 2-core runner, once). They are split into the two resources they
+# actually need and each group runs one test at a time:
+#
+#   gpu  - GPUI test windows / the headless wgpu renderer
+#   mpv  - a libmpv instance (including the torrent pipelines that drive it)
+#
+# The two groups are independent, so they run alongside each other: measured
+# 1m43s against 3m12s for one serial group (12 cores, 542 tests, six runs).
+# Everything else - pure Rust, no window and no mpv - keeps the full thread
+# pool, where most of the test count lives.
+#
+# Keep these filters in sync with the test suites in tests/.
+
+[test-groups]
+gpu = { max-threads = 1 }
+mpv = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = """
+binary(debug_ui)
+| binary(ui_screenshots)
+| binary(frame_budget)
+"""
+test-group = "gpu"
+
+[[profile.default.overrides]]
+filter = """
+binary(software_render)
+| binary(local_playback)
+| binary(streaming)
+| binary(queue_and_playback)
+| binary(media_pipeline)
+| binary(thumbnails)
+| binary(smoke)
+"""
+test-group = "mpv"
+
+[profile.default]
+# A suite that hangs must not hold the run forever: these start real torrents
+# and decode real media.
+slow-timeout = { period = "120s" }
+status-level = "fail"
+final-status-level = "flaky"
+fail-fast = false

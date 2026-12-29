@@ -22,8 +22,14 @@ $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 Set-Location (Join-Path $PSScriptRoot "..")
-if ($env:PROCESSOR_ARCHITECTURE -ne "AMD64" -and $env:PROCESSOR_ARCHITEW6432 -ne "AMD64") {
-    throw "this script provisions the x86_64 Windows libmpv build; architecture $env:PROCESSOR_ARCHITECTURE is not supported"
+
+# Both architectures the app ships for: the archive name and the /MACHINE
+# value for the import library follow the running Windows.
+$hostArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+switch ($hostArch.ToUpperInvariant()) {
+    "AMD64" { $assetPattern = '^mpv-dev-x86_64-\d+.*\.7z$'; $machine = "X64" }
+    "ARM64" { $assetPattern = '^mpv-dev-aarch64-\d+.*\.7z$'; $machine = "ARM64" }
+    default { throw "unsupported Windows architecture: $hostArch (supported: x86_64, arm64)" }
 }
 if (-not $Dest) { $Dest = Join-Path "target" "mpv" }
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
@@ -50,7 +56,7 @@ function Find-VsTool([string]$Name, [string]$Explicit) {
             $msvc = Join-Path $vsPath "VC\Tools\MSVC"
             if (Test-Path $msvc) {
                 $version = Get-ChildItem $msvc -Directory | Sort-Object Name -Descending | Select-Object -First 1
-                foreach ($hostDir in @("Hostx64\x64", "Hostx64\arm64", "Hostx86\x64")) {
+                foreach ($hostDir in @("Hostx64\x64", "Hostx64\arm64", "Hostarm64\arm64", "Hostarm64\x64", "Hostx86\x64")) {
                     $candidate = Join-Path $version.FullName "bin\$hostDir\$Name"
                     if (Test-Path $candidate) { return $candidate }
                 }
@@ -68,9 +74,10 @@ if (-not $Archive) {
     $headers = @{ "User-Agent" = "swarmio-fetch-mpv" }
     if ($env:GITHUB_TOKEN) { $headers["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
     $release = Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest"
-    # Plain x86_64 (not -v3) so the package runs on any 64-bit Windows CPU.
-    $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d+.*\.7z$' } | Select-Object -First 1
-    if (-not $asset) { throw "no mpv-dev-x86_64 archive in the latest release" }
+    # Plain x86_64 (not -v3) so the package runs on any 64-bit Windows CPU;
+    # arm64 has a single build.
+    $asset = $release.assets | Where-Object { $_.name -match $assetPattern } | Select-Object -First 1
+    if (-not $asset) { throw "no $assetPattern archive in the latest release" }
     $Archive = Join-Path $Dest $asset.name
     if (-not (Test-Path $Archive)) {
         Invoke-WebRequest -UseBasicParsing -Headers $headers -Uri $asset.browser_download_url -OutFile $Archive
@@ -112,11 +119,6 @@ $def = Join-Path $Dest "mpv.def"
 $lines = @("LIBRARY libmpv-2.dll", "EXPORTS") + ($names | ForEach-Object { "    $_" })
 Set-Content -Path $def -Value $lines -Encoding ASCII
 
-$machine = switch ($env:PROCESSOR_ARCHITECTURE) {
-    "AMD64" { "X64" }
-    "ARM64" { "ARM64" }
-    default { "X64" }
-}
 & $libTool "/DEF:$def" "/OUT:$implib" "/MACHINE:$machine" "/NOLOGO"
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $implib)) { throw "lib.exe failed to create mpv.lib" }
 

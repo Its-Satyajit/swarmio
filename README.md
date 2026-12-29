@@ -32,7 +32,7 @@ The script downloads the latest release, verifies `SHA256SUMS` and installs to
 `~/.local/bin` with desktop shortcuts under `~/.local/share`. Run it again to
 update. No sudo is required.
 
-### Windows x86_64
+### Windows x86_64 and arm64
 
 ```powershell
 powershell -ExecutionPolicy Bypass -Command "irm https://github.com/Its-Satyajit/swarmio/releases/latest/download/install-windows.ps1 | iex"

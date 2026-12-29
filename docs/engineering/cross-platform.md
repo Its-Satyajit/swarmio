@@ -73,6 +73,24 @@ and included in `SHA256SUMS`; installers only download the archive. Keep the
 fresh clone. `dist/` is generated output and is gitignored. The script does not contact the network beyond Cargo's locked
 build and does not vendor libmpv.
 
+### Architectures
+
+The release workflow builds Linux twice, on `ubuntu-26.04` (x86_64) and
+`ubuntu-26.04-arm` (aarch64), each natively: `uname -m` picks the archive name
+(`swarmio-<version>-linux-x86_64.tar.gz` / `-linux-aarch64.tar.gz`), which is
+what `install-linux.sh` looks for. Native runners instead of cross-compilation
+keep the binary linked against the distribution's own libmpv and the arm64
+build needs no emulation. `lld` is installed explicitly there because
+`.cargo/config.toml` asks for it on every Linux target.
+
+Windows is built the same way, on `windows-2025` (x86_64) and `windows-11-arm`
+(arm64). `scripts/fetch-mpv-windows.ps1` picks the upstream archive that matches
+the runner - `mpv-dev-x86_64-*` or `mpv-dev-aarch64-*` from the same
+shinchiro release - extracts `libmpv-2.dll` and generates `mpv.lib` with
+`/MACHINE:ARM64` or `/MACHINE:X64`, which is the only architecture-dependent
+step. The archive names follow `uname`-style (`…-windows-x86_64.zip`,
+`…-windows-arm64.zip`), and `install-windows.ps1` picks the right one.
+
 ## Package (macOS, draft - untested)
 
 Prerequisites: Rust, `brew install mpv` (libmpv is linked, not bundled), Xcode
