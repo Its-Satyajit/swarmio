@@ -601,14 +601,7 @@ pub struct AppView {
         crate::ui::downloads::DownloadsFilter,
         Rc<crate::ui::downloads::DownloadsData>,
     )>,
-    pub(crate) downloads_list_state: gpui::ListState,
-    pub(crate) downloads_rows_shape: (
-        crate::ui::downloads::DownloadsFilter,
-        bool,
-        bool,
-        usize,
-        u64,
-    ),
+    pub(crate) downloads_list_state: gpui_kit::base::VirtualListScrollHandle,
     pub(crate) discover_filters_open: bool,
     /// Which section of the Discover advanced-filters dialog is showing.
     pub(crate) discover_filters_section: usize,
@@ -617,9 +610,11 @@ pub struct AppView {
     pub(crate) discover_scroll: gpui::ScrollHandle,
     /// Scroll state of the virtualized Discover results grid (used to detect
     /// the bottom for infinite scroll without side effects in row rendering).
-    pub(crate) discover_list_scroll: gpui::UniformListScrollHandle,
+    pub(crate) discover_list_scroll: gpui_kit::base::VirtualListScrollHandle,
     /// Rows of the library page, rendered lazily as they scroll into view.
-    pub(crate) library_list_state: gpui::ListState,
+    pub(crate) library_list_state: gpui_kit::base::VirtualListScrollHandle,
+    /// Rows of the History page, rendered lazily as they scroll into view.
+    pub(crate) history_list_state: gpui_kit::base::VirtualListScrollHandle,
     /// Filtered, sorted library data, rebuilt only when its inputs change.
     pub(crate) library_view_cache: Option<(
         u64,
@@ -629,20 +624,6 @@ pub struct AppView {
         String,
         Rc<crate::ui::library::LibraryData>,
     )>,
-    /// What the current library rows were built from, so the list is only reset
-    /// or remeasured when they actually change.
-    pub(crate) library_rows_shape: (
-        crate::ui::library::LibraryFilter,
-        crate::ui::library::LibrarySource,
-        crate::ui::library::LibrarySort,
-        crate::ui::library::LibraryView,
-        String,
-        usize,
-        usize,
-        usize,
-        usize,
-        bool,
-    ),
     /// Last organised Discover view, keyed by
     /// [`AppCoordinator::discover_summary_fingerprint`]. The Discover screen is
     /// redrawn ~10-30 times a second and organising every result is far too
@@ -1169,32 +1150,14 @@ impl AppView {
             downloads_technical: std::collections::HashSet::new(),
             downloads_compact: false,
             downloads_view_cache: None,
-            downloads_list_state: gpui::ListState::new(0, gpui::ListAlignment::Top, px(120.0)),
-            downloads_rows_shape: (
-                crate::ui::downloads::DownloadsFilter::default(),
-                false,
-                false,
-                0,
-                0,
-            ),
+            downloads_list_state: gpui_kit::base::VirtualListScrollHandle::new(),
             discover_filters_open: false,
             discover_filters_section: 0,
             discover_scroll: gpui::ScrollHandle::new(),
-            discover_list_scroll: gpui::UniformListScrollHandle::new(),
-            library_list_state: gpui::ListState::new(0, gpui::ListAlignment::Top, px(600.0)),
+            discover_list_scroll: gpui_kit::base::VirtualListScrollHandle::new(),
+            library_list_state: gpui_kit::base::VirtualListScrollHandle::new(),
+            history_list_state: gpui_kit::base::VirtualListScrollHandle::new(),
             library_view_cache: None,
-            library_rows_shape: (
-                crate::ui::library::LibraryFilter::All,
-                crate::ui::library::LibrarySource::All,
-                crate::ui::library::LibrarySort::Recent,
-                crate::ui::library::LibraryView::Grid,
-                String::new(),
-                0,
-                0,
-                0,
-                0,
-                false,
-            ),
             discover_cache: None,
             discover_summary_at: None,
             episode_cache: None,

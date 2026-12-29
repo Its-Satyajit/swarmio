@@ -14,6 +14,42 @@ use gpui::{
 use gpui_icons::LucideIcon;
 use std::path::PathBuf;
 
+/// Height of the reserved title box on a poster card (two clamped lines).
+const CARD_TITLE_HEIGHT: f32 = 36.0;
+/// Height of the single metadata line under a poster-card title.
+const CARD_META_HEIGHT: f32 = 16.0;
+/// Height of the action footer row under a poster card.
+const CARD_ACTIONS_HEIGHT: f32 = 28.0;
+/// Inner padding and border of a poster card, each side.
+const CARD_PADDING: f32 = 8.0;
+const CARD_BORDER: f32 = 1.0;
+/// Vertical gap between the poster, the text block and the action row.
+const CARD_GAP: f32 = theme::SPACE_2;
+
+/// Poster area height a card draws inside its padding for a tile of `width`.
+#[must_use]
+pub fn card_poster_height(width: f32, poster_height: f32) -> f32 {
+    let inner_width = (width - CARD_PADDING * 2.0).max(1.0);
+    (poster_height * (inner_width / width.max(1.0)))
+        .round()
+        .max(1.0)
+}
+
+/// Total height of a poster card. The card pins itself to this height so a
+/// virtualized list knows every row's size before it renders one.
+#[must_use]
+pub fn poster_card_height(poster_height: f32) -> f32 {
+    CARD_BORDER * 2.0
+        + CARD_PADDING * 2.0
+        + poster_height
+        + CARD_GAP
+        + CARD_TITLE_HEIGHT
+        + 2.0
+        + CARD_META_HEIGHT
+        + CARD_GAP
+        + CARD_ACTIONS_HEIGHT
+}
+
 /// Make a clickable element keyboard focusable in tree order with the shared
 /// visible focus ring. Call before attaching `.on_click(...)`.
 /// What a media-library item can do right now: it has a live torrent to play,
@@ -435,10 +471,9 @@ pub fn media_poster_card(
     let status_debug_id = format!("{id_string}.status-badge");
     let title = title.into();
     let card_label = title.to_string();
-    let inner_width = (width - 16.0).max(1.0);
-    let poster_height = (poster_height * (inner_width / width.max(1.0)))
-        .round()
-        .max(1.0);
+    let inner_width = (width - CARD_PADDING * 2.0).max(1.0);
+    let poster_height = card_poster_height(width, poster_height);
+    let card_height = poster_card_height(poster_height);
     let has_artwork = matches!(poster, crate::core::state::ArtworkState::Ready(_));
     let preview: AnyElement = match poster {
         crate::core::state::ArtworkState::Pending => {
@@ -498,10 +533,11 @@ pub fn media_poster_card(
         .debug_selector(move || debug_id)
         .flex()
         .flex_col()
-        .gap(px(theme::SPACE_2))
+        .gap(px(CARD_GAP))
         .flex_shrink_0()
         .w(px(width))
-        .p(px(8.0))
+        .h(px(card_height))
+        .p(px(CARD_PADDING))
         .rounded(px(theme::RADIUS_XL))
         .bg(rgba(theme::control_glass()))
         .backdrop_blur(px(12.0))
@@ -613,7 +649,7 @@ pub fn media_poster_card(
                     // across a row of tiles.
                     div()
                         .line_clamp(2)
-                        .min_h(px(36.0))
+                        .h(px(CARD_TITLE_HEIGHT))
                         .text_size(px(theme::TYPE_BODY))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(theme::text()))
@@ -621,6 +657,7 @@ pub fn media_poster_card(
                 )
                 .child(
                     div()
+                        .h(px(CARD_META_HEIGHT))
                         .text_size(px(theme::TYPE_CAPTION))
                         .text_color(rgb(theme::text_muted()))
                         .truncate()
@@ -646,7 +683,7 @@ pub fn card_action_row(primary: Option<AnyElement>, secondary: Vec<AnyElement>) 
         .w_full()
         // Every tile keeps the same action-row height, even when an item shows
         // a text state instead of a button.
-        .min_h(px(28.0))
+        .h(px(CARD_ACTIONS_HEIGHT))
         .when_some(primary, ParentElement::child)
         .child(
             div()

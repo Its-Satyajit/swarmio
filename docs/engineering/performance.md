@@ -51,6 +51,20 @@ histograms for the same 5 s window (and cumulative counters):
 `SWARMIO_DEBUG_BRIDGE=0` turns off the debug bridge and its forced accessibility
 tree, which adds ~0.5–0.9 ms to draw time in debug builds.
 
+## Lists
+
+Every list that can grow with the user's data renders through
+`gpui_kit::base::v_virtual_list` (the GPUI-CE kit's `VirtualList`): Discover
+results, Library rows, Downloads rows and History rows. It builds only the rows
+in view and, unlike GPUI's measuring `List`, it needs each row's size before it
+renders, so a row kind pins its content to a declared height (card poster plus
+text and actions, a table row, a section heading). Change a row's layout and
+its declared height together — the row-height functions in `src/ui/library.rs`,
+`src/ui/downloads.rs` and `src/ui/history.rs` are the ones the list reads.
+
+Settings sections still use GPUI's measuring `List`: their rows hold wrapping
+descriptions, so no static height exists to declare.
+
 ## Deterministic probe
 
 ```sh

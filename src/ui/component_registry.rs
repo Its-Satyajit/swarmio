@@ -2835,6 +2835,14 @@ pub fn lookup(id: &str) -> Option<ComponentMetadata> {
             "search_plugins",
             "Plugin update source URL or local-file status",
         )
+    } else if let Some(rest) = suffix_after(&id, "plugins.", ".copy_source") {
+        crate::search::plugin::validate_engine_name(rest).ok()?;
+        dynamic(
+            &id,
+            "button",
+            "search_plugins",
+            "Copy the plugin download URL to the clipboard",
+        )
     } else if let Some(rest) = suffix_after(&id, "plugins.", ".folder") {
         crate::search::plugin::validate_engine_name(rest).ok()?;
         dynamic(

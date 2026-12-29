@@ -1921,6 +1921,161 @@ fn library_renders_only_the_visible_rows_of_a_large_collection() {
 }
 
 #[test]
+fn library_rows_stack_without_overlapping() {
+    use swarmio::core::state::{DownloadStats, TorrentFileEntry, TorrentStatus, TorrentView};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let (root, mut vcx) = open_app(&tmp);
+
+    const TOTAL: usize = 60;
+    root.update(&mut vcx, |view, cx| {
+        let torrents = &mut view.coordinator_mut().state_mut().torrents;
+        for index in 0..TOTAL {
+            torrents.push(TorrentView {
+                id: format!("row-{index}"),
+                info_hash: format!("{:040x}", index + 1),
+                name: format!("Row Height Entry {index}"),
+                source_reference: format!("magnet:?xt=urn:btih:{:040x}", index + 1),
+                source_engine: None,
+                download_dir: tmp.path().to_path_buf(),
+                status: TorrentStatus::Completed,
+                priority: 0,
+                files: vec![TorrentFileEntry {
+                    file_index: 0,
+                    relative_path: format!("Row Height Entry {index}.mkv"),
+                    size: 1024 * 1024,
+                    selected: true,
+                    is_video: true,
+                }],
+                selected_file: Some(0),
+                stats: DownloadStats {
+                    progress_bytes: 1024 * 1024,
+                    total_bytes: 1024 * 1024,
+                    ..Default::default()
+                },
+                error: None,
+                added_at: 0,
+                updated_at: 0,
+            });
+        }
+        cx.notify();
+    });
+
+    click(&mut vcx, "nav.library");
+    let snap = ui_snapshot(&root, &mut vcx);
+    let mut cards: Vec<(f32, f32)> = snap["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|component| {
+            component["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("library.torrent.") && id.ends_with(".card"))
+        })
+        .filter_map(|component| {
+            let bounds = &component["bounds"];
+            Some((
+                bounds["y"].as_f64()? as f32,
+                bounds["height"].as_f64()? as f32,
+            ))
+        })
+        .collect();
+    cards.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    // Cards in the same grid row share a top edge; only distinct rows stack.
+    let mut rows: Vec<(f32, f32)> = Vec::new();
+    for (top, height) in cards {
+        match rows.last_mut() {
+            Some(last) if (last.0 - top).abs() < 0.5 => last.1 = last.1.max(height),
+            _ => rows.push((top, height)),
+        }
+    }
+    assert!(
+        rows.len() > 1,
+        "the library shows more than one row of cards"
+    );
+    for pair in rows.windows(2) {
+        let (top, height) = pair[0];
+        let (next_top, _) = pair[1];
+        assert!(
+            next_top >= top + height,
+            "library cards overlap: {top}+{height} then {next_top}"
+        );
+    }
+}
+
+#[test]
+fn downloads_rows_stack_without_overlapping() {
+    use swarmio::core::state::{DownloadStats, TorrentFileEntry, TorrentStatus, TorrentView};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let (root, mut vcx) = open_app(&tmp);
+
+    const TOTAL: usize = 60;
+    root.update(&mut vcx, |view, cx| {
+        let torrents = &mut view.coordinator_mut().state_mut().torrents;
+        for index in 0..TOTAL {
+            torrents.push(TorrentView {
+                id: format!("row-dl-{index}"),
+                info_hash: format!("{:040x}", index + 1),
+                name: format!("Row Height Download {index}"),
+                source_reference: format!("magnet:?xt=urn:btih:{:040x}", index + 1),
+                source_engine: None,
+                download_dir: tmp.path().to_path_buf(),
+                status: TorrentStatus::Completed,
+                priority: 0,
+                files: vec![TorrentFileEntry {
+                    file_index: 0,
+                    relative_path: format!("Row Height Download {index}.mkv"),
+                    size: 1024 * 1024,
+                    selected: true,
+                    is_video: true,
+                }],
+                selected_file: Some(0),
+                stats: DownloadStats {
+                    progress_bytes: 1024 * 1024,
+                    total_bytes: 1024 * 1024,
+                    ..Default::default()
+                },
+                error: None,
+                added_at: 0,
+                updated_at: 0,
+            });
+        }
+        cx.notify();
+    });
+
+    click(&mut vcx, "nav.downloads");
+    let snap = ui_snapshot(&root, &mut vcx);
+    let mut rows: Vec<(f32, f32)> = snap["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|component| {
+            component["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("downloads.torrent.") && id.ends_with(".details"))
+        })
+        .filter_map(|component| {
+            let bounds = &component["bounds"];
+            Some((
+                bounds["y"].as_f64()? as f32,
+                bounds["height"].as_f64()? as f32,
+            ))
+        })
+        .collect();
+    rows.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    assert!(rows.len() > 1, "the download list shows more than one row");
+    for pair in rows.windows(2) {
+        let (top, height) = pair[0];
+        let (next_top, _) = pair[1];
+        assert!(
+            next_top >= top + height,
+            "download rows overlap: {top}+{height} then {next_top}"
+        );
+    }
+}
+
+#[test]
 fn downloads_list_renders_only_visible_rows_of_a_large_collection() {
     use swarmio::core::state::{DownloadStats, TorrentFileEntry, TorrentStatus, TorrentView};
 
@@ -9070,4 +9225,59 @@ fn media_details_accepts_a_poster_url_and_rejects_invalid_ones() {
         .as_str()
         .unwrap_or_default();
     assert!(notice.contains("poster image URL"), "{notice:?}");
+}
+
+#[test]
+fn plugin_row_copies_its_download_url() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data_dir = tmp.path().join("data");
+    let download_dir = tmp.path().join("downloads");
+    let source_url = "ftp://example.org/discover.py";
+    {
+        let db = std::sync::Arc::new(
+            swarmio::persistence::Database::open(&data_dir.join("library.sqlite3")).unwrap(),
+        );
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/plugins/discover.py");
+        let mut manager = swarmio::search::SearchPluginManager::new(&data_dir, Some(db));
+        manager
+            .install_file(&fixture, Some(source_url.to_owned()))
+            .expect("install plugin with a download URL");
+    }
+    let coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
+    let mut cx = TestAppContext::single();
+    cx.update(|cx| {
+        register_keybindings(cx);
+        cx.set_reduce_motion(true);
+    });
+    let (root, vcx) =
+        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
+    let mut vcx = vcx.clone();
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    refresh(&mut vcx);
+
+    click(&mut vcx, "nav.plugins");
+    // The download URL lives in the row's detail strip.
+    click(&mut vcx, "plugins.discover.details_toggle");
+    let snap = ui_snapshot(&root, &mut vcx);
+    assert!(
+        has_component(&snap, "plugins.discover.copy_source"),
+        "the plugin row offers a copy button for its download URL"
+    );
+
+    click(&mut vcx, "plugins.discover.copy_source");
+    refresh(&mut vcx);
+    assert_eq!(
+        vcx.read_from_clipboard().and_then(|item| item.text()),
+        Some(source_url.to_owned()),
+        "the copy button puts the plugin download URL on the clipboard"
+    );
+    let snap = ui_snapshot(&root, &mut vcx);
+    let notice = snap["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|component| component["label"].as_str())
+        .any(|label| label.contains("Plugin download URL copied"));
+    assert!(notice, "copying reports what happened");
 }

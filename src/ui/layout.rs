@@ -69,6 +69,14 @@ pub const POSTER_RATIO: f32 = 1.5;
 /// take the same measure once they are redesigned.
 pub const ROW_HEIGHT: f32 = 68.0;
 
+/// Height of one stacked Discover card on a narrow window. The card is pinned
+/// to this height so every row of the virtualized results list has the same
+/// size whatever its title or badge set.
+pub const DISCOVER_COMPACT_ROW_HEIGHT: f32 = 108.0;
+
+/// Bottom padding under each Discover row (card gap inside the list).
+pub const DISCOVER_ROW_GAP: f32 = 8.0;
+
 /// Gap between the columns of a comparison row.
 pub const COLUMN_GAP: f32 = 12.0;
 

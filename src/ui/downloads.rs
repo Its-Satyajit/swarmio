@@ -8,8 +8,9 @@ use crate::ui::widgets::{
     button_with_icon, chip, danger_button_with_icon, empty_state, ghost_button_with_icon, icon,
     icon_only_button, primary_button_with_icon, tooltip_text,
 };
-use gpui::{AnyElement, Context, FontWeight, Window, div, list, prelude::*, px, rgb, rgba};
+use gpui::{AnyElement, Context, FontWeight, Pixels, Window, div, prelude::*, px, rgb, rgba, size};
 use gpui_icons::LucideIcon;
+use gpui_kit::base::v_virtual_list;
 
 /// Fixed desktop column widths for the download list. The identity column
 /// takes whatever is left of the row, so the numeric columns keep the same
@@ -19,8 +20,6 @@ const SPEED_COLUMN: f32 = 104.0;
 const STATUS_COLUMN: f32 = 152.0;
 const ACTIONS_COLUMN: f32 = 248.0;
 const COLUMN_GAP: f32 = 12.0;
-use std::collections::HashSet;
-use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 /// Status filter for the Downloads page.
@@ -281,6 +280,91 @@ pub(crate) struct DownloadsData {
 
 /// Column names rendered directly under each section heading so the labels
 /// sit above the rows they describe. Measures match the row columns exactly.
+/// Heights the virtualized Downloads list declares before it renders a row.
+/// Every row pins its content to these measures, so the declared size and the
+/// drawn row always agree.
+const HEADING_TITLE_HEIGHT: f32 = 26.0;
+const COLUMN_HEADER_HEIGHT: f32 = 22.0;
+/// One download row on a desktop window, in comfortable and compact density.
+const DOWNLOAD_ROW_HEIGHT: f32 = 72.0;
+const DOWNLOAD_ROW_HEIGHT_COMPACT: f32 = 56.0;
+/// The same row on a narrow window, where the columns stack.
+const STACKED_ROW_HEIGHT: f32 = 196.0;
+/// Footer of the expanded options panel.
+const OPTIONS_ACTIONS_HEIGHT: f32 = 36.0;
+const OPTIONS_HINT_HEIGHT: f32 = 34.0;
+const OPTIONS_TOGGLE_HEIGHT: f32 = 36.0;
+const TECHNICAL_PANEL_HEIGHT: f32 = 44.0;
+const ERROR_LINE_HEIGHT: f32 = 18.0;
+
+/// Height of one Downloads row, given the state it draws in. The virtual list
+/// needs this before the row exists, so it reads the same measures the row
+/// pins itself to.
+#[allow(clippy::too_many_arguments)]
+fn downloads_row_height(
+    row: &DownloadsRow,
+    data: &DownloadsData,
+    compact: bool,
+    compact_mode: bool,
+    advanced: bool,
+    technical: bool,
+) -> Pixels {
+    match row {
+        DownloadsRow::Heading { .. } => px(24.0
+            + 12.0
+            + HEADING_TITLE_HEIGHT
+            + if compact { 0.0 } else { COLUMN_HEADER_HEIGHT }),
+        DownloadsRow::Torrent {
+            section,
+            index,
+            last,
+            ..
+        } => {
+            let torrent = match section {
+                DownloadsSection::Active => data.active.get(*index),
+                DownloadsSection::Completed => data.completed.get(*index),
+            };
+            let base = if compact {
+                STACKED_ROW_HEIGHT
+            } else if compact_mode {
+                DOWNLOAD_ROW_HEIGHT_COMPACT
+            } else {
+                DOWNLOAD_ROW_HEIGHT
+            };
+            let options = if advanced {
+                OPTIONS_ACTIONS_HEIGHT
+                    + COLUMN_GAP
+                    + OPTIONS_HINT_HEIGHT
+                    + COLUMN_GAP
+                    + OPTIONS_TOGGLE_HEIGHT
+                    + if technical {
+                        COLUMN_GAP + TECHNICAL_PANEL_HEIGHT
+                    } else {
+                        0.0
+                    }
+            } else {
+                0.0
+            };
+            let error = torrent
+                .filter(|t| t.error.is_some())
+                .map_or(0.0, |_| ERROR_LINE_HEIGHT + COLUMN_GAP);
+            let footer = if advanced || torrent.is_some_and(|t| t.error.is_some()) {
+                12.0
+            } else {
+                0.0
+            };
+            // The row card draws a top border and, on the last row, a bottom one.
+            px(3.0
+                + base
+                + if advanced { COLUMN_GAP } else { 0.0 }
+                + options
+                + error
+                + footer
+                + if *last { 1.0 } else { 0.0 })
+        }
+    }
+}
+
 fn downloads_column_header() -> AnyElement {
     let head = |label: &'static str, width: Option<f32>, end: bool| {
         let mut el = div()
@@ -306,6 +390,7 @@ fn downloads_column_header() -> AnyElement {
         .items_center()
         .gap(px(COLUMN_GAP))
         .w_full()
+        .h(px(COLUMN_HEADER_HEIGHT))
         .px(px(16.0))
         .pb(px(6.0))
         .child(
@@ -352,29 +437,6 @@ fn downloads_rows(active_count: usize, completed_count: usize) -> Vec<DownloadsR
     rows
 }
 
-/// Hash of what can change a download row's height (expanded options and error
-/// lines) so the virtualized list is remeasured only then, not on every stats
-/// tick.
-fn downloads_rows_height_hash(
-    active: &[TorrentView],
-    completed: &[TorrentView],
-    expanded: &HashSet<String>,
-    technical: &HashSet<String>,
-) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    let mut expanded_ids: Vec<&String> = expanded.iter().collect();
-    expanded_ids.sort_unstable();
-    expanded_ids.hash(&mut hasher);
-    let mut technical_ids: Vec<&String> = technical.iter().collect();
-    technical_ids.sort_unstable();
-    technical_ids.hash(&mut hasher);
-    for torrent in active.iter().chain(completed.iter()) {
-        torrent.id.hash(&mut hasher);
-        torrent.error.hash(&mut hasher);
-    }
-    hasher.finish()
-}
-
 struct DownloadsRowData {
     data: Rc<DownloadsData>,
     compact: bool,
@@ -413,6 +475,7 @@ impl DownloadsRowData {
                             .flex()
                             .items_center()
                             .justify_between()
+                            .h(px(HEADING_TITLE_HEIGHT))
                             .child(
                                 div()
                                     .text_size(px(theme::TYPE_SECTION_TITLE))
@@ -734,42 +797,58 @@ impl AppView {
 
         let compact_mode = self.downloads_compact;
         let rows = Rc::new(downloads_rows(data.active.len(), data.completed.len()));
-        let shape = (
-            filter,
-            compact,
-            compact_mode,
-            rows.len(),
-            downloads_rows_height_hash(
-                &data.active,
-                &data.completed,
-                &self.downloads_advanced,
-                &self.downloads_technical,
-            ),
+        // The virtual list owns the scroll and builds only the rows in view.
+        // It needs every row's height up front, so the row model provides it.
+        let row_sizes = Rc::new(
+            rows.iter()
+                .map(|row| {
+                    let (advanced, technical) = match row {
+                        DownloadsRow::Torrent { section, index, .. } => {
+                            let torrent = match section {
+                                DownloadsSection::Active => data.active.get(*index),
+                                DownloadsSection::Completed => data.completed.get(*index),
+                            };
+                            torrent.map_or((false, false), |t| {
+                                (
+                                    self.downloads_advanced.contains(&t.id),
+                                    self.downloads_technical.contains(&t.id),
+                                )
+                            })
+                        }
+                        DownloadsRow::Heading { .. } => (false, false),
+                    };
+                    size(
+                        px(0.0),
+                        downloads_row_height(
+                            row,
+                            &data,
+                            compact,
+                            compact_mode,
+                            advanced,
+                            technical,
+                        ),
+                    )
+                })
+                .collect::<Vec<_>>(),
         );
-        if shape != self.downloads_rows_shape {
-            if self.downloads_list_state.item_count() != rows.len() {
-                self.downloads_list_state.reset(rows.len());
-            } else if !rows.is_empty() {
-                self.downloads_list_state.remeasure_items(0..rows.len());
-            }
-            self.downloads_rows_shape = shape;
-        }
         let row_data = Rc::new(DownloadsRowData { data, compact });
         let row_rows = rows;
-        let view_handle = cx.entity().downgrade();
-        let list = list(
-            self.downloads_list_state.clone(),
-            move |index, _window, cx| {
-                row_rows.get(index).map_or_else(
-                    || div().into_any_element(),
-                    |row| {
-                        view_handle
-                            .update(cx, |view, cx| row_data.render_row(view, row, cx))
-                            .unwrap_or_else(|_| div().into_any_element())
-                    },
-                )
+        let list = v_virtual_list(
+            cx.entity(),
+            "downloads.rows.list",
+            row_sizes,
+            move |view, range, _window, cx| {
+                range
+                    .map(|index| {
+                        row_rows.get(index).map_or_else(
+                            || div().into_any_element(),
+                            |row| row_data.render_row(view, row, cx),
+                        )
+                    })
+                    .collect()
             },
         )
+        .track_scroll(&self.downloads_list_state)
         .flex_1()
         .min_h_0()
         .w_full();
@@ -1265,6 +1344,7 @@ impl AppView {
                 .flex_col()
                 .gap(px(10.0))
                 .w_full()
+                .h(px(STACKED_ROW_HEIGHT))
                 .px(px(14.0))
                 .py(px(12.0))
                 .child(
@@ -1294,7 +1374,11 @@ impl AppView {
                 .w_full()
                 .px(px(16.0))
                 .py(px(if compact_mode { 8.0 } else { 12.0 }))
-                .min_h(px(if compact_mode { 56.0 } else { 72.0 }))
+                .h(px(if compact_mode {
+                    DOWNLOAD_ROW_HEIGHT_COMPACT
+                } else {
+                    DOWNLOAD_ROW_HEIGHT
+                }))
                 .child(identity)
                 .child(progress_column)
                 .when(!compact_mode, |el| el.child(speed_column))
@@ -1329,6 +1413,7 @@ impl AppView {
                 .p_3()
                 .rounded(px(theme::RADIUS_MD))
                 .bg(rgb(theme::elevated()))
+                .h(px(TECHNICAL_PANEL_HEIGHT))
                 .text_size(px(theme::TYPE_CAPTION))
                 .font_family(theme::FONT_MONO)
                 .text_color(rgb(theme::text_muted()))
@@ -1345,6 +1430,7 @@ impl AppView {
                             .flex_wrap()
                             .items_center()
                             .gap_2()
+                            .h(px(OPTIONS_ACTIONS_HEIGHT))
                             .child(Self::priority_stepper(&t.id, priority, automatic, cx))
                             .child(
                                 button_with_icon(
@@ -1385,6 +1471,7 @@ impl AppView {
                     )
                     .child(
                         div()
+                            .h(px(OPTIONS_HINT_HEIGHT))
                             .text_size(px(theme::TYPE_CAPTION))
                             .text_color(rgb(theme::text_muted()))
                             .child(
@@ -1426,6 +1513,7 @@ impl AppView {
             wrapper = wrapper.child(
                 div()
                     .px(px(if compact { 14.0 } else { 16.0 }))
+                    .h(px(ERROR_LINE_HEIGHT))
                     .text_size(px(theme::TYPE_LABEL))
                     .text_color(rgb(theme::danger_text()))
                     .child(err.clone()),

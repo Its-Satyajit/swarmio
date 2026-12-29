@@ -1848,6 +1848,30 @@ impl AppView {
                     .child("Local file - no update source"),
             ),
         };
+        // The source URL is the plugin's download URL, and it is long enough
+        // that selecting it by hand is awkward, so it gets a copy button.
+        let source_line = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .w_full()
+            .min_w_0()
+            .child(source_row)
+            .when_some(plugin.source_url.clone(), |el, url| {
+                el.child(
+                    components::card_icon_action(
+                        format!("plugins.{}.copy_source", plugin.engine),
+                        "Copy download URL",
+                        LucideIcon::Copy,
+                        false,
+                    )
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(url.clone()));
+                        view.coordinator.report_notice("Plugin download URL copied");
+                        cx.notify();
+                    })),
+                )
+            });
 
         let mut categories_block = div()
             .flex()
@@ -2093,7 +2117,7 @@ impl AppView {
             .child(updated_row)
             .child(installed_row)
             .child(categories_block)
-            .child(source_row);
+            .child(source_line);
 
         let details_actions = div()
             .flex()

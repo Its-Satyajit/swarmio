@@ -805,6 +805,7 @@ impl AppView {
                 .accessibility_id(card_accessibility)
                 .debug_selector(move || card_debug)
                 .w_full()
+                .h(px(layout::DISCOVER_COMPACT_ROW_HEIGHT))
                 .flex()
                 .flex_col()
                 .gap(px(8.0))

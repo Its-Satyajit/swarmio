@@ -14,9 +14,10 @@ use crate::ui::theme;
 use crate::ui::widgets::{button_with_icon, icon, tooltip_text};
 use gpui::{
     AnyElement, Context, FontWeight, Role, ScrollHandle, ScrollWheelEvent, Stateful, Window, div,
-    linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba, uniform_list,
+    linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba, size,
 };
 use gpui_icons::LucideIcon;
+use gpui_kit::base::v_virtual_list;
 use std::rc::Rc;
 
 /// Explains the plugin-free default: the app ships no search engine, does not
@@ -559,7 +560,7 @@ impl AppView {
     /// blank until the user scrolls.
     fn reset_discover_scroll(&mut self) {
         self.discover_scroll = ScrollHandle::new();
-        self.discover_list_scroll = gpui::UniformListScrollHandle::new();
+        self.discover_list_scroll = gpui_kit::base::VirtualListScrollHandle::new();
     }
 
     fn run_discover_search(&mut self, cx: &mut Context<Self>) {
@@ -1443,11 +1444,8 @@ impl AppView {
             }));
         let on_results_wheel: WheelListener =
             Box::new(cx.listener(|view, _: &ScrollWheelEvent, _window, cx| {
-                let from_bottom = {
-                    let state = view.discover_list_scroll.0.borrow();
-                    let handle = &state.base_handle;
-                    handle.max_offset().y + handle.offset().y
-                };
+                let handle = &view.discover_list_scroll;
+                let from_bottom = handle.max_offset().y + handle.offset().y;
                 if from_bottom <= px(INFINITE_SCROLL_MARGIN) {
                     view.coordinator.execute(Command::SearchShowMoreResults);
                     cx.notify();
@@ -1946,41 +1944,49 @@ impl AppView {
             let busy = search.handoff_pending.is_some();
             let row_entries = entries;
             let page_entries = entry_count;
-            let view_handle = cx.entity().downgrade();
-            let results_rows = uniform_list(
+            // Every Discover row is the same height, so the virtual list owns
+            // exactly one size per row and the wheel listener sits on the
+            // wrapper that also owns the scroll wheel.
+            let row_height = px(if compact {
+                layout::DISCOVER_COMPACT_ROW_HEIGHT + layout::DISCOVER_ROW_GAP
+            } else {
+                layout::ROW_HEIGHT + layout::DISCOVER_ROW_GAP
+            });
+            let row_sizes = Rc::new(vec![size(px(0.0), row_height); page_entries]);
+            let results_rows = v_virtual_list(
+                cx.entity(),
                 "search.results_grid",
-                page_entries,
-                move |range, _window, cx| {
-                    let mut rows = Vec::with_capacity(range.len());
-                    let updated =
-                        view_handle.update(cx, |view, cx| {
-                            for row in range {
-                                let entry = &row_entries.entries[row];
-                                rows.push(
-                                    div()
-                                        .id(format!("search.results.row.{row}"))
-                                        .debug_selector({
-                                            let id = format!("search.results.row.{row}");
-                                            move || id
-                                        })
-                                        .pb(px(8.0))
-                                        .w_full()
-                                        .child(view.render_discover_result_row(
-                                            entry, busy, compact, wide, cx,
-                                        ))
-                                        .into_any_element(),
-                                );
-                            }
-                        });
-                    debug_assert!(updated.is_ok(), "the view is available while rows render");
-                    rows
+                row_sizes,
+                move |view, range, _window, cx| {
+                    range
+                        .map(|row| {
+                            let entry = &row_entries.entries[row];
+                            let id = format!("search.results.row.{row}");
+                            div()
+                                .id(id.clone())
+                                .debug_selector(move || id)
+                                .pb(px(layout::DISCOVER_ROW_GAP))
+                                .w_full()
+                                .child(
+                                    view.render_discover_result_row(entry, busy, compact, wide, cx),
+                                )
+                                .into_any_element()
+                        })
+                        .collect()
                 },
             )
             .track_scroll(&self.discover_list_scroll)
-            .on_scroll_wheel(on_results_wheel)
             .flex_1()
             .min_h_0()
             .w_full();
+            let results_rows = div()
+                .on_scroll_wheel(on_results_wheel)
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(results_rows);
             let column_header = if compact {
                 None
             } else {

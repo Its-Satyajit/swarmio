@@ -12,9 +12,10 @@ use crate::ui::widgets::{
     tooltip_text,
 };
 use gpui::{
-    AnyElement, Context, FontWeight, ObjectFit, Window, div, img, list, prelude::*, px, rgb, rgba,
+    AnyElement, Context, FontWeight, ObjectFit, Window, div, img, prelude::*, px, rgb, rgba, size,
 };
 use gpui_icons::LucideIcon;
+use gpui_kit::base::v_virtual_list;
 use std::rc::Rc;
 
 /// Which media categories the Library shows.
@@ -562,48 +563,33 @@ impl AppView {
             counts.7,
             counts.8,
         ));
-        // Resetting the list every frame throws away its scroll position, so
-        // only reset when the rows themselves change and remeasure in place
-        // when the same rows are laid out differently (view mode, filter).
-        let shape = (
-            filter,
-            source,
-            sort,
-            view_mode,
-            query.clone(),
-            rows.len(),
-            counts.3,
-            counts.4,
-            counts.5,
-            raw_open,
+        // The virtual list owns the scroll and builds only the rows in view.
+        // It needs every row's height up front, so the row data models it.
+        let row_sizes = Rc::new(
+            rows.iter()
+                .enumerate()
+                .map(|(index, row)| size(px(0.0), px(data.row_height(row, index == 0))))
+                .collect::<Vec<_>>(),
         );
-        if shape != self.library_rows_shape {
-            if self.library_list_state.item_count() != rows.len() {
-                self.library_list_state.reset(rows.len());
-            } else if !rows.is_empty() {
-                self.library_list_state.remeasure_items(0..rows.len());
-            }
-            self.library_rows_shape = shape;
-        }
         let data = Rc::new(data);
-        let row_data = data;
+        let row_data = Rc::clone(&data);
         let row_rows = rows;
-        let view_handle = cx.entity().downgrade();
-        let list = list(
-            self.library_list_state.clone(),
-            move |index, _window, cx| {
-                row_rows.get(index).map_or_else(
-                    || div().into_any_element(),
-                    |row| {
-                        view_handle
-                            .update(cx, |view, cx| {
-                                row_data.render_row(view, row, index == 0, cx)
-                            })
-                            .unwrap_or_else(|_| div().into_any_element())
-                    },
-                )
+        let list = v_virtual_list(
+            cx.entity(),
+            "library.rows.list",
+            row_sizes,
+            move |view, range, _window, cx| {
+                range
+                    .map(|index| {
+                        row_rows.get(index).map_or_else(
+                            || div().into_any_element(),
+                            |row| row_data.render_row(view, row, index == 0, cx),
+                        )
+                    })
+                    .collect()
             },
         )
+        .track_scroll(&self.library_list_state)
         .flex_1()
         .min_h_0()
         .w_full();
@@ -667,6 +653,7 @@ impl AppView {
                 .items_center()
                 .justify_center()
                 .gap_3()
+                .h(px(FIRST_RUN_PANEL_HEIGHT))
                 .py(px(34.0))
                 .px_4()
                 .rounded(px(theme::RADIUS_LG))
@@ -720,6 +707,7 @@ impl AppView {
             .child(
                 div().flex().items_center().justify_between().child(
                     div()
+                        .h(px(HEADING_LINE_HEIGHT))
                         .text_lg()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(theme::text()))
@@ -751,6 +739,7 @@ impl AppView {
                 .justify_between()
                 .gap_3()
                 .w_full()
+                .h(px(RAW_TOGGLE_HEIGHT))
                 .p_3()
                 .rounded(px(theme::RADIUS_MD))
                 .bg(rgb(theme::surface()))
@@ -1389,6 +1378,7 @@ fn compact_empty_panel(title: &str, body: &str) -> AnyElement {
         .items_center()
         .justify_center()
         .gap_2()
+        .h(px(EMPTY_PANEL_HEIGHT))
         .py(px(28.0))
         .px_4()
         .rounded(px(theme::RADIUS_LG))
@@ -1638,7 +1628,66 @@ pub(crate) struct LibraryRowData {
     columns: usize,
 }
 
+/// Heights the virtualized Library list needs before it renders a row. Every
+/// row kind pins its content to these measures, so the declared size and the
+/// drawn row always agree.
+const HEADING_LINE_HEIGHT: f32 = 26.0;
+const HEADING_SUBTITLE_HEIGHT: f32 = 20.0;
+const HEADING_SUBTITLE_GAP: f32 = 4.0;
+/// One-line panel under a section that has nothing to show.
+const EMPTY_PANEL_HEIGHT: f32 = 104.0;
+/// Gap between the media section heading and its panel.
+const EMPTY_PANEL_GAP: f32 = 16.0;
+/// First-run panel with its icon, title, body and two actions.
+const FIRST_RUN_PANEL_HEIGHT: f32 = 252.0;
+/// The raw-torrents disclosure bar.
+const RAW_TOGGLE_HEIGHT: f32 = 68.0;
+/// One card in list view: poster tile plus its padding and borders.
+const LIST_ROW_HEIGHT: f32 = 106.0;
+/// The same row on a narrow window, where the card stacks vertically.
+const COMPACT_LIST_ROW_HEIGHT: f32 = 232.0;
+
 impl LibraryRowData {
+    /// Height of one row, used as the virtual list's item size.
+    fn row_height(&self, row: &LibraryRow, first_row: bool) -> f32 {
+        let (top, bottom) = row_padding(row, first_row);
+        let content = match row {
+            LibraryRow::Heading { subtitle, .. } => {
+                HEADING_LINE_HEIGHT
+                    + if subtitle.is_some() {
+                        HEADING_SUBTITLE_GAP + HEADING_SUBTITLE_HEIGHT
+                    } else {
+                        0.0
+                    }
+            }
+            LibraryRow::Marker { .. } => 0.0,
+            LibraryRow::MediaEmpty { first_run } => {
+                HEADING_LINE_HEIGHT
+                    + EMPTY_PANEL_GAP
+                    + if *first_run {
+                        FIRST_RUN_PANEL_HEIGHT
+                    } else {
+                        EMPTY_PANEL_HEIGHT
+                    }
+            }
+            LibraryRow::SectionEmpty { .. } => EMPTY_PANEL_HEIGHT,
+            LibraryRow::RawTorrentsToggle { .. } => RAW_TOGGLE_HEIGHT,
+            LibraryRow::Cards { .. } => match self.view_mode {
+                LibraryView::List => {
+                    if self.compact {
+                        COMPACT_LIST_ROW_HEIGHT
+                    } else {
+                        LIST_ROW_HEIGHT
+                    }
+                }
+                LibraryView::Grid => components::poster_card_height(
+                    components::card_poster_height(self.card_width, self.poster_height),
+                ),
+            },
+        };
+        top + content + bottom
+    }
+
     fn len_of(&self, kind: LibraryCardKind) -> usize {
         match kind {
             LibraryCardKind::Movies => self.data.media.movies.len(),
@@ -1660,14 +1709,7 @@ impl LibraryRowData {
         let element = self.render_row_inner(view, row, first_row, cx);
         // The list stacks rows flush, so the spacing the sections used to get
         // from their container gap is applied per row instead.
-        let (top, bottom) = match row {
-            LibraryRow::Heading { .. } => (if first_row { 0.0 } else { 20.0 }, 12.0),
-            LibraryRow::MediaEmpty { .. } => (0.0, 16.0),
-            LibraryRow::Cards { .. } => (0.0, 16.0),
-            LibraryRow::SectionEmpty { .. } => (0.0, 16.0),
-            LibraryRow::RawTorrentsToggle { .. } => (0.0, 16.0),
-            LibraryRow::Marker { .. } => (0.0, 0.0),
-        };
+        let (top, bottom) = row_padding(row, first_row);
         div()
             .w_full()
             .pt(px(top))
@@ -1692,8 +1734,9 @@ impl LibraryRowData {
                 title,
                 subtitle,
             } => {
-                let heading = div().flex().flex_col().gap_1().child(
+                let heading = div().flex().flex_col().child(
                     div()
+                        .h(px(HEADING_LINE_HEIGHT))
                         .text_size(px(theme::TYPE_SECTION_TITLE))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(theme::text()))
@@ -1702,6 +1745,8 @@ impl LibraryRowData {
                 let heading = match subtitle {
                     Some(subtitle) => heading.child(
                         div()
+                            .mt(px(HEADING_SUBTITLE_GAP))
+                            .h(px(HEADING_SUBTITLE_HEIGHT))
                             .text_xs()
                             .text_color(rgb(theme::text_muted()))
                             .child(subtitle.clone()),
@@ -1853,6 +1898,11 @@ impl LibraryRowData {
             // panel even though every row is built separately.
             let mut cell = div()
                 .w_full()
+                .h(px(if self.compact {
+                    COMPACT_LIST_ROW_HEIGHT
+                } else {
+                    LIST_ROW_HEIGHT
+                }))
                 .bg(rgb(theme::surface()))
                 .border_l_1()
                 .border_r_1()
@@ -1877,6 +1927,19 @@ impl LibraryRowData {
             .flex_shrink_0()
             .children(cells)
             .into_any_element()
+    }
+}
+
+/// Row spacing above and below a Library row, shared by the row renderer and
+/// the height model the virtual list is given.
+fn row_padding(row: &LibraryRow, first_row: bool) -> (f32, f32) {
+    match row {
+        LibraryRow::Heading { .. } => (if first_row { 0.0 } else { 20.0 }, 12.0),
+        LibraryRow::MediaEmpty { .. } => (0.0, 16.0),
+        LibraryRow::Cards { .. } => (0.0, 16.0),
+        LibraryRow::SectionEmpty { .. } => (0.0, 16.0),
+        LibraryRow::RawTorrentsToggle { .. } => (0.0, 16.0),
+        LibraryRow::Marker { .. } => (0.0, 0.0),
     }
 }
 
