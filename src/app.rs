@@ -495,6 +495,18 @@ impl Render for PluginTrustPanel {
     }
 }
 
+/// The confirm dialog's body, as a view of its own so the kit's dialog layer
+/// has a stable entity to render each frame.
+struct ConfirmPanel {
+    app: Entity<AppView>,
+}
+
+impl Render for ConfirmPanel {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.app.update(cx, AppView::render_confirmation_dialog)
+    }
+}
+
 /// The Add Video dialog's body, as a view of its own so the kit's dialog layer
 /// has a stable entity to render each frame.
 struct AddVideoPanel {
@@ -539,7 +551,10 @@ pub struct AppView {
     /// Whether the kit's dialog is mounted for the pending plugin install.
     plugin_trust_dialog_shown: bool,
     pub(crate) pending_confirmation: Option<DestructiveAction>,
-    pub(crate) confirm_presence: crate::ui::animation::transitions::DialogPresence,
+    /// Whether the confirm dialog is open (the kit mounts the layer).
+    confirm_open: bool,
+    /// Whether the kit's dialog is mounted for the confirm dialog.
+    confirm_dialog_shown: bool,
     /// A confirmed restore is running; the dialog stays open until the
     /// coordinator clears `backup_restoring`.
     pub(crate) restore_in_dialog: bool,
@@ -1082,7 +1097,8 @@ impl AppView {
             pending_plugin_install: None,
             plugin_trust_dialog_shown: false,
             pending_confirmation: None,
-            confirm_presence: crate::ui::animation::transitions::DialogPresence::default(),
+            confirm_open: false,
+            confirm_dialog_shown: false,
             restore_in_dialog: false,
             confirm_input,
             confirm_cancel_focus,
@@ -1707,7 +1723,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         self.pending_confirmation = Some(action);
-        self.confirm_presence.open();
+        self.confirm_open = true;
         self.confirm_focus_pending = true;
         self.confirm_clear_pending = true;
         cx.notify();
@@ -1717,7 +1733,7 @@ impl AppView {
         if self.restore_in_dialog {
             return;
         }
-        if self.confirm_presence.is_closing() {
+        if !self.confirm_open {
             return;
         }
         window.focus(&self.focus_handle, cx);
@@ -1725,31 +1741,10 @@ impl AppView {
     }
 
     fn begin_confirm_exit(&mut self, cx: &mut Context<Self>) {
-        let Some(epoch) = self.confirm_presence.begin_close() else {
-            return;
-        };
+        self.confirm_open = false;
+        self.pending_confirmation = None;
+        self.confirm_focus_pending = false;
         cx.notify();
-        if cx.reduce_motion() {
-            if self.confirm_presence.finish_close(epoch) {
-                self.pending_confirmation = None;
-                self.confirm_focus_pending = false;
-                cx.notify();
-            }
-            return;
-        }
-        cx.spawn(async move |view, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(180))
-                .await;
-            let _ = view.update(cx, |view, cx| {
-                if view.confirm_presence.finish_close(epoch) {
-                    view.pending_confirmation = None;
-                    view.confirm_focus_pending = false;
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
     }
 
     fn confirm_pending_action(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1775,7 +1770,7 @@ impl AppView {
             cx.notify();
             return;
         }
-        if self.confirm_presence.is_closing() {
+        if !self.confirm_open {
             return;
         }
         self.confirm_focus_pending = false;
@@ -1785,15 +1780,45 @@ impl AppView {
         cx.notify();
     }
 
-    fn render_confirmation_dialog(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// Mount or unmount the kit's dialog to match the confirm state.
+    fn sync_confirm_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::component::WindowExt as _;
+        let should_open = self.pending_confirmation.is_some();
+        if should_open && !self.confirm_dialog_shown {
+            self.confirm_dialog_shown = true;
+            let app = cx.entity();
+            window.open_dialog(cx, move |dialog, _window, cx| {
+                let panel = cx.new(|_| ConfirmPanel { app: app.clone() });
+                dialog
+                    .close_button(false)
+                    .overlay_closable(false)
+                    .width(px(520.0))
+                    .child(panel)
+            });
+        } else if should_open && self.confirm_dialog_shown && !window.has_active_dialog(cx) {
+            // The kit's layer dismissed it (Escape, backdrop): drop the state
+            // with it so the next open starts clean.
+            self.confirm_dialog_shown = false;
+            self.pending_confirmation = None;
+            self.confirm_focus_pending = false;
+        } else if !should_open && self.confirm_dialog_shown {
+            self.confirm_dialog_shown = false;
+            if window.has_active_dialog(cx) {
+                window.close_dialog(cx);
+            }
+        }
+    }
+
+    fn render_confirmation_dialog(&mut self, cx: &mut Context<Self>) -> AnyElement {
         use crate::ui::theme;
-        let closing = self.confirm_presence.is_closing();
         if self.restore_in_dialog && !self.coordinator.state().backup_restoring {
             self.restore_in_dialog = false;
             self.pending_confirmation = None;
-            self.confirm_presence.force_close();
+            self.confirm_open = false;
         }
-        let action = self.pending_confirmation.clone()?;
+        let Some(action) = self.pending_confirmation.clone() else {
+            return div().into_any_element();
+        };
         let title = action.title();
         let body = action.body();
         let detail = action.detail();
@@ -2027,36 +2052,7 @@ impl AppView {
                 .child(cancel)
                 .child(accept),
         );
-        Some(
-            div()
-                .id("confirm.overlay")
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .p_6()
-                .bg(rgba(theme::scrim()))
-                .occlude()
-                .child(
-                    dialog.with_animation(
-                        if closing {
-                            "confirm.dialog.exit"
-                        } else {
-                            "confirm.dialog.enter"
-                        },
-                        Animation::new(Duration::from_millis(if closing { 180 } else { 220 }))
-                            .with_easing(gpui::ease_out_quint()),
-                        move |el, delta| {
-                            let value = if closing { 1.0 - delta } else { delta };
-                            el.opacity(value.clamp(0.0, 1.0))
-                        },
-                    ),
-                )
-                .into_any_element(),
-        )
+        dialog.into_any_element()
     }
 
     /// Mount or unmount the kit's dialog to match the Add Video state.
@@ -2080,6 +2076,10 @@ impl AppView {
             window.defer(cx, move |window, cx| {
                 input.update(cx, |input, cx| input.focus(window, cx));
             });
+        } else if should_open && self.add_video_dialog_shown && !window.has_active_dialog(cx) {
+            // Dismissed from the layer itself (Escape).
+            self.add_video_dialog_shown = false;
+            self.add_video_open = false;
         } else if !should_open && self.add_video_dialog_shown {
             self.add_video_dialog_shown = false;
             if window.has_active_dialog(cx) {
@@ -3568,11 +3568,7 @@ impl Render for AppView {
         if let Some(dialog) = self.render_media_details_overlay(cx) {
             root = root.child(dialog);
         }
-        if self.confirm_presence.is_open()
-            && let Some(dialog) = self.render_confirmation_dialog(cx)
-        {
-            root = root.child(dialog);
-        }
+        self.sync_confirm_dialog(window, cx);
         if self.drag_overlay {
             root = root.child(self.render_drop_overlay());
         }
