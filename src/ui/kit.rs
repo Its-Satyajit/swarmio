@@ -117,6 +117,51 @@ pub fn text_field(
     text_field_with(state, id, placeholder, cx, None, 34.0, None)
 }
 
+/// The plugin URL field: a plain field that turns pasted or typed line breaks
+/// into commas, so a list pasted one URL per line stays a list.
+pub fn url_list_field(
+    state: &Entity<InputState>,
+    id: &'static str,
+    placeholder: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
+    let paste_state = state.clone();
+    text_field_decorated(state, id, placeholder, cx, None, 34.0, None, move |field| {
+        let state = paste_state.clone();
+        field.on_paste(move |item, window, cx| {
+            let Some(text) = item.text() else {
+                return false;
+            };
+            let list = text
+                .split(['\n', '\r', ','])
+                .map(str::trim)
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(",");
+            state.update(cx, |input, cx| input.set_value(list, window, cx));
+            true
+        })
+    })
+    .on_key_down({
+        let state = state.clone();
+        move |event, window, cx| {
+            let is_newline = event.keystroke.key == "enter"
+                || event
+                    .keystroke
+                    .key_char
+                    .as_deref()
+                    .is_some_and(|c| c == "\n" || c == "\r");
+            if !is_newline {
+                return;
+            }
+            state.update(cx, |input, cx| {
+                let value = input.value().to_string();
+                input.set_value(format!("{value},"), window, cx);
+            });
+        }
+    })
+}
+
 /// The large Discover search field: 52px, a magnifier and a hint chip on the
 /// right.
 pub fn search_field_large(
@@ -158,6 +203,31 @@ fn text_field_with(
     height: f32,
     suffix: Option<gpui::AnyElement>,
 ) -> Stateful<Div> {
+    text_field_decorated(
+        state,
+        id,
+        placeholder,
+        cx,
+        leading,
+        height,
+        suffix,
+        |field| field,
+    )
+}
+
+/// The same field with one more builder call on the kit input, for a field
+/// that needs its own paste or content-type behaviour.
+#[allow(clippy::too_many_arguments)]
+fn text_field_decorated(
+    state: &Entity<InputState>,
+    id: &'static str,
+    placeholder: &'static str,
+    cx: &App,
+    leading: Option<LucideIcon>,
+    height: f32,
+    suffix: Option<gpui::AnyElement>,
+    decorate: impl Fn(Input) -> Input,
+) -> Stateful<Div> {
     use gpui::Focusable as _;
     let focus = state.read(cx).focus_handle(cx);
     let value = state.read(cx).value();
@@ -183,6 +253,7 @@ fn text_field_with(
     if let Some(suffix) = suffix {
         field = field.suffix(suffix);
     }
+    let field = decorate(field);
     div()
         .id(id)
         .role(Role::TextInput)

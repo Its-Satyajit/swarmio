@@ -7,7 +7,7 @@ use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::text_field;
 use crate::ui::player::{PlayerAction, PlayerMenu, UP_NEXT_DELAY, UpNext};
 use crate::ui::player_controls::PlayerControlsState;
-use crate::ui::widgets::{self, TextInput};
+use crate::ui::widgets::{self};
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Context, DragMoveEvent, Entity, ExternalPaths,
     FileDropEvent, FocusHandle, KeyBinding, PathPromptOptions, Render, SharedString, Subscription,
@@ -104,16 +104,6 @@ pub fn register_keybindings(cx: &mut App) {
         KeyBinding::new("enter", ConfirmAddVideo, Some("Dialog")),
         KeyBinding::new("enter", SearchSubmit, Some("DiscoverSearch")),
         KeyBinding::new("secondary-k", FocusDiscoverSearch, None),
-        KeyBinding::new("backspace", widgets::Backspace, Some("TextInput")),
-        KeyBinding::new("delete", widgets::Delete, Some("TextInput")),
-        KeyBinding::new("left", widgets::Left, Some("TextInput")),
-        KeyBinding::new("right", widgets::Right, Some("TextInput")),
-        KeyBinding::new("home", widgets::Home, Some("TextInput")),
-        KeyBinding::new("end", widgets::End, Some("TextInput")),
-        KeyBinding::new("shift-left", widgets::SelectLeft, Some("TextInput")),
-        KeyBinding::new("shift-right", widgets::SelectRight, Some("TextInput")),
-        KeyBinding::new("secondary-a", widgets::SelectAll, Some("TextInput")),
-        KeyBinding::new("secondary-v", widgets::Paste, Some("TextInput")),
     ]);
     #[cfg(debug_assertions)]
     cx.bind_keys([KeyBinding::new("ctrl-shift-d", ToggleDebugOverlay, None)]);
@@ -516,7 +506,7 @@ pub struct AppView {
     pub(crate) library_search_input: Entity<kit::InputState>,
     pub(crate) plugins_search_input: Entity<kit::InputState>,
     pub(crate) settings_search_input: Entity<kit::InputState>,
-    pub(crate) plugin_url_input: Entity<TextInput>,
+    pub(crate) plugin_url_input: Entity<kit::InputState>,
     pub(crate) poster_url_input: Entity<kit::InputState>,
     pub(crate) pending_plugin_install: Option<PluginInstallTarget>,
     pub(crate) plugin_trust_presence: crate::ui::animation::transitions::DialogPresence,
@@ -746,12 +736,8 @@ impl AppView {
         });
         let poster_url_sub = cx.observe(&poster_url_input, |_, _, cx| cx.notify());
         let plugin_url_input = cx.new(|cx| {
-            TextInput::new(
-                cx,
-                "plugins.url_input",
-                "Paste plugin .py URLs (comma or new line separated)",
-            )
-            .with_newline_separator(',')
+            kit::InputState::new(window, cx)
+                .placeholder("Paste plugin .py URLs (comma or new line separated)")
         });
         let settings_download_dir =
             cx.new(|cx| kit::InputState::new(window, cx).placeholder("Download directory"));
@@ -2300,7 +2286,7 @@ cx.listener(|view, _, _, cx| {
         .detach();
     }
 
-    fn confirm_plugin_install(&mut self, cx: &mut Context<Self>) {
+    fn confirm_plugin_install(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.plugin_trust_presence.force_close();
         let Some(target) = self.pending_plugin_install.take() else {
             return;
@@ -2308,7 +2294,7 @@ cx.listener(|view, _, _, cx| {
         match target {
             PluginInstallTarget::Urls(urls) => {
                 self.plugin_url_input
-                    .update(cx, |input, cx| input.set_text("", cx));
+                    .update(cx, |input, cx| input.set_value("", window, cx));
                 self.coordinator
                     .execute(Command::SearchInstallPluginsFromUrls { urls });
             }
@@ -2477,8 +2463,8 @@ cx.listener(|view, _, _, cx| {
                                     "plugin_trust.confirm",
                                     confirm_label,
                                     LucideIcon::ShieldCheck,
-                                    cx.listener(|view, _, _, cx| {
-                                        view.confirm_plugin_install(cx);
+                                    cx.listener(|view, _, window, cx| {
+                                        view.confirm_plugin_install(window, cx);
                                     }),
                                 ),
                             ),

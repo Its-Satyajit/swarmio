@@ -120,12 +120,12 @@ its own ticket). Effort is S/M/L.
 
 | # | Component | App counterpart today | Verdict | Effort |
 |---|---|---|---|---|
-| 32 | Input | `widgets.rs:33` `TextInput` (1.5k lines, IME/selection/paste) — **14 of 16 fields** are on the kit `Input` through `kit::input` / `kit::text_field`: every search field, the Settings fields, add-video, Discover, the poster URL and the confirm input. Left: the plugin URL field (its newline→comma rule) and the masked provider keys | in progress | L |
+| 32 | Input | all 16 fields are on the kit `Input` through `kit::input` / `kit::text_field` / `kit::masked_field` / `kit::url_list_field`, and the 1.5k-line `TextInput`, its actions and its key bindings are deleted | **done** | L |
 | 33 | Textarea | — (no multiline field exists) | skip | — |
 | 34 | Editor | — (no code editing) | skip | — |
 | 35 | Select | library sort, downloads filter, Discover sort (chips today); the kit's `Select` is a popup in the overlay layer — see the harness note | blocked | M |
 | 36 | Combobox | plugin install URL field, searchable pickers — same overlay layer as Select | blocked | M |
-| 37 | NumberInput | Settings numbers: max concurrent downloads, folder cap, speed limits | replace | S |
+| 37 | NumberInput | Settings numbers: max concurrent downloads, folder cap, speed limits — the rows are on the kit `Input`; the numeric control itself is still open | ticket | S |
 | 38 | DatePicker | — | skip | — |
 | 39 | TimeField | — | skip | — |
 | 40 | OtpInput | — | skip | — |
@@ -174,9 +174,9 @@ its own ticket). Effort is S/M/L.
 
 | Verdict | Count | Components |
 |---|---|---|
-| done | 18 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable, Button, GroupBox |
-| ticket | 1 | Input (+ NumberInput, which rides on it) |
-| blocked | 9 | overlay layer: Dialog, Sheet, Menu, DropdownButton, Select, Combobox; the kit's own limits: Alert, Notification; NumberInput rides on Input |
+| done | 19 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable, Button, GroupBox, Input |
+| ticket | 1 | NumberInput |
+| blocked | 8 | overlay layer: Dialog, Sheet, Menu, DropdownButton, Select, Combobox; the kit's own limits: Alert, Notification |
 | skip | 37 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), no counterpart in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form, Pagination) or ruled out on fit (Settings, DataTable) or unused |
 | still open | 3 | Command (a new feature) and the structural Theme and Sidebar |
 
@@ -198,8 +198,8 @@ its own ticket). Effort is S/M/L.
 works and **#48 Dialog** and **#63 Menu** can start — they are the biggest
 hand-built pieces left. Three more are real work and want their own tickets:
 
-1. **Input** + **NumberInput** (ticket 05) — the 1.5k-line `TextInput`; the only
-   component left that nothing gates.
+1. **NumberInput** (the rest of ticket 05) — the Settings numbers, now that
+   their rows sit on the kit `Input`.
 2. **Everything in the overlay layer is blocked by the harness**, not by the
    component: `Dialog`, `Menu`, `Sheet`, `DropdownButton`, `Select` and
    `Combobox` all mount inside the kit's deferred layer, and
@@ -304,6 +304,15 @@ hand-built pieces left. Three more are real work and want their own tickets:
   it, and both the Escape key context and the "initial focus on Cancel"
   assertion still hold.
 
+- **The plugin URL field needed a paste hook and a newline key hook.** The
+  app turned line breaks into commas in its own `TextInput`
+  (`with_newline_separator(',')`); the kit input drops `\n` in single-line mode,
+  so `kit::url_list_field` installs `Input::on_paste` (split on newlines and
+  commas, drop empties, join with `,`) and an `on_key_down` that appends a comma
+  when a line-break keystroke arrives.
+- **Masked fields mirror bullets.** The kit hides the value in password mode
+  but the app's wrapper sets `aria_value` itself, so `kit::masked_field` writes
+  `•` × character count and sets `InputContentType::Password`.
 - **A kit `Input` needs a wrapper that shares its focus handle, not just an
   id.** The kit drops the accessibility author id entirely (its own test
   asserts `author_id` is `None`), so `kit::input` puts the app's id, role,

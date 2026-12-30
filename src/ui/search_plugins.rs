@@ -7,7 +7,7 @@ use crate::ui::components;
 use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::{
     checkbox, collapsible, icon, input, progress_bar, segmented_option, status_pill, switch,
-    tooltip_text, underline_tab,
+    tooltip_text, underline_tab, url_list_field,
 };
 use crate::ui::layout;
 use crate::ui::search::{
@@ -1053,7 +1053,12 @@ impl AppView {
                             div()
                                 .when(compact, Styled::w_full)
                                 .when(!compact, |el| el.flex_1().min_w_0())
-                                .child(self.plugin_url_input.clone()),
+                                .child(url_list_field(
+                                    &self.plugin_url_input,
+                                    "plugins.url_input",
+                                    "Paste plugin .py URLs (comma or new line separated)",
+                                    cx,
+                                )),
                         )
                         .child(
                             div()
@@ -1078,7 +1083,7 @@ impl AppView {
                                                 return;
                                             }
                                             let input =
-                                                view.plugin_url_input.read(cx).text().to_owned();
+                                                view.plugin_url_input.read(cx).value().to_string();
                                             view.request_plugin_install_urls(&input, cx);
                                         }),
                                     )
