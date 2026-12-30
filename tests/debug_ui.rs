@@ -36,6 +36,18 @@ use swarmio::coordinator::AppCoordinator;
 use swarmio::core::state::Screen;
 use swarmio::debug::{actions, snapshot};
 
+/// How the player's shortcut list names its keys on this platform: the kit's
+/// `Kbd` wording, which is `Left`/`Right` off macOS and `←`/`→` on it.
+fn shortcut_keys(keys: &[&str]) -> String {
+    keys.iter()
+        .map(|key| {
+            let stroke = gpui::Keystroke::parse(key).expect("shortcut keystroke");
+            swarmio::ui::kit::kbd_label(&stroke)
+        })
+        .collect::<Vec<_>>()
+        .join(" / ")
+}
+
 fn open_app(tmp: &tempfile::TempDir) -> (Entity<AppView>, VisualTestContext) {
     open_app_with_dirs(tmp.path().join("data"), tmp.path().join("downloads"))
 }
@@ -1071,21 +1083,39 @@ fn debug_gpui_player_controls_shortcut_and_seek_bar() {
         component(&snap, "player.menu")["label"],
         "Keyboard shortcuts menu"
     );
-    for (id, expected) in [
-        ("player.shortcut.space", "Space: Play or pause"),
+    for (id, keys, action) in [
+        ("player.shortcut.space", &["space"][..], "Play or pause"),
         (
             "player.shortcut.seek",
-            "← / →: Seek back / forward 10 seconds",
+            &["left", "right"][..],
+            "Seek back / forward 10 seconds",
         ),
-        ("player.shortcut.volume", "↑ / ↓: Volume up / down"),
-        ("player.shortcut.fullscreen", "F: Toggle fullscreen"),
-        ("player.shortcut.mute", "M: Mute or unmute"),
-        ("player.shortcut.subtitles", "C: Toggle subtitles"),
-        ("player.shortcut.episode", "N / P: Next / previous episode"),
-        ("player.shortcut.stop", "S: Stop playback"),
-        ("player.shortcut.help", "?: Show or hide this list"),
-        ("player.shortcut.tab", "Tab: Move focus between controls"),
+        (
+            "player.shortcut.volume",
+            &["up", "down"][..],
+            "Volume up / down",
+        ),
+        (
+            "player.shortcut.fullscreen",
+            &["f"][..],
+            "Toggle fullscreen",
+        ),
+        ("player.shortcut.mute", &["m"][..], "Mute or unmute"),
+        ("player.shortcut.subtitles", &["c"][..], "Toggle subtitles"),
+        (
+            "player.shortcut.episode",
+            &["n", "p"][..],
+            "Next / previous episode",
+        ),
+        ("player.shortcut.stop", &["s"][..], "Stop playback"),
+        ("player.shortcut.help", &["?"][..], "Show or hide this list"),
+        (
+            "player.shortcut.tab",
+            &["tab"][..],
+            "Move focus between controls",
+        ),
     ] {
+        let expected = format!("{}: {action}", shortcut_keys(keys));
         assert_eq!(component(&snap, id)["label"], expected, "shortcut row {id}");
     }
     assert!(component(&snap, "player.shortcuts.close").is_object());

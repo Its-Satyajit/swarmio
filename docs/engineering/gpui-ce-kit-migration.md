@@ -5,9 +5,9 @@ are implemented; everything else is a proposal with a file reference to the
 code it would replace.
 
 Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
-(`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`) for Icon,
-Tag, Badge (the Downloads state pills and the plugin trust pill), Progress,
-Switch and Avatar.
+(`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`, `kbd`) for
+Icon, Tag, Badge (the Downloads state pills and the plugin trust pill),
+Progress, Switch, Avatar and Kbd.
 
 ## What the kit offers
 
@@ -92,7 +92,7 @@ its own ticket). Effort is S/M/L.
 | 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns | replace | M |
 | 11 | Icon | `widgets.rs` `icon()` over `gpui-icons` Lucide — **done** (`kit::icon`) | wrap (keep Lucide) | S |
 | 12 | Image | `img(path)` posters/thumbnails + `artwork_state` fallbacks | replace | M |
-| 13 | Kbd | shortcut hints in the profile menu and player chrome | replace | S |
+| 13 | Kbd | shortcut hints in the player's shortcut menu (`player/menus.rs` `shortcut_row`) — **done** (`kit::kbd`); the profile menu carries no shortcut hints | replace | S |
 | 14 | Label | plain text labels | skip | — |
 | 15 | Marker | — | skip | — |
 | 16 | Message | — | skip | — |
@@ -197,9 +197,10 @@ its own ticket). Effort is S/M/L.
   attached `cx.listener` (`settings.rs` ×7, `search_plugins.rs`, `app.rs`)
   now closes over `cx.entity()` and calls `update`, because a gpui listener
   carries a `&ClickEvent` the kit's handler does not take.
-- **Kbd does not drop in either.** The shortcut rows in `player/menus.rs` are
-  free text ("← / →", "Space") rather than parsed `Keystroke`s, so a kit `Kbd`
-  needs the labels turned into real keystrokes first.
+- **Kbd renamed two hints.** The shortcut rows now hold `Keystroke`s, so the
+  kit names each key the way the platform does: macOS keeps `←`/`→` and `⇧`,
+  Linux and Windows read `Left`/`Right`. The debug-bridge test asserts the
+  labels through `kit::kbd_label`, so it stays true on every platform.
 - **The screenshot gate cannot confirm these changes here.** Screens such as
   `03-downloads.png` and `18-download-states.png` render only the shell in this
   environment (the content area comes out blank), so the gate compares blank
@@ -218,8 +219,8 @@ its own ticket). Effort is S/M/L.
    wrappers — no visual change.
 2. The cheap `replace`s first: Badge, Tag, Progress, Switch, Kbd, Icon, Avatar,
    NumberInput, then Skeleton + Spinner, then Tooltip, Alert, Notification.
-   (Badge, Tag, Icon, Progress, Switch and Avatar are done; Kbd is next,
-   NumberInput with `Input`.)
+   (Badge, Tag, Icon, Progress, Switch, Avatar and Kbd are done;
+   NumberInput waits with `Input`, next is Skeleton + Spinner.)
 3. By screen: Settings (Settings, GroupBox, Form) → dialogs (Dialog, Popover)
    → menus (Menu, DropdownButton) → tabs (Tabs, Toggle) → Collapsible, Slider,
    Stepper, DescriptionList, Tree, DataTable.

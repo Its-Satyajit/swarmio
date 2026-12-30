@@ -13,11 +13,12 @@
 
 use crate::ui::theme;
 use gpui::{
-    App, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Toggled, Window, div,
-    prelude::*, px, rgb, rgb_to_hsla, rgba,
+    App, Div, ElementId, FontWeight, Hsla, Keystroke, Role, SharedString, Stateful, Toggled,
+    Window, div, prelude::*, px, rgb, rgb_to_hsla, rgba,
 };
 use gpui_icons::LucideIcon;
 use gpui_kit::component::avatar::Avatar;
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
@@ -95,6 +96,22 @@ pub fn progress_bar(id: impl Into<ElementId>, fraction: f32) -> Progress {
         .with_size(Size::Small)
         .color(opaque(theme::accent_soft()))
         .value(fraction * 100.0)
+}
+
+/// One keycap, on the kit's `Kbd`.
+///
+/// Replaces the hand-built keycap in the player's shortcut list. The kit names
+/// the key the way the platform does (`⌘`/`⇧` on macOS, `Ctrl`/`Shift`
+/// elsewhere), so the same list reads correctly on every build.
+#[must_use]
+pub fn kbd(stroke: Keystroke) -> Kbd {
+    Kbd::new(stroke)
+}
+
+/// The platform's own wording for a keystroke, for aria labels and tests.
+#[must_use]
+pub fn kbd_label(stroke: &Keystroke) -> String {
+    Kbd::format(stroke)
 }
 
 /// A circular avatar, on the kit's `Avatar`.

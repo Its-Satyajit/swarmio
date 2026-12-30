@@ -9,7 +9,8 @@ use crate::app::AppView;
 use crate::core::state::{MediaTrack, PlayerState, SubtitleFetchStatus, format_time};
 use crate::media::model::MediaItem;
 use crate::media::subtitles::{language_code_from_token, language_name};
-use crate::ui::{kit::icon, theme};
+use crate::ui::kit::{icon, kbd, kbd_label};
+use crate::ui::theme;
 use gpui::{
     AnyElement, Context, FontWeight, MouseButton, ObjectFit, Window, div, img, prelude::*, px,
     relative, rgb, rgba,
@@ -125,8 +126,23 @@ fn push_menu_item(
     items.push(item.into_any_element());
 }
 
-fn shortcut_row(id: &str, keys: &str, action: &str) -> AnyElement {
-    let aria = format!("{keys}: {action}");
+fn shortcut_row(id: &str, keys: &[&str], action: &str) -> AnyElement {
+    let strokes: Vec<gpui::Keystroke> = keys
+        .iter()
+        .map(|key| {
+            gpui::Keystroke::parse(key).unwrap_or_else(|_| gpui::Keystroke {
+                modifiers: gpui::Modifiers::none(),
+                key: (*key).to_owned(),
+                key_char: None,
+            })
+        })
+        .collect();
+    let keys_label = strokes
+        .iter()
+        .map(kbd_label)
+        .collect::<Vec<_>>()
+        .join(" / ");
+    let aria = format!("{keys_label}: {action}");
     let debug_id = id.to_owned();
     div()
         .id(id.to_owned())
@@ -142,17 +158,18 @@ fn shortcut_row(id: &str, keys: &str, action: &str) -> AnyElement {
         .py(px(5.0))
         .child(
             div()
+                .flex()
                 .flex_none()
-                .px(px(6.0))
-                .py(px(1.0))
-                .rounded(px(6.0))
-                .bg(rgb(theme::player_elevated()))
-                .border_1()
-                .border_color(rgba(theme::player_border()))
-                .text_size(px(11.0))
-                .font_family(theme::FONT_MONO)
-                .text_color(rgb(theme::player_text_muted()))
-                .child(keys.to_owned()),
+                .items_center()
+                .gap(px(4.0))
+                .children(strokes.into_iter().map(|stroke| {
+                    kbd(stroke)
+                        .bg(rgb(theme::player_elevated()))
+                        .border_1()
+                        .border_color(rgba(theme::player_border()))
+                        .font_family(theme::FONT_MONO)
+                        .text_color(rgb(theme::player_text_muted()))
+                })),
         )
         .child(
             div()
@@ -659,53 +676,61 @@ impl AppView {
                 items.push(menu_section_label("Playback").into_any_element());
                 items.push(shortcut_row(
                     "player.shortcut.space",
-                    "Space",
+                    &["space"],
                     "Play or pause",
                 ));
                 items.push(shortcut_row(
                     "player.shortcut.seek",
-                    "← / →",
+                    &["left", "right"],
                     "Seek back / forward 10 seconds",
                 ));
                 items.push(shortcut_row(
                     "player.shortcut.volume",
-                    "↑ / ↓",
+                    &["up", "down"],
                     "Volume up / down",
                 ));
                 items.push(shortcut_row(
                     "player.shortcut.fullscreen",
-                    "F",
+                    &["f"],
                     "Toggle fullscreen",
                 ));
                 items.push(shortcut_row(
                     "player.shortcut.escape",
-                    "Esc",
+                    &["escape"],
                     "Close menu or panel, then leave fullscreen",
                 ));
                 items.push(menu_separator().into_any_element());
                 items.push(menu_section_label("Tracks and episodes").into_any_element());
-                items.push(shortcut_row("player.shortcut.mute", "M", "Mute or unmute"));
+                items.push(shortcut_row(
+                    "player.shortcut.mute",
+                    &["m"],
+                    "Mute or unmute",
+                ));
                 items.push(shortcut_row(
                     "player.shortcut.subtitles",
-                    "C",
+                    &["c"],
                     "Toggle subtitles",
                 ));
                 items.push(shortcut_row(
                     "player.shortcut.episode",
-                    "N / P",
+                    &["n", "p"],
                     "Next / previous episode",
                 ));
-                items.push(shortcut_row("player.shortcut.stop", "S", "Stop playback"));
+                items.push(shortcut_row(
+                    "player.shortcut.stop",
+                    &["s"],
+                    "Stop playback",
+                ));
                 items.push(menu_separator().into_any_element());
                 items.push(menu_section_label("Interface").into_any_element());
                 items.push(shortcut_row(
                     "player.shortcut.help",
-                    "?",
+                    &["?"],
                     "Show or hide this list",
                 ));
                 items.push(shortcut_row(
                     "player.shortcut.tab",
-                    "Tab",
+                    &["tab"],
                     "Move focus between controls",
                 ));
                 items.push(menu_separator().into_any_element());
