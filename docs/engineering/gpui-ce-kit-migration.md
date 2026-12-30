@@ -120,7 +120,7 @@ its own ticket). Effort is S/M/L.
 
 | # | Component | App counterpart today | Verdict | Effort |
 |---|---|---|---|---|
-| 32 | Input | `widgets.rs:33` `TextInput` (1.5k lines, IME/selection/paste) — **started**: `library.search_input` is on the kit `Input` through `kit::input`; the other 19 fields follow the recipe in ticket 05 | in progress | L |
+| 32 | Input | `widgets.rs:33` `TextInput` (1.5k lines, IME/selection/paste) — **14 of 16 fields** are on the kit `Input` through `kit::input` / `kit::text_field`: every search field, the Settings fields, add-video, Discover, the poster URL and the confirm input. Left: the plugin URL field (its newline→comma rule) and the masked provider keys | in progress | L |
 | 33 | Textarea | — (no multiline field exists) | skip | — |
 | 34 | Editor | — (no code editing) | skip | — |
 | 35 | Select | library sort, downloads filter, Discover sort (chips today); the kit's `Select` is a popup in the overlay layer — see the harness note | blocked | M |
