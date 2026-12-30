@@ -125,7 +125,7 @@ its own ticket). Effort is S/M/L.
 | 34 | Editor | — (no code editing) | skip | — |
 | 35 | Select | library sort, downloads filter, Discover sort (chips today); the kit's `Select` is a popup in the overlay layer — see the harness note | blocked | M |
 | 36 | Combobox | plugin install URL field, searchable pickers — same overlay layer as Select | blocked | M |
-| 37 | NumberInput | Settings numbers: max concurrent downloads, folder cap, speed limits — the rows are on the kit `Input`; the numeric control itself is still open | ticket | S |
+| 37 | NumberInput | ruled out: the Settings numbers are on the kit `Input` with inline validation and a blank meaning "Unlimited"; the kit's `NumberInput` puts a second focusable node on the same focus handle, so the app's id-carrying wrapper trips gpui's "set_focus called more than once in a single frame" | **skip** | — |
 | 38 | DatePicker | — | skip | — |
 | 39 | TimeField | — | skip | — |
 | 40 | OtpInput | — | skip | — |
@@ -175,7 +175,7 @@ its own ticket). Effort is S/M/L.
 | Verdict | Count | Components |
 |---|---|---|
 | done | 19 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable, Button, GroupBox, Input |
-| ticket | 1 | NumberInput |
+| ticket | 0 | — |
 | blocked | 8 | overlay layer: Dialog, Sheet, Menu, DropdownButton, Select, Combobox; the kit's own limits: Alert, Notification |
 | skip | 37 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), no counterpart in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form, Pagination) or ruled out on fit (Settings, DataTable) or unused |
 | still open | 3 | Command (a new feature) and the structural Theme and Sidebar |
@@ -198,8 +198,8 @@ its own ticket). Effort is S/M/L.
 works and **#48 Dialog** and **#63 Menu** can start — they are the biggest
 hand-built pieces left. Three more are real work and want their own tickets:
 
-1. **NumberInput** (the rest of ticket 05) — the Settings numbers, now that
-   their rows sit on the kit `Input`.
+1. Nothing is left that a component migration can do without unblocking the
+   test harness first (see 2).
 2. **Everything in the overlay layer is blocked by the harness**, not by the
    component: `Dialog`, `Menu`, `Sheet`, `DropdownButton`, `Select` and
    `Combobox` all mount inside the kit's deferred layer, and
