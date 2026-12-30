@@ -1,8 +1,8 @@
 # Adopting the GPUI-CE kit's components
 
-Status: audit, 2026-12-29; migration under way. Only the pieces marked **done**
-are implemented; everything else is a proposal with a file reference to the
-code it would replace.
+Status: audit, 2026-12-29; the cheap pass is complete (see "What is left").
+Only the pieces marked **done** are implemented; everything else is a proposal
+or a ruling with a file reference to the code it would replace.
 
 Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
 (`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`, `kbd`,
@@ -89,7 +89,7 @@ its own ticket). Effort is S/M/L.
 | 4 | Avatar | Settings → About contributor avatars (`settings.rs`, hand-built circle) — **done** (`kit::avatar`) | replace | S |
 | 5 | Badge | status pills: `downloads.rs:180` `status_badge`, plugin trust pill — **done** through `kit::status_pill` (kit `Tag`); the media-card overlays in `components.rs` still hand-rolled | replace | S |
 | 6 | Bubble | — (no chat) | skip | — |
-| 7 | Button | `widgets.rs` button family (default/primary/danger/ghost/icon/loading) | wrap | M |
+| 7 | Button | `widgets.rs` button family — 12 functions over 115 call sites; a kit `Button` takes its handler and has no `aria_label`/`aria_disabled` | ticket | M |
 | 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) — **done** (`kit::checkbox` on the kit `Checkbox`, which takes the app's id and role itself) | extend | S |
 | 9 | Collapsible | plugin detail strip `search_plugins.rs:2010` — **done** through `kit::collapsible`; the downloads options panel and the torrent folder groups still gate their panel by hand | replace | M |
 | 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns | replace | M |
@@ -119,7 +119,7 @@ its own ticket). Effort is S/M/L.
 
 | # | Component | App counterpart today | Verdict | Effort |
 |---|---|---|---|---|
-| 32 | Input | `widgets.rs:33` `TextInput` (1.5k lines, IME/selection/paste) | replace | L |
+| 32 | Input | `widgets.rs:33` `TextInput` (1.5k lines, IME/selection/paste) | ticket | L |
 | 33 | Textarea | — (no multiline field exists) | skip | — |
 | 34 | Editor | — (no code editing) | skip | — |
 | 35 | Select | library sort, downloads filter, Discover sort (chips today) | optional | M |
@@ -130,25 +130,25 @@ its own ticket). Effort is S/M/L.
 | 40 | OtpInput | — | skip | — |
 | 41 | Speech | — | skip | — |
 | 42 | ColorPicker | — | skip | — |
-| 43 | Form | Settings field rows + validation messages `settings.rs` | extend | M |
+| 43 | Form | Settings field rows + validation messages `settings.rs` — the kit's `Field` has no error slot, and the inline error is an id the bridge reads | skip | — |
 
 ### Layout — 13
 
 | # | Component | App counterpart today | Verdict | Effort |
 |---|---|---|---|---|
-| 44 | DescriptionList | media details metadata `media_details.rs`, torrent info `torrent_details.rs` | replace | M |
+| 44 | DescriptionList | — the metadata is a summary line and a progress card, not label/value rows | skip | — |
 | 45 | GroupBox | `settings.rs:262` `section_panel`, library section shells | replace | M |
-| 46 | Root | app root + overlay layer in `app.rs` | structural | L |
+| 46 | Root | app root + overlay layer in `app.rs` — **the key to Dialog and Menu** | structural | L |
 | 47 | Theme | `src/ui/theme.rs` (785 lines of tokens) | structural | L |
 | 48 | Dialog | add video `app.rs:2050`, plugin trust `app.rs:2325`, Discover filters `search.rs:1372`, media/series dialogs | replace | M |
 | 49 | Notification | notices and errors: `report_notice` / `report_error` | replace | M |
-| 50 | Popover | Discover filters panel, sort/filter popovers | replace | M |
+| 50 | Popover | Discover's "filters panel" is a centred modal, not a popover; nothing else pops over a trigger | skip | — |
 | 51 | Resizable | — (rail is fixed 232/64 px) | skip | — |
 | 52 | Scrollable | every `overflow_y_scroll` container (14 sites) — **done**: 13 use `overflow_y_scrollbar`, Discover uses `vertical_scrollbar(handle)` because it owns its scroll handle | replace | M |
 | 53 | Sheet | media details + torrent details on a narrow window | optional | M |
 | 54 | Sidebar | `shell.rs:110` `render_sidebar` (floating rail) | structural | L |
-| 55 | StatusBar | the notice/status strip under the workspace | replace | M |
-| 56 | Toolbar | page toolbars: library, Discover, downloads | replace | M |
+| 55 | StatusBar | — the app has no status strip (notices are the toast in `app.rs`) | skip | — |
+| 56 | Toolbar | — page toolbars are per-page rows with their own ids, not one component | skip | — |
 
 ### Advanced — 14
 
@@ -162,22 +162,22 @@ its own ticket). Effort is S/M/L.
 | 62 | List | our `v_virtual_list` rows (Discover, Library, Downloads, History) | **done** (extend later: sections + scrollbar) | — |
 | 63 | Menu | `shell.rs:539` profile menu, `ui/player/menus.rs`, context menus | replace | M |
 | 64 | Settings | `settings.rs:174` `setting_row` / `setting_row_with_error` | replace | M |
-| 65 | DataTable | History `history.rs` and Downloads `downloads.rs` fixed-column lists | replace | L |
+| 65 | DataTable | History `history.rs` and Downloads `downloads.rs` fixed-column lists | ticket | L |
 | 66 | Dock | — | skip | — |
 | 67 | GridLayout | — | skip | — |
-| 68 | Tabs | `components.rs:75` `underline_tab`, `components.rs:135` `segmented_option` | replace | M |
-| 69 | Tree | torrent details file tree (`flatten_file_tree`, collapsed folders) | replace | L |
+| 68 | Tabs | `underline_tab` / `segmented_option` — done through the base `Toggle` (#30); the kit `Tabs` is a tab bar with its own panels, which these strips do not have | skip | — |
+| 69 | Tree | torrent details file tree (`flatten_file_tree`, collapsed folders) | ticket | L |
 | 70 | VirtualList | **done** on the `ui` branch — Discover, Library, Downloads, History | **done** | — |
 
 ### Scoreboard
 
 | Verdict | Count | Components |
 |---|---|---|
-| done | 2 | VirtualList, List |
-| replace / wrap | 33 | Alert, Avatar, Badge, Button, Collapsible, DropdownButton, Icon, Image, Kbd, Progress, Skeleton, Spinner, Stepper, Switch, Tag, Toggle, Tooltip, Input, NumberInput, DescriptionList, GroupBox, Dialog, Notification, Popover, Scrollable, StatusBar, Toolbar, Menu, Settings, Tabs, Tree, DataTable, Slider |
-| extend / optional | 7 | Checkbox, Form, Pagination, Radio, Select, Combobox, Sheet |
-| structural / new | 4 | Root, Theme, Sidebar, Command |
-| skip | 24 | Accordion, Attachment, Bubble, Label, Marker, Message, MessageScroller, Questionnaire, Rating, TextView, Textarea, Editor, DatePicker, TimeField, OtpInput, Speech, ColorPicker, Resizable, Diff, Calendar, Carousel, Chart, Dock, GridLayout |
+| done | 16 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable |
+| ticket | 4 | Button, Input, DataTable, Tree |
+| blocked | 5 | Alert, Notification, Dialog, Menu (behind Root), NumberInput (rides on Input) |
+| skip | 33 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), none in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form) or unused (24) |
+| still open | 12 | DropdownButton, GroupBox, Settings, Sheet, Radio, Select, Combobox, Pagination, Command, and the structural Root, Theme, Sidebar |
 
 ## Decisions to take first
 
@@ -190,6 +190,22 @@ its own ticket). Effort is S/M/L.
 3. **Two depositories, one owner.** `src/ui/components.rs` + `widgets.rs` are
    the current primitives. A migrated component must move to a single wrapper
    (`src/ui/kit.rs`) so the app keeps its ids and there is no second copy.
+
+## What is left
+
+The cheap `replace`/`wrap` pass is done: twelve components now come from the
+kit, and the rest were looked at and ruled out (see the rows marked **skip** —
+no counterpart in the crate's 0.3.0, or none in the app). Four items are real
+work and want their own tickets:
+
+1. **Root** (structural) — puts the kit's `WindowState` in the window tree and
+   unblocks `Dialog` (#48) and `Menu` (#63), the two biggest wins still
+   available: four dialogs and the player menus are hand-built.
+2. **Button** — 12 functions, 115 call sites, and an API shape change (the kit
+   owns the handler).
+3. **DataTable** — History and Downloads.
+4. **Input** + **NumberInput** — the 1.5k-line `TextInput` and the Settings
+   numbers that ride on it.
 
 ## Notes from the migration
 
