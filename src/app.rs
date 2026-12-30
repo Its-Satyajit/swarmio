@@ -4,6 +4,7 @@ use crate::core::state::{AppSettings, Screen, TorrentStatus};
 use crate::logging::log;
 use crate::ui::kit;
 use crate::ui::kit::ScrollableElement as _;
+use crate::ui::kit::text_field;
 use crate::ui::player::{PlayerAction, PlayerMenu, UP_NEXT_DELAY, UpNext};
 use crate::ui::player_controls::PlayerControlsState;
 use crate::ui::widgets::{self, TextInput};
@@ -502,7 +503,7 @@ pub(crate) struct CachedEpisodeContext {
 
 pub struct AppView {
     pub(crate) coordinator: AppCoordinator,
-    pub(crate) torrent_input: Entity<TextInput>,
+    pub(crate) torrent_input: Entity<kit::InputState>,
     pub(crate) add_video_presence: crate::ui::animation::transitions::DialogPresence,
     /// Inline validation message for the Add Video dialog. Kept here so the
     /// dialog stays open with the user's text on an invalid link or path.
@@ -510,13 +511,13 @@ pub struct AppView {
     /// Torrent created by an Add Video submission. The dialog stays open, with
     /// the Add button disabled, until that torrent resolves metadata or fails.
     pub(crate) add_video_pending: Option<PendingAddVideo>,
-    pub(crate) search_input: Entity<TextInput>,
+    pub(crate) search_input: Entity<kit::InputState>,
     pub(crate) discover_source_filter: Entity<kit::InputState>,
     pub(crate) library_search_input: Entity<kit::InputState>,
     pub(crate) plugins_search_input: Entity<kit::InputState>,
     pub(crate) settings_search_input: Entity<kit::InputState>,
     pub(crate) plugin_url_input: Entity<TextInput>,
-    pub(crate) poster_url_input: Entity<TextInput>,
+    pub(crate) poster_url_input: Entity<kit::InputState>,
     pub(crate) pending_plugin_install: Option<PluginInstallTarget>,
     pub(crate) plugin_trust_presence: crate::ui::animation::transitions::DialogPresence,
     pub(crate) pending_confirmation: Option<DestructiveAction>,
@@ -524,9 +525,12 @@ pub struct AppView {
     /// A confirmed restore is running; the dialog stays open until the
     /// coordinator clears `backup_restoring`.
     pub(crate) restore_in_dialog: bool,
-    pub(crate) confirm_input: Entity<TextInput>,
+    pub(crate) confirm_input: Entity<kit::InputState>,
     pub(crate) confirm_cancel_focus: FocusHandle,
     confirm_focus_pending: bool,
+    /// The confirm input is cleared on the next render, where a window is
+    /// available (the kit's `set_value` needs one).
+    confirm_clear_pending: bool,
     pub(crate) settings_download_dir: Entity<kit::InputState>,
     pub(crate) settings_max_concurrent: Entity<kit::InputState>,
     pub(crate) settings_download_cap: Entity<kit::InputState>,
@@ -710,21 +714,11 @@ impl AppView {
         window.focus(&focus_handle, cx);
         let settings = coordinator.state().settings.clone();
         let torrent_input = cx.new(|cx| {
-            TextInput::new(
-                cx,
-                "add_video.input",
-                "Paste a magnet link, .torrent path, or HTTP(S) URL",
-            )
+            kit::InputState::new(window, cx)
+                .placeholder("Paste a magnet link, .torrent path, or HTTP(S) URL")
         });
         let search_input = cx.new(|cx| {
-            TextInput::new(
-                cx,
-                "search.query_input",
-                "Search movies, anime, shows, torrents...",
-            )
-            .with_leading_icon(LucideIcon::Search)
-            .with_large_style()
-            .with_trailing_hint("Ctrl K")
+            kit::InputState::new(window, cx).placeholder("Search movies, anime, shows, torrents...")
         });
         let discover_source_filter =
             cx.new(|cx| kit::InputState::new(window, cx).placeholder("Find a source..."));
@@ -735,7 +729,7 @@ impl AppView {
         let settings_search_input =
             cx.new(|cx| kit::InputState::new(window, cx).placeholder("Search settings..."));
         let confirm_input =
-            cx.new(|cx| TextInput::new(cx, "confirm.input", "Type the confirmation word"));
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Type the confirmation word"));
         let torrent_input_sub = cx.observe(&torrent_input, |view, _, cx| {
             if view.add_video_error.is_some() {
                 view.add_video_error = None;
@@ -748,11 +742,7 @@ impl AppView {
         let plugins_search_sub = cx.observe(&plugins_search_input, |_, _, cx| cx.notify());
         let settings_search_sub = cx.observe(&settings_search_input, |_, _, cx| cx.notify());
         let poster_url_input = cx.new(|cx| {
-            TextInput::new(
-                cx,
-                "media_details.poster.url_input",
-                "Paste a poster image URL (https://...)",
-            )
+            kit::InputState::new(window, cx).placeholder("Paste a poster image URL (https://...)")
         });
         let poster_url_sub = cx.observe(&poster_url_input, |_, _, cx| cx.notify());
         let plugin_url_input = cx.new(|cx| {
@@ -939,10 +929,10 @@ impl AppView {
             let mut last_discover_notify = Instant::now();
             loop {
                 cx.background_executor().timer(interval).await;
-                let updated = view.update(cx, |view, cx| {
+                let updated = view.update_in(cx, |view, window, cx| {
                     let tick_started = Instant::now();
                     let mut changed = view.coordinator.process_events();
-                    if view.sync_add_video_submission(cx) {
+                    if view.sync_add_video_submission(window, cx) {
                         changed = true;
                     }
                     // Track new notices so informational toasts auto-dismiss.
@@ -1087,6 +1077,7 @@ impl AppView {
             confirm_input,
             confirm_cancel_focus,
             confirm_focus_pending: false,
+            confirm_clear_pending: false,
             settings_download_dir,
             settings_max_concurrent,
             settings_download_cap,
@@ -1462,7 +1453,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(crate) fn paste_add_video_input(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn paste_add_video_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
             self.coordinator
                 .report_error("Clipboard has no text to paste");
@@ -1477,12 +1468,12 @@ impl AppView {
             return;
         }
         self.torrent_input
-            .update(cx, |input, cx| input.set_text(text, cx));
+            .update(cx, |input, cx| input.set_value(text, window, cx));
         cx.notify();
     }
 
-    pub(crate) fn submit_torrent_input(&mut self, cx: &mut Context<Self>) {
-        let reference = self.torrent_input.read(cx).text().trim().to_owned();
+    pub(crate) fn submit_torrent_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let reference = self.torrent_input.read(cx).value().trim().to_owned();
         if reference.is_empty() {
             self.add_video_error =
                 Some("Enter a magnet link, .torrent path or HTTP(S) URL.".to_owned());
@@ -1542,7 +1533,7 @@ impl AppView {
                 self.add_video_error = Some(message);
             } else {
                 self.torrent_input
-                    .update(cx, |input, cx| input.set_text("", cx));
+                    .update(cx, |input, cx| input.set_value("", window, cx));
                 self.add_video_presence.force_close();
             }
         }
@@ -1551,7 +1542,11 @@ impl AppView {
 
     /// Settle an in-flight Add Video submission once its provisional torrent
     /// resolves or disappears. Returns true when the dialog state changed.
-    pub fn sync_add_video_submission(&mut self, cx: &mut Context<Self>) -> bool {
+    pub fn sync_add_video_submission(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(pending) = self.add_video_pending.clone() else {
             return false;
         };
@@ -1563,7 +1558,7 @@ impl AppView {
                 self.add_video_error = None;
                 self.add_video_presence.force_close();
                 self.torrent_input
-                    .update(cx, |input, cx| input.set_text("", cx));
+                    .update(cx, |input, cx| input.set_value("", window, cx));
                 cx.notify();
                 true
             }
@@ -1704,8 +1699,7 @@ impl AppView {
         self.pending_confirmation = Some(action);
         self.confirm_presence.open();
         self.confirm_focus_pending = true;
-        self.confirm_input
-            .update(cx, |input, cx| input.set_text("", cx));
+        self.confirm_clear_pending = true;
         cx.notify();
     }
 
@@ -1753,7 +1747,7 @@ impl AppView {
             return;
         };
         if let Some(word) = action.typed_confirmation_word() {
-            let typed = self.confirm_input.read(cx).text().trim().to_owned();
+            let typed = self.confirm_input.read(cx).value().trim().to_owned();
             if !typed.eq_ignore_ascii_case(word) {
                 return;
             }
@@ -1805,7 +1799,7 @@ impl AppView {
         let typed_ok = typed_word.is_none_or(|word| {
             self.confirm_input
                 .read(cx)
-                .text()
+                .value()
                 .trim()
                 .eq_ignore_ascii_case(word)
         });
@@ -2006,7 +2000,12 @@ impl AppView {
                             .text_color(rgb(theme::text_muted()))
                             .child(format!("Type {word} to confirm this permanent action.")),
                     )
-                    .child(self.confirm_input.clone()),
+                    .child(text_field(
+                        &self.confirm_input,
+                        "confirm.input",
+                        "Type the confirmation word",
+                        cx,
+                    )),
             );
         }
         dialog = dialog.child(
@@ -2166,14 +2165,19 @@ cx.listener(|view, _, _, cx| {
                             .flex()
                             .gap_2()
                             .items_center()
-                            .child(div().flex_1().min_w_0().child(self.torrent_input.clone()))
+                            .child(div().flex_1().min_w_0().child(text_field(
+                                &self.torrent_input,
+                                "add_video.input",
+                                "Paste a magnet link, .torrent path, or HTTP(S) URL",
+                                cx,
+                            )))
                             .child(
                                 widgets::button_with_icon(
                                     "add_video.paste",
                                     "Paste",
                                     LucideIcon::ClipboardPaste,
 
-                                    cx.listener(|view, _, _, cx| view.paste_add_video_input(cx)),
+                                    cx.listener(|view, _, window, cx| view.paste_add_video_input(window, cx)),
                                 ),
                             )
                             .child(
@@ -2187,7 +2191,7 @@ cx.listener(|view, _, _, cx| {
                                     self.add_video_pending.is_some(),
                                     LucideIcon::Plus,
                                     true,
-                                    cx.listener(|view, _, _, cx| view.submit_torrent_input(cx)),
+                                    cx.listener(|view, _, window, cx| view.submit_torrent_input(window, cx)),
                                 )
                                 .aria_disabled(self.add_video_pending.is_some())
                                 .when(self.add_video_pending.is_some(), |el| el.opacity(0.5)),
@@ -2538,7 +2542,7 @@ cx.listener(|view, _, _, cx| {
         self.add_video_presence.open();
         self.add_video_error = None;
         self.torrent_input
-            .update(cx, |input, cx| input.set_text("", cx));
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.torrent_input
             .update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
@@ -3261,6 +3265,11 @@ impl Render for AppView {
             window.set_window_title(&title);
             self.last_window_title = title;
         }
+        if self.confirm_clear_pending {
+            self.confirm_clear_pending = false;
+            self.confirm_input
+                .update(cx, |input, cx| input.set_value("", window, cx));
+        }
         if self.pending_confirmation.is_some() && self.confirm_focus_pending {
             self.confirm_focus_pending = false;
             if self
@@ -3500,9 +3509,9 @@ impl Render for AppView {
                     view.close_add_video(cx);
                 }
             }))
-            .on_action(cx.listener(|view, _: &ConfirmAddVideo, _window, cx| {
+            .on_action(cx.listener(|view, _: &ConfirmAddVideo, window, cx| {
                 if view.add_video_presence.is_open() && view.pending_confirmation.is_none() {
-                    view.submit_torrent_input(cx);
+                    view.submit_torrent_input(window, cx);
                 }
             }))
             .on_action(cx.listener(|view, _: &ToggleDebugOverlay, _window, cx| {

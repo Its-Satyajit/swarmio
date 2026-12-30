@@ -56,7 +56,15 @@ pub fn input(
     placeholder: &'static str,
     cx: &App,
 ) -> Stateful<Div> {
-    text_field_with(state, id, placeholder, cx, Some(LucideIcon::Search), 34.0)
+    text_field_with(
+        state,
+        id,
+        placeholder,
+        cx,
+        Some(LucideIcon::Search),
+        34.0,
+        None,
+    )
 }
 
 /// A plain field in the app's glass pill: no leading icon.
@@ -66,7 +74,39 @@ pub fn text_field(
     placeholder: &'static str,
     cx: &App,
 ) -> Stateful<Div> {
-    text_field_with(state, id, placeholder, cx, None, 34.0)
+    text_field_with(state, id, placeholder, cx, None, 34.0, None)
+}
+
+/// The large Discover search field: 52px, a magnifier and a hint chip on the
+/// right.
+pub fn search_field_large(
+    state: &Entity<InputState>,
+    id: &'static str,
+    placeholder: &'static str,
+    hint: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
+    text_field_with(
+        state,
+        id,
+        placeholder,
+        cx,
+        Some(LucideIcon::Search),
+        52.0,
+        Some(
+            div()
+                .flex_none()
+                .px_2()
+                .py_0p5()
+                .rounded_full()
+                .border_1()
+                .border_color(rgba(theme::subtle_border()))
+                .text_xs()
+                .text_color(rgb(theme::text_muted()))
+                .child(hint)
+                .into_any_element(),
+        ),
+    )
 }
 
 fn text_field_with(
@@ -76,6 +116,7 @@ fn text_field_with(
     cx: &App,
     leading: Option<LucideIcon>,
     height: f32,
+    suffix: Option<gpui::AnyElement>,
 ) -> Stateful<Div> {
     use gpui::Focusable as _;
     let focus = state.read(cx).focus_handle(cx);
@@ -98,6 +139,9 @@ fn text_field_with(
                 .size(px(15.0))
                 .text_color(rgb(theme::text_muted())),
         );
+    }
+    if let Some(suffix) = suffix {
+        field = field.suffix(suffix);
     }
     div()
         .id(id)

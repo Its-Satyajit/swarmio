@@ -8,6 +8,7 @@ use crate::media::classify::VideoCategory;
 use crate::media::model::{MediaItem, SeasonGroup, SeriesGroup};
 use crate::ui::components::MediaItemAction;
 use crate::ui::kit::ScrollableElement as _;
+use crate::ui::kit::text_field;
 use crate::ui::kit::{chip, tooltip_text};
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -785,18 +786,18 @@ impl AppView {
                 .items_center()
                 .gap_2()
                 .w_full()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(self.poster_url_input.clone()),
-                )
+                .child(div().flex_1().min_w_0().child(text_field(
+                    &self.poster_url_input,
+                    "media_details.poster.url_input",
+                    "Paste an image URL...",
+                    cx,
+                )))
                 .child(button_with_icon(
                     "media_details.poster.use_url",
                     "Use URL",
                     LucideIcon::Link,
                     cx.listener(move |view, _, _, cx| {
-                        let url = view.poster_url_input.read(cx).text().trim().to_owned();
+                        let url = view.poster_url_input.read(cx).value().trim().to_owned();
                         view.coordinator.execute(Command::MediaSetPosterFromUrl {
                             item_id: url_item_id.clone(),
                             url,

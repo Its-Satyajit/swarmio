@@ -9089,7 +9089,7 @@ fn add_video_keeps_dialog_open_while_submission_resolves() {
             .map(|t| t.id.clone())
             .expect("provisional torrent")
     });
-    root.update(&mut vcx, |view, cx| {
+    root.update_in(&mut vcx, |view, window, cx| {
         view.coordinator_mut()
             .push_event_for_test(AppEvent::TorrentResolveFailed {
                 request_id: pending_id,
@@ -9097,7 +9097,7 @@ fn add_video_keeps_dialog_open_while_submission_resolves() {
                 error: "tracker unreachable".to_owned(),
             });
         view.coordinator_mut().process_events();
-        view.sync_add_video_submission(cx);
+        view.sync_add_video_submission(window, cx);
         cx.notify();
     });
     let snap = ui_snapshot(&root, &mut vcx);

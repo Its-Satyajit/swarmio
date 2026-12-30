@@ -10,7 +10,7 @@ use crate::search::{DiscoverSummary, InstalledPlugin};
 use crate::ui::components;
 use crate::ui::discover_card::render_discover_skeleton_row;
 use crate::ui::kit::ScrollableElement as _;
-use crate::ui::kit::{icon, input, tooltip_text};
+use crate::ui::kit::{icon, input, search_field_large, tooltip_text};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::button_with_icon;
@@ -567,7 +567,7 @@ impl AppView {
     }
 
     fn run_discover_search(&mut self, cx: &mut Context<Self>) {
-        let query = self.search_input.read(cx).text().to_owned();
+        let query = self.search_input.read(cx).value().to_string();
         self.reset_discover_scroll();
         self.coordinator.execute(Command::SearchSetQuery { query });
         self.coordinator.execute(Command::SearchRun);
@@ -585,7 +585,7 @@ impl AppView {
         self.coordinator.execute(Command::SearchSetCategory {
             category: category.to_owned(),
         });
-        let input = self.search_input.read(cx).text().trim().to_owned();
+        let input = self.search_input.read(cx).value().trim().to_owned();
         let query = if input.is_empty() {
             self.coordinator
                 .state()
@@ -1567,7 +1567,13 @@ impl AppView {
             .gap(px(12.0))
             .flex_1()
             .min_w_0()
-            .child(div().flex_1().min_w_0().child(self.search_input.clone()));
+            .child(div().flex_1().min_w_0().child(search_field_large(
+                &self.search_input,
+                "search.query_input",
+                "Search movies, anime, shows, torrents...",
+                "Ctrl K",
+                cx,
+            )));
         if running {
             let cancel_button = div()
                 .id("search.cancel")
