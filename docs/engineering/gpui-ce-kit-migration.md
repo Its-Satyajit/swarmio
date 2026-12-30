@@ -187,6 +187,23 @@ its own ticket). Effort is S/M/L.
    the current primitives. A migrated component must move to a single wrapper
    (`src/ui/kit.rs`) so the app keeps its ids and there is no second copy.
 
+## Notes from the migration
+
+- **Switch does not drop in.** The kit's `Switch` owns its click handler
+  (`on_change(|checked, window, cx|)`) and its own id; the app's `switch`
+  returns a `Stateful<Div>` the caller attaches `.on_click(cx.listener(…))` to.
+  Forwarding the app id and listener means rewriting all 8 call sites
+  (`settings.rs` ×7, `search_plugins.rs` ×1) in one change, so it needs its own
+  step rather than a wrapper.
+- **Kbd does not drop in either.** The shortcut rows in `player/menus.rs` are
+  free text ("← / →", "Space") rather than parsed `Keystroke`s, so a kit `Kbd`
+  needs the labels turned into real keystrokes first.
+- **The screenshot gate cannot confirm these changes here.** Screens such as
+  `03-downloads.png` and `18-download-states.png` render only the shell in this
+  environment (the content area comes out blank), so the gate compares blank
+  content and stays green whatever the components do. Check the visual result
+  by running the app before trusting a green gate for a UI change.
+
 ## Suggested order
 
 1. ADR 0009, the `component` feature, the theme bridge and the `src/ui/kit.rs`
