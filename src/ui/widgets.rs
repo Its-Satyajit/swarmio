@@ -862,8 +862,39 @@ pub fn button_with_icon(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
     icon_kind: LucideIcon,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    build_button(id, label, Some(icon_kind), ButtonVariant::Default)
+    use gpui_kit::component::button::Button;
+    let id = id.into();
+    let id_string = id.to_string();
+    let debug_id = id_string.clone();
+    let label: SharedString = label.into();
+    let button = Button::new(format!("{id_string}.button"))
+        .icon(
+            icon(icon_kind)
+                .size(px(15.0))
+                .text_color(rgb(button_fg(ButtonVariant::Default))),
+        )
+        .label(label.clone())
+        .accessibility_label(label.clone())
+        .on_click(on_click)
+        .h(px(crate::ui::layout::CONTROL_HEIGHT))
+        .px(px(13.0))
+        .rounded_full()
+        .bg(rgba(theme::control_glass()))
+        .backdrop_blur(px(12.0))
+        .text_color(rgb(theme::text()))
+        .border_1()
+        .border_color(rgba(theme::text_alpha(0x1F)))
+        .text_sm()
+        .font_weight(FontWeight::MEDIUM);
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .accessibility_id(id_string)
+        .debug_selector(move || debug_id)
+        .child(button)
 }
 
 pub fn primary_button(

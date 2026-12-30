@@ -43,13 +43,14 @@ impl AppView {
                         .text_color(rgb(theme::text()))
                         .child("Nothing selected"),
                 )
-                .child(
-                    button_with_icon("details.home", "Go to Home", LucideIcon::House).on_click(
-                        cx.listener(|view, _, _, cx| {
-                            view.navigate(crate::core::state::Screen::Home, cx);
-                        }),
-                    ),
-                )
+                .child(button_with_icon(
+                    "details.home",
+                    "Go to Home",
+                    LucideIcon::House,
+                    cx.listener(|view, _, _, cx| {
+                        view.navigate(crate::core::state::Screen::Home, cx);
+                    }),
+                ))
                 .into_any_element();
         };
 
@@ -214,11 +215,11 @@ impl AppView {
                         )
                         .child(
                             div().flex().items_center().gap_2().child(
-                                button_with_icon("details.cancel_resolve", "Cancel", LucideIcon::X)
-                                    .tooltip(tooltip_text(
-                                        "Stop looking up this torrent and remove it",
-                                    ))
-                                    .on_click(cx.listener(move |view, _, _, cx| {
+                                button_with_icon(
+                                    "details.cancel_resolve",
+                                    "Cancel",
+                                    LucideIcon::X,
+                                    cx.listener(move |view, _, _, cx| {
                                         view.handle_command(
                                             Command::RemoveTorrent {
                                                 torrent_id: id_cancel.clone(),
@@ -227,7 +228,11 @@ impl AppView {
                                             cx,
                                         );
                                         view.navigate(crate::core::state::Screen::Downloads, cx);
-                                    })),
+                                    }),
+                                )
+                                .tooltip(tooltip_text(
+                                    "Stop looking up this torrent and remove it",
+                                )),
                             ),
                         ),
                 ),
@@ -324,7 +329,14 @@ impl AppView {
             if can_play {
                 let file_index = view.selected_file.unwrap_or(0);
                 let play_button = if awaiting_selection {
-                    button_with_icon("details.play".to_owned(), "Play now", LucideIcon::Play)
+                    // The click is attached to the outer wrapper below, since
+                    // both branches return the same wrapper type.
+                    button_with_icon(
+                        "details.play".to_owned(),
+                        "Play now",
+                        LucideIcon::Play,
+                        |_, _, _| {},
+                    )
                 } else {
                     primary_button_with_icon(
                         "details.play".to_owned(),
@@ -350,47 +362,49 @@ impl AppView {
                 );
             }
             if can_pause {
-                actions = actions.child(
-                    button_with_icon("details.pause".to_owned(), "Pause", LucideIcon::Pause)
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            view.handle_command(
-                                Command::PauseDownload {
-                                    torrent_id: id_pause.clone(),
-                                },
-                                cx,
-                            );
-                        })),
-                );
+                actions = actions.child(button_with_icon(
+                    "details.pause".to_owned(),
+                    "Pause",
+                    LucideIcon::Pause,
+                    cx.listener(move |view, _, _, cx| {
+                        view.handle_command(
+                            Command::PauseDownload {
+                                torrent_id: id_pause.clone(),
+                            },
+                            cx,
+                        );
+                    }),
+                ));
             }
             if can_resume {
-                actions = actions.child(
-                    button_with_icon(
-                        "details.resume".to_owned(),
-                        "Resume download",
-                        LucideIcon::Play,
-                    )
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                actions = actions.child(button_with_icon(
+                    "details.resume".to_owned(),
+                    "Resume download",
+                    LucideIcon::Play,
+                    cx.listener(move |view, _, _, cx| {
                         view.handle_command(
                             Command::ResumeDownload {
                                 torrent_id: id_resume.clone(),
                             },
                             cx,
                         );
-                    })),
-                );
+                    }),
+                ));
             }
             if can_retry {
-                actions = actions.child(
-                    button_with_icon("details.retry".to_owned(), "Retry", LucideIcon::RefreshCw)
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            view.handle_command(
-                                Command::RetryTorrent {
-                                    torrent_id: id_retry.clone(),
-                                },
-                                cx,
-                            );
-                        })),
-                );
+                actions = actions.child(button_with_icon(
+                    "details.retry".to_owned(),
+                    "Retry",
+                    LucideIcon::RefreshCw,
+                    cx.listener(move |view, _, _, cx| {
+                        view.handle_command(
+                            Command::RetryTorrent {
+                                torrent_id: id_retry.clone(),
+                            },
+                            cx,
+                        );
+                    }),
+                ));
             }
             content = content.child(actions);
         }
@@ -615,8 +629,7 @@ impl AppView {
                                 "details.remove_keep".to_owned(),
                                 "Remove (keep files)",
                                 LucideIcon::Trash,
-                            )
-                            .on_click(cx.listener(move |view, _, _, cx| {
+cx.listener(move |view, _, _, cx| {
                                 view.request_confirmation(
                                     DestructiveAction::RemoveTorrent {
                                         torrent_id: id_rm_keep.clone(),
@@ -986,12 +999,7 @@ impl AppView {
                         format!("details.file.{file_index}.play"),
                         "Play this",
                         LucideIcon::Play,
-                    )
-                    .aria_label("Play this video now")
-                    .tooltip(tooltip_text(
-                        "Start this video immediately. Tick the checkbox to download it.",
-                    ))
-                    .on_click(cx.listener(move |view, _, _, cx| {
+cx.listener(move |view, _, _, cx| {
                         view.handle_command(
                             Command::PlayTorrent {
                                 torrent_id: torrent_id_play.clone(),
@@ -999,7 +1007,12 @@ impl AppView {
                             },
                             cx,
                         );
-                    })),
+                    }))
+                    .aria_label("Play this video now")
+                    .tooltip(tooltip_text(
+                        "Start this video immediately. Tick the checkbox to download it.",
+                    ))
+                    ,
                 )
             });
         if selected {

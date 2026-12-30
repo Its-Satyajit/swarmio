@@ -1254,38 +1254,34 @@ impl AppView {
                 )
             })
             .when(can_pause, |el| {
-                el.child(
-                    button_with_icon(
-                        format!("downloads.torrent.{}.pause", t.id),
-                        "Pause",
-                        LucideIcon::Pause,
-                    )
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                el.child(button_with_icon(
+                    format!("downloads.torrent.{}.pause", t.id),
+                    "Pause",
+                    LucideIcon::Pause,
+                    cx.listener(move |view, _, _, cx| {
                         view.handle_command(
                             Command::PauseDownload {
                                 torrent_id: id_pause.clone(),
                             },
                             cx,
                         );
-                    })),
-                )
+                    }),
+                ))
             })
             .when(can_resume, |el| {
-                el.child(
-                    button_with_icon(
-                        format!("downloads.torrent.{}.resume", t.id),
-                        "Resume",
-                        LucideIcon::Play,
-                    )
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                el.child(button_with_icon(
+                    format!("downloads.torrent.{}.resume", t.id),
+                    "Resume",
+                    LucideIcon::Play,
+                    cx.listener(move |view, _, _, cx| {
                         view.handle_command(
                             Command::ResumeDownload {
                                 torrent_id: id_resume.clone(),
                             },
                             cx,
                         );
-                    })),
-                )
+                    }),
+                ))
             })
             .child(
                 components::card_icon_action(
@@ -1420,8 +1416,7 @@ impl AppView {
                                     format!("downloads.torrent.{}.remove", t.id),
                                     "Remove",
                                     LucideIcon::Trash,
-                                )
-                                .on_click(cx.listener(move |view, _, _, cx| {
+cx.listener(move |view, _, _, cx| {
                                     view.request_confirmation(
                                         DestructiveAction::RemoveTorrent {
                                             torrent_id: id_remove.clone(),

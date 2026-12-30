@@ -635,16 +635,14 @@ impl AppView {
                     )
                     .on_click(cx.listener(|view, _, window, cx| view.open_add_video(window, cx))),
                 )
-                .child(
-                    button_with_icon(
-                        "library.empty_discover",
-                        "Browse Discover",
-                        LucideIcon::Compass,
-                    )
-                    .on_click(cx.listener(|view, _, _, cx| {
+                .child(button_with_icon(
+                    "library.empty_discover",
+                    "Browse Discover",
+                    LucideIcon::Compass,
+                    cx.listener(|view, _, _, cx| {
                         view.navigate(crate::core::state::Screen::Search, cx);
-                    })),
-                )
+                    }),
+                ))
                 .into_any_element();
             div()
                 .flex()
@@ -986,11 +984,11 @@ impl AppView {
             format!("library.series.{index}.details"),
             "Episodes",
             LucideIcon::ListVideo,
+            cx.listener(move |view, _, _, cx| {
+                view.coordinator.open_series_details(key.clone());
+                cx.notify();
+            }),
         )
-        .on_click(cx.listener(move |view, _, _, cx| {
-            view.coordinator.open_series_details(key.clone());
-            cx.notify();
-        }))
         .into_any_element();
         let actions = components::card_action_row(Some(episodes), Vec::new());
         let poster = series.poster_path.clone().map(std::path::PathBuf::from);

@@ -880,89 +880,84 @@ impl AppView {
                 );
             }
             Err(error) => {
-                content =
-                    content.child(
-                        div()
-                            .id("plugins.runtime_error")
-                            .role(Role::Status)
-                            .aria_label(PYTHON_SETUP_TITLE)
-                            .accessibility_id("plugins.runtime_error")
-                            .flex()
-                            .items_start()
-                            .gap_3()
-                            .p_4()
-                            .rounded(px(theme::RADIUS_LG))
-                            .bg(rgb(theme::danger_bg()))
-                            .border_1()
-                            .border_color(rgba(theme::danger_alpha(0x33)))
-                            .child(
-                                icon(LucideIcon::CircleAlert)
-                                    .size(px(18.0))
-                                    .text_color(rgb(theme::danger_text())),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap_2()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(
-                                        div()
-                                            .text_sm()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(theme::danger_text()))
-                                            .child(PYTHON_SETUP_TITLE),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(rgb(theme::text()))
-                                            .child(PYTHON_SETUP_BODY),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_family(theme::FONT_MONO)
-                                            .text_color(rgb(theme::text_muted()))
-                                            .child(format!("Detail: {error}")),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_wrap()
-                                            .items_center()
-                                            .gap_2()
-                                            .child(
-                                                button_with_icon(
-                                                    "plugins.python_help",
-                                                    "Get Python",
-                                                    LucideIcon::ExternalLink,
-                                                )
-                                                .on_click(cx.listener(|view, _, _, cx| {
-                                                    if let Err(error) =
-                                                        open_in_browser(PYTHON_DOWNLOAD_URL)
-                                                    {
-                                                        view.coordinator.report_error(error);
-                                                        cx.notify();
-                                                    }
-                                                })),
-                                            )
-                                            .child(
-                                                button_with_icon(
-                                                    "plugins.python_recheck",
-                                                    "Re-check",
-                                                    LucideIcon::RefreshCw,
-                                                )
-                                                .on_click(cx.listener(|view, _, _, cx| {
-                                                    view.coordinator
-                                                        .execute(Command::SearchRecheckRuntime);
+                content = content.child(
+                    div()
+                        .id("plugins.runtime_error")
+                        .role(Role::Status)
+                        .aria_label(PYTHON_SETUP_TITLE)
+                        .accessibility_id("plugins.runtime_error")
+                        .flex()
+                        .items_start()
+                        .gap_3()
+                        .p_4()
+                        .rounded(px(theme::RADIUS_LG))
+                        .bg(rgb(theme::danger_bg()))
+                        .border_1()
+                        .border_color(rgba(theme::danger_alpha(0x33)))
+                        .child(
+                            icon(LucideIcon::CircleAlert)
+                                .size(px(18.0))
+                                .text_color(rgb(theme::danger_text())),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_2()
+                                .flex_1()
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(theme::danger_text()))
+                                        .child(PYTHON_SETUP_TITLE),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(theme::text()))
+                                        .child(PYTHON_SETUP_BODY),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_family(theme::FONT_MONO)
+                                        .text_color(rgb(theme::text_muted()))
+                                        .child(format!("Detail: {error}")),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(button_with_icon(
+                                            "plugins.python_help",
+                                            "Get Python",
+                                            LucideIcon::ExternalLink,
+                                            cx.listener(|view, _, _, cx| {
+                                                if let Err(error) =
+                                                    open_in_browser(PYTHON_DOWNLOAD_URL)
+                                                {
+                                                    view.coordinator.report_error(error);
                                                     cx.notify();
-                                                })),
-                                            ),
-                                    ),
-                            ),
-                    );
+                                                }
+                                            }),
+                                        ))
+                                        .child(button_with_icon(
+                                            "plugins.python_recheck",
+                                            "Re-check",
+                                            LucideIcon::RefreshCw,
+                                            cx.listener(|view, _, _, cx| {
+                                                view.coordinator
+                                                    .execute(Command::SearchRecheckRuntime);
+                                                cx.notify();
+                                            }),
+                                        )),
+                                ),
+                        ),
+                );
             }
         }
 
@@ -1091,15 +1086,15 @@ impl AppView {
                                         "plugins.install_file",
                                         "Choose .py file...",
                                         LucideIcon::FolderOpen,
-                                    )
-                                    .aria_disabled(installing)
-                                    .when(installing, |el| el.opacity(0.6))
-                                    .on_click(cx.listener(|view, _, _, cx| {
+cx.listener(|view, _, _, cx| {
                                         if view.coordinator.state().search.plugin_progress.is_some() {
                                             return;
                                         }
                                         view.prompt_install_plugin_file(cx);
-                                    })),
+                                    }))
+                                    .aria_disabled(installing)
+                                    .when(installing, |el| el.opacity(0.6))
+                                    ,
                                 ),
                         ),
                 ),
@@ -1492,40 +1487,40 @@ impl AppView {
                             "plugins.bulk.enable",
                             "Enable selected",
                             LucideIcon::Check,
+                            cx.listener(move |view, _, _, cx| {
+                                if enable_engines.is_empty() {
+                                    return;
+                                }
+                                view.coordinator.execute(Command::SearchSetPluginsEnabled {
+                                    engines: enable_engines.clone(),
+                                    enabled: true,
+                                });
+                                cx.notify();
+                            }),
                         )
                         .aria_label(format!("Enable {selected_count} selected plugins"))
                         .aria_disabled(bulk_disabled)
-                        .when(bulk_disabled, |el| el.opacity(0.5))
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            if enable_engines.is_empty() {
-                                return;
-                            }
-                            view.coordinator.execute(Command::SearchSetPluginsEnabled {
-                                engines: enable_engines.clone(),
-                                enabled: true,
-                            });
-                            cx.notify();
-                        })),
+                        .when(bulk_disabled, |el| el.opacity(0.5)),
                     )
                     .child(
                         button_with_icon(
                             "plugins.bulk.disable",
                             "Disable selected",
                             LucideIcon::Ban,
+                            cx.listener(move |view, _, _, cx| {
+                                if disable_engines.is_empty() {
+                                    return;
+                                }
+                                view.coordinator.execute(Command::SearchSetPluginsEnabled {
+                                    engines: disable_engines.clone(),
+                                    enabled: false,
+                                });
+                                cx.notify();
+                            }),
                         )
                         .aria_label(format!("Disable {selected_count} selected plugins"))
                         .aria_disabled(bulk_disabled)
-                        .when(bulk_disabled, |el| el.opacity(0.5))
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            if disable_engines.is_empty() {
-                                return;
-                            }
-                            view.coordinator.execute(Command::SearchSetPluginsEnabled {
-                                engines: disable_engines.clone(),
-                                enabled: false,
-                            });
-                            cx.notify();
-                        })),
+                        .when(bulk_disabled, |el| el.opacity(0.5)),
                     )
                     .child(
                         danger_button_with_icon(

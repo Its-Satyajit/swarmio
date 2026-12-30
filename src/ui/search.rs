@@ -1657,22 +1657,26 @@ impl AppView {
                 .flex_wrap()
                 .items_center()
                 .gap(px(8.0))
-                .child(
-                    button_with_icon("search.python_help", "Get Python", LucideIcon::ExternalLink)
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            if let Err(error) = open_in_browser(PYTHON_DOWNLOAD_URL) {
-                                view.coordinator.report_error(error);
-                                cx.notify();
-                            }
-                        })),
-                )
-                .child(
-                    button_with_icon("search.python_recheck", "Re-check", LucideIcon::RefreshCw)
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.coordinator.execute(Command::SearchRecheckRuntime);
+                .child(button_with_icon(
+                    "search.python_help",
+                    "Get Python",
+                    LucideIcon::ExternalLink,
+                    cx.listener(|view, _, _, cx| {
+                        if let Err(error) = open_in_browser(PYTHON_DOWNLOAD_URL) {
+                            view.coordinator.report_error(error);
                             cx.notify();
-                        })),
-                );
+                        }
+                    }),
+                ))
+                .child(button_with_icon(
+                    "search.python_recheck",
+                    "Re-check",
+                    LucideIcon::RefreshCw,
+                    cx.listener(|view, _, _, cx| {
+                        view.coordinator.execute(Command::SearchRecheckRuntime);
+                        cx.notify();
+                    }),
+                ));
             content = content.child(discover_alert(
                 Some("search.runtime_error".to_owned()),
                 PYTHON_SETUP_TITLE.to_owned(),

@@ -511,27 +511,30 @@ fn provider_row(
             controls = controls.child(div().w(px(180.0)).child(input));
         }
         controls = controls
-            .child(
-                button_with_icon(save_id, "Save", LucideIcon::Save).on_click(
-                    cx.listener(move |view, _, _, cx| view.save_provider_key(provider, cx)),
-                ),
-            )
-            .child(
-                button_with_icon(test_id, test_label, LucideIcon::Activity).on_click(
-                    cx.listener(move |view, _, _, cx| view.test_provider_key(provider, cx)),
-                ),
-            );
+            .child(button_with_icon(
+                save_id,
+                "Save",
+                LucideIcon::Save,
+                cx.listener(move |view, _, _, cx| view.save_provider_key(provider, cx)),
+            ))
+            .child(button_with_icon(
+                test_id,
+                test_label,
+                LucideIcon::Activity,
+                cx.listener(move |view, _, _, cx| view.test_provider_key(provider, cx)),
+            ));
         if status.key_state.is_configured() {
-            controls = controls.child(
-                button_with_icon(remove_id, "Remove", LucideIcon::Trash).on_click(cx.listener(
-                    move |view, _, _, cx| {
-                        view.request_confirmation(
-                            DestructiveAction::RemoveProviderKey { provider },
-                            cx,
-                        );
-                    },
-                )),
-            );
+            controls = controls.child(button_with_icon(
+                remove_id,
+                "Remove",
+                LucideIcon::Trash,
+                cx.listener(move |view, _, _, cx| {
+                    view.request_confirmation(
+                        DestructiveAction::RemoveProviderKey { provider },
+                        cx,
+                    );
+                }),
+            ));
         }
     } else {
         controls = controls
@@ -540,11 +543,12 @@ fn provider_row(
                     cx.listener(move |view, _, _, cx| view.toggle_provider(provider, cx)),
                 ),
             )
-            .child(
-                button_with_icon(test_id, test_label, LucideIcon::Activity).on_click(
-                    cx.listener(move |view, _, _, cx| view.test_provider_key(provider, cx)),
-                ),
-            );
+            .child(button_with_icon(
+                test_id,
+                test_label,
+                LucideIcon::Activity,
+                cx.listener(move |view, _, _, cx| view.test_provider_key(provider, cx)),
+            ));
     }
     let capabilities = status
         .capabilities
@@ -1502,14 +1506,12 @@ impl AppView {
                                 .w(px(if compact { 160.0 } else { 260.0 }))
                                 .child(self.settings_download_dir.clone()),
                         )
-                        .child(
-                            button_with_icon(
-                                "settings.choose_dir",
-                                "Choose...",
-                                LucideIcon::FolderOpen,
-                            )
-                            .on_click(cx.listener(|view, _, _, cx| view.prompt_download_dir(cx))),
-                        )
+                        .child(button_with_icon(
+                            "settings.choose_dir",
+                            "Choose...",
+                            LucideIcon::FolderOpen,
+                            cx.listener(|view, _, _, cx| view.prompt_download_dir(cx)),
+                        ))
                         .into_any_element(),
                     validation.error(SettingsField::DownloadDir),
                     settings_anchors.get(&SettingsField::DownloadDir).cloned(),
@@ -1830,16 +1832,14 @@ impl AppView {
                     label,
                     desc,
                     div()
-                        .child(
-                            button_with_icon(
-                                "settings.manage_plugins",
-                                "Manage plugins",
-                                LucideIcon::Plug,
-                            )
-                            .on_click(cx.listener(|view, _, _, cx| {
+                        .child(button_with_icon(
+                            "settings.manage_plugins",
+                            "Manage plugins",
+                            LucideIcon::Plug,
+                            cx.listener(|view, _, _, cx| {
                                 view.navigate(crate::core::state::Screen::SearchPlugins, cx);
-                            })),
-                        )
+                            }),
+                        ))
                         .into_any_element(),
                 ));
             }
@@ -2206,21 +2206,17 @@ impl AppView {
                                     cached_text,
                                     theme::text_muted(),
                                 ))
-                                .child(
-                                    button_with_icon(
-                                        "settings.provider_cache.clear",
-                                        "Clear cache",
-                                        LucideIcon::Eraser,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |view, _, _, cx| {
-                                            view.request_confirmation(
-                                                DestructiveAction::ClearProviderCache { cached },
-                                                cx,
-                                            );
-                                        },
-                                    )),
-                                )
+                                .child(button_with_icon(
+                                    "settings.provider_cache.clear",
+                                    "Clear cache",
+                                    LucideIcon::Eraser,
+                                    cx.listener(move |view, _, _, cx| {
+                                        view.request_confirmation(
+                                            DestructiveAction::ClearProviderCache { cached },
+                                            cx,
+                                        );
+                                    }),
+                                ))
                                 .into_any_element(),
                         ))
                         .into_any_element(),

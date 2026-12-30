@@ -2156,8 +2156,7 @@ impl AppView {
                                     "add_video.open_torrent_file",
                                     "Open .torrent file...",
                                     LucideIcon::FileText,
-                                )
-                                .on_click(cx.listener(|view, _, _, cx| {
+cx.listener(|view, _, _, cx| {
                                     view.prompt_open_torrent_file(cx);
                                 })),
                             ),
@@ -2180,8 +2179,7 @@ impl AppView {
                                     "add_video.paste",
                                     "Paste",
                                     LucideIcon::ClipboardPaste,
-                                )
-                                .on_click(
+
                                     cx.listener(|view, _, _, cx| view.paste_add_video_input(cx)),
                                 ),
                             )
@@ -2478,8 +2476,7 @@ cx.listener(|view, _, _, cx| {
                                     "plugin_trust.cancel",
                                     "Cancel",
                                     LucideIcon::X,
-                                )
-                                .on_click(
+
                                     cx.listener(|view, _, _, cx| {
                                         view.close_plugin_trust(cx);
                                     }),

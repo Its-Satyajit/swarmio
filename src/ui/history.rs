@@ -225,13 +225,18 @@ impl AppView {
             .w_full(),
         );
 
-        history_page(content.child(list).child(div().flex().gap_2().child(
-            button_with_icon("history.open_library", "Open Library", LucideIcon::Library).on_click(
-                cx.listener(|view, _, _, cx| {
-                    view.navigate(Screen::Library, cx);
-                }),
-            ),
-        )))
+        history_page(
+            content
+                .child(list)
+                .child(div().flex().gap_2().child(button_with_icon(
+                    "history.open_library",
+                    "Open Library",
+                    LucideIcon::Library,
+                    cx.listener(|view, _, _, cx| {
+                        view.navigate(Screen::Library, cx);
+                    }),
+                ))),
+        )
     }
     /// One History row, built on demand by the virtual list.
     fn render_history_row(

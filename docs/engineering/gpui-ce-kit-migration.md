@@ -90,7 +90,7 @@ its own ticket). Effort is S/M/L.
 | 4 | Avatar | Settings → About contributor avatars (`settings.rs`, hand-built circle) — **done** (`kit::avatar`) | replace | S |
 | 5 | Badge | status pills: `downloads.rs:180` `status_badge`, plugin trust pill — **done** through `kit::status_pill` (kit `Tag`); the media-card overlays in `components.rs` still hand-rolled | replace | S |
 | 6 | Bubble | — (no chat) | skip | — |
-| 7 | Button | `widgets.rs` button family — **started**: `icon_only_button` is on the kit `Button` (outer `div` carries the id/role, kit button inside takes the handler); the other 11 builders follow the same wrapper | ticket | M |
+| 7 | Button | `widgets.rs` button family — **started**: `icon_only_button` and `button_with_icon` are on the kit `Button` (outer `div` carries the id/role, kit button inside takes the handler); the other 10 builders follow the same wrapper | ticket | M |
 | 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) — **done** (`kit::checkbox` on the kit `Checkbox`, which takes the app's id and role itself) | extend | S |
 | 9 | Collapsible | plugin detail strip `search_plugins.rs:2010` — **done** through `kit::collapsible`; the downloads options panel and the torrent folder groups still gate their panel by hand | replace | M |
 | 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns | replace | M |

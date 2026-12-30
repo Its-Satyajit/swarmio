@@ -90,16 +90,14 @@ impl AppView {
                     ),
             );
         if has_content {
-            header = header.child(
-                div().flex().justify_end().flex_shrink_0().child(
-                    button_with_icon(
-                        "home.open_video_file",
-                        "Open local video...",
-                        LucideIcon::FolderOpen,
-                    )
-                    .on_click(cx.listener(|view, _, _, cx| view.prompt_open_file(cx))),
+            header = header.child(div().flex().justify_end().flex_shrink_0().child(
+                button_with_icon(
+                    "home.open_video_file",
+                    "Open local video...",
+                    LucideIcon::FolderOpen,
+                    cx.listener(|view, _, _, cx| view.prompt_open_file(cx)),
                 ),
-            );
+            ));
         }
 
         let mut content = div()
@@ -136,22 +134,18 @@ impl AppView {
                             cx.listener(|view, _, window, cx| view.open_add_video(window, cx)),
                         ),
                 )
-                .child(
-                    button_with_icon(
-                        "home.empty_open_video",
-                        "Open local video...",
-                        LucideIcon::FolderOpen,
-                    )
-                    .on_click(cx.listener(|view, _, _, cx| view.prompt_open_file(cx))),
-                )
-                .child(
-                    button_with_icon(
-                        "home.empty_open_torrent",
-                        "Open .torrent file...",
-                        LucideIcon::Magnet,
-                    )
-                    .on_click(cx.listener(|view, _, _, cx| view.prompt_open_torrent_file(cx))),
-                )
+                .child(button_with_icon(
+                    "home.empty_open_video",
+                    "Open local video...",
+                    LucideIcon::FolderOpen,
+                    cx.listener(|view, _, _, cx| view.prompt_open_file(cx)),
+                ))
+                .child(button_with_icon(
+                    "home.empty_open_torrent",
+                    "Open .torrent file...",
+                    LucideIcon::Magnet,
+                    cx.listener(|view, _, _, cx| view.prompt_open_torrent_file(cx)),
+                ))
                 .into_any_element();
             return home_scroll(content.child(empty_state(
                 "home.empty",
@@ -727,8 +721,8 @@ impl AppView {
                     el.child(source_unavailable_label("home.featured.source_unavailable"))
                 })
                 .child(
-                    button_with_icon("home.featured.details", "Details", LucideIcon::Info)
-                        .on_click(cx.listener(move |view, _, _, cx| {
+                    button_with_icon("home.featured.details", "Details", LucideIcon::Info,
+cx.listener(move |view, _, _, cx| {
                             view.coordinator.open_media_details(&item_id);
                             cx.notify();
                         })),
@@ -755,11 +749,11 @@ impl AppView {
                 "home.featured.details",
                 "View episodes",
                 LucideIcon::ListVideo,
+                cx.listener(move |view, _, _, cx| {
+                    view.coordinator.open_series_details(key.clone());
+                    cx.notify();
+                }),
             )
-            .on_click(cx.listener(move |view, _, _, cx| {
-                view.coordinator.open_series_details(key.clone());
-                cx.notify();
-            }))
             .into_any_element();
             return Some((
                 series.title.clone(),
@@ -1169,11 +1163,11 @@ impl AppView {
             format!("home.series.{index}.details"),
             "Episodes",
             LucideIcon::ListVideo,
+            cx.listener(move |view, _, _, cx| {
+                view.coordinator.open_series_details(key.clone());
+                cx.notify();
+            }),
         )
-        .on_click(cx.listener(move |view, _, _, cx| {
-            view.coordinator.open_series_details(key.clone());
-            cx.notify();
-        }))
         .into_any_element();
         let actions = components::card_action_row(Some(episodes), Vec::new());
         components::media_poster_card(
@@ -1541,42 +1535,34 @@ impl AppView {
                                 )
                             })
                             .when(can_pause, |el| {
-                                el.child(
-                                    button_with_icon(
-                                        format!("home.torrent.{}.pause", t.id),
-                                        "Pause",
-                                        LucideIcon::Pause,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |view, _, _, cx| {
-                                            view.handle_command(
-                                                Command::PauseDownload {
-                                                    torrent_id: id_pause.clone(),
-                                                },
-                                                cx,
-                                            );
-                                        },
-                                    )),
-                                )
+                                el.child(button_with_icon(
+                                    format!("home.torrent.{}.pause", t.id),
+                                    "Pause",
+                                    LucideIcon::Pause,
+                                    cx.listener(move |view, _, _, cx| {
+                                        view.handle_command(
+                                            Command::PauseDownload {
+                                                torrent_id: id_pause.clone(),
+                                            },
+                                            cx,
+                                        );
+                                    }),
+                                ))
                             })
                             .when(can_resume, |el| {
-                                el.child(
-                                    button_with_icon(
-                                        format!("home.torrent.{}.resume", t.id),
-                                        "Resume",
-                                        LucideIcon::Play,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |view, _, _, cx| {
-                                            view.handle_command(
-                                                Command::ResumeDownload {
-                                                    torrent_id: id_resume.clone(),
-                                                },
-                                                cx,
-                                            );
-                                        },
-                                    )),
-                                )
+                                el.child(button_with_icon(
+                                    format!("home.torrent.{}.resume", t.id),
+                                    "Resume",
+                                    LucideIcon::Play,
+                                    cx.listener(move |view, _, _, cx| {
+                                        view.handle_command(
+                                            Command::ResumeDownload {
+                                                torrent_id: id_resume.clone(),
+                                            },
+                                            cx,
+                                        );
+                                    }),
+                                ))
                             }),
                     )
                     .child(

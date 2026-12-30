@@ -270,19 +270,17 @@ impl AppView {
             } = state
                 && let Some(link) = info.link.clone()
             {
-                section = section.child(
-                    button_with_icon(
-                        "media_details.availability.link",
-                        "Open watch page on TMDB",
-                        LucideIcon::ExternalLink,
-                    )
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                section = section.child(button_with_icon(
+                    "media_details.availability.link",
+                    "Open watch page on TMDB",
+                    LucideIcon::ExternalLink,
+                    cx.listener(move |view, _, _, cx| {
                         if let Err(error) = crate::ui::search::open_in_browser(&link) {
                             view.coordinator.report_error(error);
                         }
                         cx.notify();
-                    })),
-                );
+                    }),
+                ));
             }
         } else {
             section = section.child(div().text_xs().text_color(rgb(theme::text_muted())).child(
@@ -758,28 +756,22 @@ impl AppView {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(
-                            button_with_icon(
-                                "media_details.art.refresh",
-                                "Refresh artwork",
-                                LucideIcon::RefreshCw,
-                            )
-                            .on_click(cx.listener(
-                                move |view, _, _, cx| {
-                                    view.coordinator.execute(Command::MediaRefreshArtwork {
-                                        item_id: item_id_art.clone(),
-                                    });
-                                    cx.notify();
-                                },
-                            )),
-                        )
-                        .child(
-                            button_with_icon(
-                                "media_details.poster.reset",
-                                "Reset to automatic",
-                                LucideIcon::RotateCcw,
-                            )
-                            .on_click(cx.listener({
+                        .child(button_with_icon(
+                            "media_details.art.refresh",
+                            "Refresh artwork",
+                            LucideIcon::RefreshCw,
+                            cx.listener(move |view, _, _, cx| {
+                                view.coordinator.execute(Command::MediaRefreshArtwork {
+                                    item_id: item_id_art.clone(),
+                                });
+                                cx.notify();
+                            }),
+                        ))
+                        .child(button_with_icon(
+                            "media_details.poster.reset",
+                            "Reset to automatic",
+                            LucideIcon::RotateCcw,
+                            cx.listener({
                                 let item_id = item.id.clone();
                                 let title = item.title.clone();
                                 move |view, _, _, cx| {
@@ -791,8 +783,8 @@ impl AppView {
                                         cx,
                                     );
                                 }
-                            })),
-                        ),
+                            }),
+                        )),
                 ),
         );
         let url_item_id = item.id.clone();
@@ -808,17 +800,19 @@ impl AppView {
                         .min_w_0()
                         .child(self.poster_url_input.clone()),
                 )
-                .child(
-                    button_with_icon("media_details.poster.use_url", "Use URL", LucideIcon::Link)
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            let url = view.poster_url_input.read(cx).text().trim().to_owned();
-                            view.coordinator.execute(Command::MediaSetPosterFromUrl {
-                                item_id: url_item_id.clone(),
-                                url,
-                            });
-                            cx.notify();
-                        })),
-                ),
+                .child(button_with_icon(
+                    "media_details.poster.use_url",
+                    "Use URL",
+                    LucideIcon::Link,
+                    cx.listener(move |view, _, _, cx| {
+                        let url = view.poster_url_input.read(cx).text().trim().to_owned();
+                        view.coordinator.execute(Command::MediaSetPosterFromUrl {
+                            item_id: url_item_id.clone(),
+                            url,
+                        });
+                        cx.notify();
+                    }),
+                )),
         );
         if artwork_rows.is_empty() {
             artwork_section = artwork_section.child(
@@ -914,7 +908,8 @@ impl AppView {
                         ),
                 )
                 .child(
-                    button_with_icon("media_details.close", "Close", LucideIcon::X).on_click(
+                    button_with_icon("media_details.close", "Close", LucideIcon::X,
+
                         cx.listener(|view, _, _, cx| {
                             view.close_media_details_with_motion(cx);
                         }),
@@ -989,11 +984,14 @@ impl AppView {
             body = body.child(self.render_season_section(season, cx));
         }
         body = body.child(div().flex().items_center().justify_end().gap_2().child(
-            button_with_icon("media_details.close", "Close", LucideIcon::X).on_click(cx.listener(
-                |view, _, _, cx| {
+            button_with_icon(
+                "media_details.close",
+                "Close",
+                LucideIcon::X,
+                cx.listener(|view, _, _, cx| {
                     view.close_media_details_with_motion(cx);
-                },
-            )),
+                }),
+            ),
         ));
         let close = icon_only_button(
             "series_details.close_x",
@@ -1191,8 +1189,7 @@ impl AppView {
                                     format!("series_details.episode.{index}.details"),
                                     "Details",
                                     LucideIcon::Info,
-                                )
-                                .on_click(cx.listener(
+cx.listener(
                                     move |view, _, _, cx| {
                                         view.coordinator.open_media_details(&episode_id);
                                         cx.notify();
@@ -1489,52 +1486,45 @@ impl AppView {
                                     },
                                 )),
                             )
-                            .child(
-                                button_with_icon(
-                                    "search_details.library",
-                                    "Add to Library",
-                                    LucideIcon::Plus,
-                                )
-                                .on_click(cx.listener(
-                                    move |view, _, _, cx| {
-                                        view.close_media_details_with_motion(cx);
-                                        view.coordinator.execute(Command::SearchOpenResult {
-                                            link: link_library.clone(),
-                                            engine: engine_library.clone(),
-                                            autoplay: false,
-                                        });
-                                        cx.notify();
-                                    },
-                                )),
-                            )
+                            .child(button_with_icon(
+                                "search_details.library",
+                                "Add to Library",
+                                LucideIcon::Plus,
+                                cx.listener(move |view, _, _, cx| {
+                                    view.close_media_details_with_motion(cx);
+                                    view.coordinator.execute(Command::SearchOpenResult {
+                                        link: link_library.clone(),
+                                        engine: engine_library.clone(),
+                                        autoplay: false,
+                                    });
+                                    cx.notify();
+                                }),
+                            ))
                         })
                         .when(deferred, |el| {
-                            el.child(
-                                button_with_icon(
-                                    "search_details.check",
-                                    "Check contents",
-                                    LucideIcon::Search,
-                                )
-                                .on_click(cx.listener(
-                                    move |view, _, _, cx| {
-                                        let _ = &key_check;
-                                        view.coordinator.execute(Command::SearchInspectResult {
-                                            link: link_check.clone(),
-                                            engine: engine_check.clone(),
-                                        });
-                                        cx.notify();
-                                    },
-                                )),
-                            )
+                            el.child(button_with_icon(
+                                "search_details.check",
+                                "Check contents",
+                                LucideIcon::Search,
+                                cx.listener(move |view, _, _, cx| {
+                                    let _ = &key_check;
+                                    view.coordinator.execute(Command::SearchInspectResult {
+                                        link: link_check.clone(),
+                                        engine: engine_check.clone(),
+                                    });
+                                    cx.notify();
+                                }),
+                            ))
                         }),
                 )
-                .child(
-                    button_with_icon("search_details.close", "Close", LucideIcon::X).on_click(
-                        cx.listener(|view, _, _, cx| {
-                            view.close_media_details_with_motion(cx);
-                        }),
-                    ),
-                ),
+                .child(button_with_icon(
+                    "search_details.close",
+                    "Close",
+                    LucideIcon::X,
+                    cx.listener(|view, _, _, cx| {
+                        view.close_media_details_with_motion(cx);
+                    }),
+                )),
         );
 
         let close = icon_only_button(
