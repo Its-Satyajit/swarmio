@@ -495,6 +495,18 @@ impl Render for PluginTrustPanel {
     }
 }
 
+/// The Add Video dialog's body, as a view of its own so the kit's dialog layer
+/// has a stable entity to render each frame.
+struct AddVideoPanel {
+    app: Entity<AppView>,
+}
+
+impl Render for AddVideoPanel {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.app.update(cx, AppView::render_add_video_dialog)
+    }
+}
+
 /// Cached player episode context and the key it was built for.
 pub(crate) struct CachedEpisodeContext {
     pub(crate) fingerprint: u64,
@@ -506,7 +518,10 @@ pub(crate) struct CachedEpisodeContext {
 pub struct AppView {
     pub(crate) coordinator: AppCoordinator,
     pub(crate) torrent_input: Entity<kit::InputState>,
-    pub(crate) add_video_presence: crate::ui::animation::transitions::DialogPresence,
+    /// Whether the Add Video dialog is open (the kit mounts the layer).
+    add_video_open: bool,
+    /// Whether the kit's dialog is mounted for the Add Video dialog.
+    add_video_dialog_shown: bool,
     /// Inline validation message for the Add Video dialog. Kept here so the
     /// dialog stays open with the user's text on an invalid link or path.
     pub(crate) add_video_error: Option<String>,
@@ -1053,7 +1068,8 @@ impl AppView {
         Self {
             coordinator,
             torrent_input,
-            add_video_presence: crate::ui::animation::transitions::DialogPresence::default(),
+            add_video_open: false,
+            add_video_dialog_shown: false,
             add_video_error: None,
             add_video_pending: None,
             search_input,
@@ -1528,7 +1544,7 @@ impl AppView {
             } else {
                 self.torrent_input
                     .update(cx, |input, cx| input.set_value("", window, cx));
-                self.add_video_presence.force_close();
+                self.add_video_open = false;
             }
         }
         cx.notify();
@@ -1550,7 +1566,7 @@ impl AppView {
             Some(_) => {
                 self.add_video_pending = None;
                 self.add_video_error = None;
-                self.add_video_presence.force_close();
+                self.add_video_open = false;
                 self.torrent_input
                     .update(cx, |input, cx| input.set_value("", window, cx));
                 cx.notify();
@@ -1580,7 +1596,7 @@ impl AppView {
     /// video locally, and report unsupported files.
     pub fn handle_dropped_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
         self.drag_overlay = false;
-        self.add_video_presence.force_close();
+        self.add_video_open = false;
         let dropped = classify_dropped_paths(paths);
         log(
             "ui",
@@ -1660,7 +1676,7 @@ impl AppView {
             Ok(Ok(Some(paths))) => {
                 if let Some(path) = paths.into_iter().next() {
                     let _ = view.update(cx, |view, cx| {
-                        view.add_video_presence.force_close();
+                        view.add_video_open = false;
                         view.coordinator.execute(Command::AddTorrent {
                             reference: path.to_string_lossy().to_string(),
                             download_dir: None,
@@ -2043,28 +2059,43 @@ impl AppView {
         )
     }
 
+    /// Mount or unmount the kit's dialog to match the Add Video state.
+    fn sync_add_video_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::component::WindowExt as _;
+        let should_open = self.add_video_open;
+        if should_open && !self.add_video_dialog_shown {
+            self.add_video_dialog_shown = true;
+            let app = cx.entity();
+            window.open_dialog(cx, move |dialog, _window, cx| {
+                let panel = cx.new(|_| AddVideoPanel { app: app.clone() });
+                dialog
+                    .close_button(false)
+                    .overlay_closable(false)
+                    .width(px(560.0))
+                    .child(panel)
+            });
+            // The kit's dialog takes focus for its own trap when it mounts, so
+            // the link field is focused after that, once the frame is done.
+            let input = self.torrent_input.clone();
+            window.defer(cx, move |window, cx| {
+                input.update(cx, |input, cx| input.focus(window, cx));
+            });
+        } else if !should_open && self.add_video_dialog_shown {
+            self.add_video_dialog_shown = false;
+            if window.has_active_dialog(cx) {
+                window.close_dialog(cx);
+            }
+        }
+    }
+
     fn render_add_video_dialog(&mut self, cx: &mut Context<Self>) -> AnyElement {
         use crate::ui::theme;
-        let closing = self.add_video_presence.is_closing();
         let download_dir_label = format!(
             "Torrent downloads go to {}",
             self.coordinator.state().settings.download_dir.display()
         );
         div()
-            .id("add_video.overlay")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .p_6()
-            .bg(rgba(theme::scrim()))
-            .occlude()
-            .child(
-                div()
-                    .id("add_video.dialog")
+            .id("add_video.dialog")
                     .key_context("Dialog")
                     .role(gpui::Role::Dialog)
                     .aria_label("Add Video")
@@ -2234,21 +2265,7 @@ cx.listener(|view, _, _, cx| {
                             .text_xs()
                             .text_color(rgb(theme::text_muted()))
                             .child("Tip: drag and drop a .torrent or video file anywhere on the window. Press Enter to add, Escape to close."),
-                    ),
-            )
-            .with_animation(
-                if closing {
-                    "add_video.dialog.exit"
-                } else {
-                    "add_video.dialog.enter"
-                },
-                Animation::new(Duration::from_millis(if closing { 180 } else { 220 }))
-                    .with_easing(gpui::ease_out_quint()),
-                move |el, delta| {
-                    let value = if closing { 1.0 - delta } else { delta };
-                    el.opacity(value.clamp(0.0, 1.0))
-                },
-            )
+                    )
             .into_any_element()
     }
 
@@ -2524,7 +2541,7 @@ cx.listener(|view, _, _, cx| {
 
     /// Open the global Add Video dialog and focus its input.
     pub fn open_add_video(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.add_video_presence.open();
+        self.add_video_open = true;
         self.add_video_error = None;
         self.torrent_input
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -2538,29 +2555,9 @@ cx.listener(|view, _, _, cx| {
         if self.add_video_pending.is_some() {
             return;
         }
-        let Some(epoch) = self.add_video_presence.begin_close() else {
-            return;
-        };
+        self.add_video_open = false;
+        self.add_video_error = None;
         cx.notify();
-        if cx.reduce_motion() {
-            if self.add_video_presence.finish_close(epoch) {
-                self.add_video_error = None;
-                cx.notify();
-            }
-            return;
-        }
-        cx.spawn(async move |view, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(180))
-                .await;
-            let _ = view.update(cx, |view, cx| {
-                if view.add_video_presence.finish_close(epoch) {
-                    view.add_video_error = None;
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
     }
 
     /// Close the plugin trust dialog; the kit's layer runs its own exit.
@@ -2582,7 +2579,7 @@ cx.listener(|view, _, _, cx| {
     /// Whether the Add Video dialog is currently open.
     #[must_use]
     pub fn add_video_visible(&self) -> bool {
-        self.add_video_presence.is_open()
+        self.add_video_open
     }
 
     /// Navigate between screens, guarding unsaved Settings edits with an
@@ -2631,7 +2628,7 @@ cx.listener(|view, _, _, cx| {
             Ok(Ok(Some(paths))) => {
                 if let Some(path) = paths.into_iter().next() {
                     let _ = view.update(cx, |view, cx| {
-                        view.add_video_presence.force_close();
+                        view.add_video_open = false;
                         view.coordinator.execute(Command::OpenLocalFile { path });
                         cx.notify();
                     });
@@ -3471,12 +3468,12 @@ impl Render for AppView {
                     cx.notify();
                     return;
                 }
-                if view.add_video_presence.is_open() {
+                if view.add_video_open {
                     view.close_add_video(cx);
                 }
             }))
             .on_action(cx.listener(|view, _: &ConfirmAddVideo, window, cx| {
-                if view.add_video_presence.is_open() && view.pending_confirmation.is_none() {
+                if view.add_video_open && view.pending_confirmation.is_none() {
                     view.submit_torrent_input(window, cx);
                 }
             }))
@@ -3566,9 +3563,7 @@ impl Render for AppView {
         if self.topnav_menu_open && compact_nav {
             root = root.child(self.render_compact_nav_menu(current, cx));
         }
-        if self.add_video_presence.is_open() {
-            root = root.child(self.render_add_video_dialog(cx));
-        }
+        self.sync_add_video_dialog(window, cx);
         self.sync_plugin_trust_dialog(window, cx);
         if let Some(dialog) = self.render_media_details_overlay(cx) {
             root = root.child(dialog);
