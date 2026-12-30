@@ -4,7 +4,7 @@
 //! they exercise the same handlers as pointer and keyboard input.
 
 use crate::debug::protocol::BridgeError;
-use gpui::accesskit::{Action, NodeId, TreeUpdate};
+use gpui::accesskit::{Action, NodeId, Role as AccessRole, TreeUpdate};
 use gpui::{
     App, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     PlatformInput, Window, point, px,
@@ -95,6 +95,32 @@ pub fn click_element(
                 .map(|(_, node)| node.supports_action(Action::Click))
         })
         .unwrap_or(false);
+    // A dialog panel drawn in a deferred layer does not receive the
+    // accessibility Click action, so anything inside one is clicked with real
+    // pointer events at its own bounds instead.
+    let target_bounds = window.a11y_node_bounds(node_id);
+    let in_dialog_bounds = target_bounds.filter(|target| {
+        let centre = target.center();
+        window.a11y_tree().is_some_and(|update| {
+            update.nodes.iter().any(|(id, node)| {
+                node.role() == AccessRole::Dialog
+                    && window
+                        .a11y_node_bounds(*id)
+                        .is_some_and(|dialog| dialog.contains(&centre))
+            })
+        })
+    });
+    if let Some(target) = in_dialog_bounds {
+        let centre = target.center();
+        let mut result = click_point(
+            window,
+            cx,
+            f64::from(centre.x.as_f32()),
+            f64::from(centre.y.as_f32()),
+        )?;
+        result["method"] = json!("pointer_events_in_dialog");
+        return Ok(result);
+    }
     // Track elements with on_click listeners expose Click; elements with only
     // pointer handlers can still be clicked via their bounds fallback below.
     window.perform_a11y_action(node_id, Action::Click, None, cx);
