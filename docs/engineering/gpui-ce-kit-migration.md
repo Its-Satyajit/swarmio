@@ -1,11 +1,17 @@
 # Adopting the GPUI-CE kit's components
 
-Status: implemented, 2026-12-30. Every component that can move has moved:
-19 are on the kit, 37 are ruled out with a written reason, and the 8 that
-remain are blocked by the test harness (the kit's overlay layer) or by the
-kit's own API (`Alert`, `Notification`). Only the pieces marked **done** are
-implemented; everything else is a ruling with a file reference to the code it
-would replace.
+Status: implemented, 2026-12-30. 21 of the 70 components are on the kit, 38 are
+ruled out with a written reason, 1 is in progress (Dialog: the plugin trust
+dialog moved), 5 are open work in the kit's overlay layer, 2 are blocked by the
+kit's own API (`Alert`, `Notification`), and 3 are outside a migration
+(`Command` is a new feature; `Theme` and `Sidebar` are structural). Only the
+pieces marked **done** are implemented; everything else is a ruling with a file
+reference to the code it would replace.
+
+The overlay layer is no longer a blocker: the plugin trust dialog runs on the
+kit's `Dialog`, and the "harness cannot click a deferred layer" theory was laid
+to rest — the culprit was a `Scrollable` inside the dialog body (see the note
+below). The same recipe applies to the other dialogs, menus and sheets.
 
 Done: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs` for
 Icon, Tag/Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip,
@@ -94,7 +100,7 @@ its own ticket). Effort is S/M/L.
 | 7 | Button | every builder in `widgets.rs` — `button`, `button_with_icon`, `primary_button_with_icon`, `danger_button_with_icon`, `ghost_button`, `ghost_button_with_icon`, `icon_only_button`, `button_with_loading_icon`, `danger_button_with_loading_icon` — is on the kit `Button` through one wrapper (`kit_button`): the outer `div` carries the id/role/label, the kit button inside takes the handler. `primary_button`/`danger_button` had no callers and are gone | **done** | M |
 | 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) — **done** (`kit::checkbox` on the kit `Checkbox`, which takes the app's id and role itself) | extend | S |
 | 9 | Collapsible | plugin detail strip `search_plugins.rs:2246`, and the torrent details "other files" and "technical details" panels — **done** through `kit::collapsible`. The downloads options panel is a pinned-height virtual-list row, so it keeps its `if advanced` gate; the per-folder rows stay for the Tree ticket | **done** | M |
-| 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns — opens a popup in the overlay layer | blocked | M |
+| 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns — overlay layer, now unblocked (see Dialog) | open | M |
 | 11 | Icon | `widgets.rs` `icon()` over `gpui-icons` Lucide — **done** (`kit::icon`) | wrap (keep Lucide) | S |
 | 12 | Image | `img(path)` posters/thumbnails + `artwork_state` fallbacks | **skip** — `gpui_ce_components` 0.3.0 ships no `Image` component | — |
 | 13 | Kbd | shortcut hints in the player's shortcut menu (`player/menus.rs` `shortcut_row`) — **done** (`kit::kbd`); the profile menu carries no shortcut hints | replace | S |
@@ -124,8 +130,8 @@ its own ticket). Effort is S/M/L.
 | 32 | Input | all 16 fields are on the kit `Input` through `kit::input` / `kit::text_field` / `kit::masked_field` / `kit::url_list_field`, and the 1.5k-line `TextInput`, its actions and its key bindings are deleted | **done** | L |
 | 33 | Textarea | — (no multiline field exists) | skip | — |
 | 34 | Editor | — (no code editing) | skip | — |
-| 35 | Select | library sort, downloads filter, Discover sort (chips today); the kit's `Select` is a popup in the overlay layer — see the harness note | blocked | M |
-| 36 | Combobox | plugin install URL field, searchable pickers — same overlay layer as Select | blocked | M |
+| 35 | Select | library sort, downloads filter, Discover sort (chips today); the kit's `Select` is a popup in the overlay layer, now unblocked (see Dialog) | open | M |
+| 36 | Combobox | plugin install URL field, searchable pickers — overlay layer, now unblocked (see Dialog) | open | M |
 | 37 | NumberInput | ruled out: the Settings numbers are on the kit `Input` with inline validation and a blank meaning "Unlimited"; the kit's `NumberInput` puts a second focusable node on the same focus handle, so the app's id-carrying wrapper trips gpui's "set_focus called more than once in a single frame" | **skip** | — |
 | 38 | DatePicker | — | skip | — |
 | 39 | TimeField | — | skip | — |
@@ -142,12 +148,12 @@ its own ticket). Effort is S/M/L.
 | 45 | GroupBox | `settings.rs:262` `section_panel` — **done** through `kit::GroupBox`: the kit owns the title/content split and the app's glass card stays in `content_style`; the library section shells keep their own header | **done** | M |
 | 46 | Root | app root + overlay layer in `app.rs` — **done**: the window's root view is the kit's `Root` (`kit::root`), which mounts the dialog, sheet and notification layers | structural | L |
 | 47 | Theme | `src/ui/theme.rs` (785 lines of tokens) | structural | L |
-| 48 | Dialog | add video `app.rs:2050`, plugin trust `app.rs:2325`, Discover filters `search.rs:1372`, media/series dialogs — `Root` is in, but the test harness cannot click inside the kit's deferred dialog layer (ticket 02) | blocked | M |
+| 48 | Dialog | **in progress**: the plugin trust dialog is on the kit's `Dialog` (`sync_plugin_trust_dialog` + a `PluginTrustPanel` view). Left, same recipe: add video `app.rs:2050`, the confirm dialog, Discover filters `search.rs:1372`, the media/series dialogs | **in progress** | M |
 | 49 | Notification | notices and errors: `report_notice` / `report_error` | replace | M |
 | 50 | Popover | Discover's "filters panel" is a centred modal, not a popover; nothing else pops over a trigger | skip | — |
 | 51 | Resizable | — (rail is fixed 232/64 px) | skip | — |
 | 52 | Scrollable | every `overflow_y_scroll` container (14 sites) — **done**: 13 use `overflow_y_scrollbar`, Discover uses `vertical_scrollbar(handle)` because it owns its scroll handle | replace | M |
-| 53 | Sheet | media details + torrent details on a narrow window — overlay layer, same harness block as Dialog | blocked | M |
+| 53 | Sheet | media details + torrent details on a narrow window — overlay layer, now unblocked (see Dialog) | open | M |
 | 54 | Sidebar | `shell.rs:110` `render_sidebar` (floating rail) | structural | L |
 | 55 | StatusBar | — the app has no status strip (notices are the toast in `app.rs`) | skip | — |
 | 56 | Toolbar | — page toolbars are per-page rows with their own ids, not one component | skip | — |
@@ -162,7 +168,7 @@ its own ticket). Effort is S/M/L.
 | 60 | Command | — (no palette yet) | new feature | L |
 | 61 | Chart | — | skip | — |
 | 62 | List | our `v_virtual_list` rows (Discover, Library, Downloads, History) | **done** (extend later: sections + scrollbar) | — |
-| 63 | Menu | `shell.rs:539` profile menu, `ui/player/menus.rs`, context menus — overlay layer, same harness block as Dialog | blocked | M |
+| 63 | Menu | `shell.rs:539` profile menu, `ui/player/menus.rs`, context menus — overlay layer, now unblocked (see Dialog) | open | M |
 | 64 | Settings | ruled out: the kit's `Settings` is a paged framework with its own `SettingField` trait (bool / number / string / dropdown / one custom element), and `setting_row` carries no id of its own — adopting it would rebuild the searchable flat list without gaining a component | **skip** | — |
 | 65 | DataTable | History `history.rs` and Downloads `downloads.rs` — ruled out: the kit's table is a `uniform_list` with one `row_height` for every row, and a Downloads row grows when its options panel opens | **skip** | — |
 | 66 | Dock | — | skip | — |
@@ -175,11 +181,12 @@ its own ticket). Effort is S/M/L.
 
 | Verdict | Count | Components |
 |---|---|---|
-| done | 19 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable, Button, GroupBox, Input |
-| ticket | 0 | — |
-| blocked | 8 | overlay layer: Dialog, Sheet, Menu, DropdownButton, Select, Combobox; the kit's own limits: Alert, Notification |
-| skip | 37 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), no counterpart in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form, Pagination) or ruled out on fit (Settings, DataTable) or unused |
-| still open | 3 | Command (a new feature) and the structural Theme and Sidebar |
+| done | 21 | VirtualList, List, Tree, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable, Button, GroupBox, Input, Root |
+| in progress | 1 | Dialog (plugin trust done; add video, confirm, Discover filters, media/series left) |
+| open | 5 | Menu, Sheet, DropdownButton, Select, Combobox — the overlay layer, now unblocked |
+| blocked | 2 | Alert and Notification: the kit's `Alert` owns a close id with no debug selector and takes no children |
+| out of scope | 3 | Command (a new feature), Theme and Sidebar (structural) |
+| skip | 38 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), none in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form, Pagination) or ruled out on fit (Settings, DataTable, NumberInput, Radio) or unused |
 
 ## Decisions to take first
 
@@ -195,18 +202,22 @@ its own ticket). Effort is S/M/L.
 
 ## What is left
 
-Nothing a component migration can do on its own is left. What remains is one
-harness blocker and three out-of-scope items:
+The overlay layer is open for business again — the plugin trust dialog proves
+the recipe. What remains, by effort:
 
-1. **Everything in the overlay layer is blocked by the harness**, not by the
-   component: `Dialog`, `Menu`, `Sheet`, `DropdownButton`, `Select` and
-   `Combobox` all mount inside the kit's deferred layer, and
-   `tests/debug_ui.rs` cannot click inside it (`TestAppContext` delivers neither
-   the a11y `Click` action nor synthetic pointer events there — ticket 02 has
-   the measurements). Until that is solved in the bridge, those six stay
-   hand-built.
-2. **Theme** and **Sidebar** are structural (the token set and the floating
-   rail); **Command** is a new feature, not a migration.
+1. **Dialog (#48, in progress, M).** Plugin trust is done. Left, with the same
+   shape (`sync_*` from `AppView` + a panel view, plain `overflow_y_scroll`
+   inside the body): add video, the confirm dialog, Discover filters and the
+   media/series dialogs. The confirm dialog is the fiddly one — typed
+   confirmation, focus and the cancel focus handle.
+2. **Menu (#63, M), DropdownButton (#10, M).** Profile menu, player menus,
+   context menus and the sort/filter dropdowns.
+3. **Select (#35, M), Combobox (#36, M), Sheet (#53, M).** Optional by the
+   audit's own verdicts: the app uses chips today and has no sheet.
+4. **Blocked by the kit, not by us:** `Alert` and `Notification` (the kit's
+   `Alert` owns its close id, exposes no debug selector and takes no children).
+5. **Out of scope:** `Theme` and `Sidebar` are structural (the token set and
+   the floating rail), `Command` is a new feature rather than a migration.
 
 ## Notes from the migration
 
@@ -250,9 +261,10 @@ harness blocker and three out-of-scope items:
 - **Dialog and Menu need the kit's `Root` first.** `window.open_dialog` goes
   through `WindowState::update`, which panics with `ROOT_MISSING` unless the
   kit's `Root` is in the window tree, and the popup menu is an `Entity` opened
-  through the same overlay machinery. Both are therefore blocked behind the
-  `Root` row (structural, L) — the app's inline dialogs and hand-built popups
-  stay until then.
+  through the same overlay machinery. `Root` is in now, and the plugin trust
+  dialog shows the recipe working: keep the state in `AppView`, mount the layer
+  from `render` (`sync_*`), render a `PluginTrustPanel`-style view for the
+  body, and hand the kit button handlers the same way as everywhere else.
 
 - **Toggle takes its handler, so tab call sites changed shape.** The kit's
   `Toggle` is a base primitive with no `.on_click` to chain, so the 13
@@ -351,6 +363,10 @@ harness blocker and three out-of-scope items:
 4. `Input` last, since `TextInput` is the biggest and most tested.
 5. `structural` entries (Root, Theme, Sidebar) and `Command` only with a written
    product reason.
+
+The steps were followed in this order; the audit above records where each one
+ended. Step 3 stopped at the dialogs and menus until the `Scrollable` finding
+below reopened the overlay layer.
 
 Each step keeps `cargo test --no-fail-fast` and the screenshot gate green, and
 drops a component from our own primitives when its last caller is gone — the
