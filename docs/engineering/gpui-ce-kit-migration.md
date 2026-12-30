@@ -188,17 +188,18 @@ its own ticket). Effort is S/M/L.
 | out of scope | 3 | Command (a new feature), Theme and Sidebar (structural) |
 | skip | 38 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), none in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form, Pagination) or ruled out on fit (Settings, DataTable, NumberInput, Radio) or unused |
 
-## Decisions to take first
+## Decisions taken
 
-1. **Supersede ADR 0008.** Write ADR 0009: the kit is allowed as the component
-   layer; project-owned primitives stay only where the kit has no equivalent
-   (the floating rail, the media poster card, the player chrome).
-2. **Theme once, or wrap always.** Push `theme::*` into `gpui_kit`'s theme in
-   one change, or keep our containers and swap only controls. Without this,
-   every `replace` migration silently changes colours.
-3. **Two depositories, one owner.** `src/ui/components.rs` + `widgets.rs` are
-   the current primitives. A migrated component must move to a single wrapper
-   (`src/ui/kit.rs`) so the app keeps its ids and there is no second copy.
+All three were taken before the first component moved:
+
+1. **ADR 0009 supersedes ADR 0008** — the kit is the component layer;
+   project-owned primitives stay only where the kit has no equivalent (the
+   floating rail, the media poster card, the player chrome).
+2. **Theme once, and wrap always.** `theme::*` is pushed into `gpui_kit`'s
+   theme once by `kit::sync_theme`, and every component keeps the app's
+   containers while only the control inside changes.
+3. **One wrapper module.** New kit usage goes through `src/ui/kit.rs`, which is
+   where the app's ids live, so there is never a second copy of a primitive.
 
 ## What is left
 
