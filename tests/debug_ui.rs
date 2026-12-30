@@ -9341,3 +9341,29 @@ fn plugin_row_copies_its_download_url() {
         .any(|label| label.contains("Plugin download URL copied"));
     assert!(notice, "copying reports what happened");
 }
+
+/// The trust confirmation lives in the kit's dialog layer. The URL list inside
+/// it must not carry the kit's scrollbar: a `Scrollable` in that layer pushes
+/// the panel's content past its reported bounds and the bridge can no longer
+/// press anything in the dialog.
+#[test]
+fn plugin_trust_dialog_in_the_kit_layer_can_be_dismissed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (root, mut vcx) = open_app(&tmp);
+    click(&mut vcx, "nav.plugins");
+    vcx.update(|window, cx| {
+        actions::type_text(
+            window,
+            cx,
+            Some("plugins.url_input"),
+            "https://a.example/one.py",
+        )
+        .unwrap();
+    });
+    click(&mut vcx, "plugins.install_url");
+    let snap = ui_snapshot(&root, &mut vcx);
+    assert!(component(&snap, "plugin_trust.dialog").is_object());
+    click(&mut vcx, "plugin_trust.cancel");
+    let snap = ui_snapshot(&root, &mut vcx);
+    assert!(!has_component(&snap, "plugin_trust.dialog"));
+}

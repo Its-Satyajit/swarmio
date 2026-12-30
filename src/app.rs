@@ -483,6 +483,18 @@ fn find_pending_add_video<'a>(
         .find(|t| t.id == pending.provisional_id || t.source_reference == pending.reference)
 }
 
+/// The plugin trust dialog's body, as a view of its own so the dialog's
+/// imperative layer has a stable entity to render each frame.
+struct PluginTrustPanel {
+    app: Entity<AppView>,
+}
+
+impl Render for PluginTrustPanel {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.app.update(cx, AppView::render_plugin_trust_dialog)
+    }
+}
+
 /// Cached player episode context and the key it was built for.
 pub(crate) struct CachedEpisodeContext {
     pub(crate) fingerprint: u64,
@@ -509,7 +521,8 @@ pub struct AppView {
     pub(crate) plugin_url_input: Entity<kit::InputState>,
     pub(crate) poster_url_input: Entity<kit::InputState>,
     pub(crate) pending_plugin_install: Option<PluginInstallTarget>,
-    pub(crate) plugin_trust_presence: crate::ui::animation::transitions::DialogPresence,
+    /// Whether the kit's dialog is mounted for the pending plugin install.
+    plugin_trust_dialog_shown: bool,
     pub(crate) pending_confirmation: Option<DestructiveAction>,
     pub(crate) confirm_presence: crate::ui::animation::transitions::DialogPresence,
     /// A confirmed restore is running; the dialog stays open until the
@@ -1051,7 +1064,7 @@ impl AppView {
             plugin_url_input,
             poster_url_input,
             pending_plugin_install: None,
-            plugin_trust_presence: crate::ui::animation::transitions::DialogPresence::default(),
+            plugin_trust_dialog_shown: false,
             pending_confirmation: None,
             confirm_presence: crate::ui::animation::transitions::DialogPresence::default(),
             restore_in_dialog: false,
@@ -2250,7 +2263,6 @@ cx.listener(|view, _, _, cx| {
             return;
         }
         self.pending_plugin_install = Some(PluginInstallTarget::Urls(urls));
-        self.plugin_trust_presence.open();
         cx.notify();
     }
 
@@ -2267,7 +2279,6 @@ cx.listener(|view, _, _, cx| {
                 if let Some(path) = paths.into_iter().next() {
                     let _ = view.update(cx, |view, cx| {
                         view.pending_plugin_install = Some(PluginInstallTarget::File(path));
-                        view.plugin_trust_presence.open();
                         cx.notify();
                     });
                 }
@@ -2287,7 +2298,6 @@ cx.listener(|view, _, _, cx| {
     }
 
     fn confirm_plugin_install(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.plugin_trust_presence.force_close();
         let Some(target) = self.pending_plugin_install.take() else {
             return;
         };
@@ -2306,9 +2316,30 @@ cx.listener(|view, _, _, cx| {
         cx.notify();
     }
 
+    fn sync_plugin_trust_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::component::WindowExt as _;
+        let should_open = self.pending_plugin_install.is_some();
+        if should_open && !self.plugin_trust_dialog_shown {
+            self.plugin_trust_dialog_shown = true;
+            let app = cx.entity();
+            window.open_dialog(cx, move |dialog, _window, cx| {
+                let panel = cx.new(|_| PluginTrustPanel { app: app.clone() });
+                dialog
+                    .close_button(false)
+                    .overlay_closable(false)
+                    .width(px(560.0))
+                    .child(panel)
+            });
+        } else if !should_open && self.plugin_trust_dialog_shown {
+            self.plugin_trust_dialog_shown = false;
+            if window.has_active_dialog(cx) {
+                window.close_dialog(cx);
+            }
+        }
+    }
+
     fn render_plugin_trust_dialog(&mut self, cx: &mut Context<Self>) -> AnyElement {
         use crate::ui::theme;
-        let closing = self.plugin_trust_presence.is_closing();
         let targets: Vec<String> = match &self.pending_plugin_install {
             Some(PluginInstallTarget::Urls(urls)) => urls.clone(),
             Some(PluginInstallTarget::File(path)) => vec![path.display().to_string()],
@@ -2332,156 +2363,129 @@ cx.listener(|view, _, _, cx| {
             "I trust this plugin - Install"
         };
         div()
-            .id("plugin_trust.overlay")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .p_6()
-            .bg(rgba(theme::scrim()))
+            .id("plugin_trust.dialog")
+            .key_context("Dialog")
+            .role(gpui::Role::Dialog)
+            .aria_label(dialog_label)
+            .aria_modal(true)
+            .accessibility_id("plugin_trust.dialog")
+            .debug_selector(|| "plugin_trust.dialog".to_owned())
             .occlude()
+            .w_full()
+            .max_w(px(560.0))
+            .max_h(relative(0.9))
+            .min_h_0()
+            .restrict_scroll_to_axis()
+            .overflow_y_scrollbar()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .p_6()
+            .rounded(px(theme::RADIUS_XL))
+            .bg(rgba(theme::glass_strong())).backdrop_blur(px(20.0))
+            .border_1()
+            .border_color(rgba(theme::subtle_border()))
             .child(
                 div()
-                    .id("plugin_trust.dialog")
-                    .key_context("Dialog")
-                    .role(gpui::Role::Dialog)
-                    .aria_label(dialog_label)
-                    .aria_modal(true)
-                    .accessibility_id("plugin_trust.dialog")
-                    .debug_selector(|| "plugin_trust.dialog".to_owned())
-                    .occlude()
-                    .w_full()
-                    .max_w(px(560.0))
-                    .max_h(relative(0.9))
-                    .min_h_0()
-                    .restrict_scroll_to_axis()
-                    .overflow_y_scrollbar()
+                    .flex_shrink_0()
                     .flex()
-                    .flex_col()
-                    .gap_4()
-                    .p_6()
-                    .rounded(px(theme::RADIUS_XL))
-                    .bg(rgba(theme::glass_strong())).backdrop_blur(px(20.0))
-                    .border_1()
-                    .border_color(rgba(theme::subtle_border()))
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
                     .child(
                         div()
-                            .flex_shrink_0()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_3()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_xl()
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::text()))
-                                    .child(title),
-                            )
-                            .child(
-                                widgets::icon_only_button(
-                                    "plugin_trust.close_x",
-                                    "Close install dialog",
-                                    LucideIcon::X,
-cx.listener(|view, _, _, cx| {
-                                    view.close_plugin_trust(cx);
-                                })),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .text_sm()
+                            .flex_1()
+                            .min_w_0()
+                            .text_xl()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::text()))
-                            .child("Search plugins are third-party Python code. Once installed, a plugin runs with your user permissions: it can read files you can read and make network requests."),
+                            .child(title),
                     )
                     .child(
-                        div()
-                            .flex_shrink_0()
-                            .text_xs()
-                            .text_color(rgb(theme::text_muted()))
-                            .child("Plugins run in a separate process with a timeout, a private working directory and a minimal environment, but that is process isolation, not a sandbox. Only continue if you trust the source."),
-                    )
-                    .child(
-                        div()
-                            .id("plugin_trust.urls")
-                            .role(gpui::Role::Group)
-                            .aria_label(format!(
-                                "{plugin_count} plugin source{} to install",
-                                if plugin_count == 1 { "" } else { "s" }
-                            ))
-                            .accessibility_id("plugin_trust.urls")
-                            .debug_selector(|| "plugin_trust.urls".to_owned())
-                            .flex()
-                            .flex_col()
-                            .flex_shrink_0()
-                            .gap_1()
-                            .max_h(px(200.0))
-                            .restrict_scroll_to_axis()
-                            .overflow_y_scrollbar()
-                            .px_3()
-                            .py_2()
-                            .rounded(px(theme::RADIUS_MD))
-                            .bg(rgb(theme::bg()))
-                            .text_xs()
-                            .font_family(theme::FONT_MONO)
-                            .text_color(rgb(theme::text_muted()))
-                            .children(targets.into_iter().map(|target| {
-                                div()
-                                    .flex_none()
-                                    .w_full()
-                                    .min_w_0()
-                                    .truncate()
-                                    .child(target)
-                            })),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .flex()
-                            .items_center()
-                            .justify_end()
-                            .gap_2()
-                            .child(
-                                widgets::button_with_icon(
-                                    "plugin_trust.cancel",
-                                    "Cancel",
-                                    LucideIcon::X,
-
-                                    cx.listener(|view, _, _, cx| {
-                                        view.close_plugin_trust(cx);
-                                    }),
-                                ),
-                            )
-                            .child(
-                                widgets::primary_button_with_icon(
-                                    "plugin_trust.confirm",
-                                    confirm_label,
-                                    LucideIcon::ShieldCheck,
-                                    cx.listener(|view, _, window, cx| {
-                                        view.confirm_plugin_install(window, cx);
-                                    }),
-                                ),
-                            ),
+                        widgets::icon_only_button(
+                            "plugin_trust.close_x",
+                            "Close install dialog",
+                            LucideIcon::X,
+cx.listener(|view, _, _, cx| {
+                            view.close_plugin_trust(cx);
+                        })),
                     ),
             )
-            .with_animation(
-                if closing {
-                    "plugin_trust.dialog.exit"
-                } else {
-                    "plugin_trust.dialog.enter"
-                },
-                Animation::new(Duration::from_millis(if closing { 180 } else { 220 }))
-                    .with_easing(gpui::ease_out_quint()),
-                move |el, delta| {
-                    let value = if closing { 1.0 - delta } else { delta };
-                    el.opacity(value.clamp(0.0, 1.0))
-                },
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_sm()
+                    .text_color(rgb(theme::text()))
+                    .child("Search plugins are third-party Python code. Once installed, a plugin runs with your user permissions: it can read files you can read and make network requests."),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_xs()
+                    .text_color(rgb(theme::text_muted()))
+                    .child("Plugins run in a separate process with a timeout, a private working directory and a minimal environment, but that is process isolation, not a sandbox. Only continue if you trust the source."),
+            )
+            .child(
+                div()
+                    .id("plugin_trust.urls")
+                    .role(gpui::Role::Group)
+                    .aria_label(format!(
+                        "{plugin_count} plugin source{} to install",
+                        if plugin_count == 1 { "" } else { "s" }
+                    ))
+                    .accessibility_id("plugin_trust.urls")
+                    .debug_selector(|| "plugin_trust.urls".to_owned())
+                    .flex()
+                    .flex_col()
+                    .flex_shrink_0()
+                    .gap_1()
+                    .max_h(px(200.0))
+                    .restrict_scroll_to_axis()
+                    .overflow_y_scroll()
+                    .px_3()
+                    .py_2()
+                    .rounded(px(theme::RADIUS_MD))
+                    .bg(rgb(theme::bg()))
+                    .text_xs()
+                    .font_family(theme::FONT_MONO)
+                    .text_color(rgb(theme::text_muted()))
+                    .children(targets.into_iter().map(|target| {
+                        div()
+                            .flex_none()
+                            .w_full()
+                            .min_w_0()
+                            .truncate()
+                            .child(target)
+                    })),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap_2()
+                    .child(
+                        widgets::button_with_icon(
+                            "plugin_trust.cancel",
+                            "Cancel",
+                            LucideIcon::X,
+
+                            cx.listener(|view, _, _, cx| {
+                                view.close_plugin_trust(cx);
+                            }),
+                        ),
+                    )
+                    .child(
+                        widgets::primary_button_with_icon(
+                            "plugin_trust.confirm",
+                            confirm_label,
+                            LucideIcon::ShieldCheck,
+                            cx.listener(|view, _, window, cx| {
+                                view.confirm_plugin_install(window, cx);
+                            }),
+                        ),
+                    ),
             )
             .into_any_element()
     }
@@ -2559,31 +2563,10 @@ cx.listener(|view, _, _, cx| {
         .detach();
     }
 
-    /// Close the plugin trust dialog with an exit transition when motion is on.
+    /// Close the plugin trust dialog; the kit's layer runs its own exit.
     fn close_plugin_trust(&mut self, cx: &mut Context<Self>) {
-        let Some(epoch) = self.plugin_trust_presence.begin_close() else {
-            return;
-        };
+        self.pending_plugin_install = None;
         cx.notify();
-        if cx.reduce_motion() {
-            if self.plugin_trust_presence.finish_close(epoch) {
-                self.pending_plugin_install = None;
-                cx.notify();
-            }
-            return;
-        }
-        cx.spawn(async move |view, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(180))
-                .await;
-            let _ = view.update(cx, |view, cx| {
-                if view.plugin_trust_presence.finish_close(epoch) {
-                    view.pending_plugin_install = None;
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
     }
 
     /// Close a coordinator-owned media details dialog with an exit transition.
@@ -3586,9 +3569,7 @@ impl Render for AppView {
         if self.add_video_presence.is_open() {
             root = root.child(self.render_add_video_dialog(cx));
         }
-        if self.pending_plugin_install.is_some() && self.plugin_trust_presence.is_open() {
-            root = root.child(self.render_plugin_trust_dialog(cx));
-        }
+        self.sync_plugin_trust_dialog(window, cx);
         if let Some(dialog) = self.render_media_details_overlay(cx) {
             root = root.child(dialog);
         }
