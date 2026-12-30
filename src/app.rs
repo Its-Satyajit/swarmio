@@ -2,6 +2,7 @@ use crate::coordinator::AppCoordinator;
 use crate::core::commands::Command;
 use crate::core::state::{AppSettings, Screen, TorrentStatus};
 use crate::logging::log;
+use crate::ui::kit;
 use crate::ui::player::{PlayerAction, PlayerMenu, UP_NEXT_DELAY, UpNext};
 use crate::ui::player_controls::PlayerControlsState;
 use crate::ui::widgets::{self, TextInput};
@@ -695,9 +696,11 @@ impl AppView {
         } else {
             crate::ui::theme::follow_appearance(window.appearance());
         }
+        kit::sync_theme(cx);
         let appearance_subscription = cx.observe_window_appearance(window, |view, window, cx| {
             if view.theme_override.is_none() {
                 crate::ui::theme::follow_appearance(window.appearance());
+                kit::sync_theme(cx);
                 cx.notify();
             }
         });
@@ -1227,6 +1230,7 @@ impl AppView {
         match self.theme_override {
             Some(dark) => {
                 crate::ui::theme::set_dark(dark);
+                kit::sync_theme(cx);
                 cx.set_window_appearance(Some(if dark {
                     WindowAppearance::Dark
                 } else {
@@ -1861,7 +1865,7 @@ impl AppView {
                     .w_full()
                     .min_w_0()
                     .child(
-                        widgets::icon(LucideIcon::CircleAlert)
+                        kit::icon(LucideIcon::CircleAlert)
                             .flex_none()
                             .size(px(20.0))
                             .text_color(rgb(theme::danger_text())),
@@ -2207,7 +2211,7 @@ impl AppView {
                             .w_full()
                             .text_xs()
                             .text_color(rgb(theme::text_muted()))
-                            .child(widgets::icon(LucideIcon::Folder).size(px(14.0)))
+                            .child(kit::icon(LucideIcon::Folder).size(px(14.0)))
                             .child(div().flex_1().min_w_0().child(download_dir_label)),
                     )
                     .when_some(self.add_video_error.clone(), |dialog, error| {
@@ -2225,7 +2229,7 @@ impl AppView {
                                 .text_sm()
                                 .text_color(rgb(theme::danger_text()))
                                 .child(
-                                    widgets::icon(LucideIcon::CircleAlert)
+                                    kit::icon(LucideIcon::CircleAlert)
                                         .size(px(15.0))
                                         .text_color(rgb(theme::danger_text())),
                                 )
@@ -2870,7 +2874,7 @@ impl AppView {
                         .text_color(rgb(theme::text()))
                 })
                 .child(
-                    widgets::icon(LucideIcon::X)
+                    kit::icon(LucideIcon::X)
                         .size(px(14.0))
                         .text_color(rgb(theme::text_muted())),
                 )
@@ -2906,11 +2910,7 @@ impl AppView {
                     .flex_none()
                     .rounded_full()
                     .bg(rgb(icon_bg))
-                    .child(
-                        widgets::icon(icon_kind)
-                            .size(px(16.0))
-                            .text_color(rgb(icon_fg)),
-                    ),
+                    .child(kit::icon(icon_kind).size(px(16.0)).text_color(rgb(icon_fg))),
             )
             .child(
                 div()
@@ -3035,7 +3035,7 @@ impl AppView {
                     .rounded_full()
                     .bg(rgb(theme::accent()))
                     .child(
-                        widgets::icon(if paused {
+                        kit::icon(if paused {
                             LucideIcon::Pause
                         } else {
                             LucideIcon::Play

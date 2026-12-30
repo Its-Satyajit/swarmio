@@ -1,0 +1,184 @@
+//! The single door onto the GPUI-CE kit's component layer (ADR 0009).
+//!
+//! Two jobs live here and nowhere else:
+//!
+//! 1. [`init`] runs `gpui_kit::init` once and pushes the app's own palette
+//!    (`crate::ui::theme`) into the kit's global theme, so a kit component
+//!    paints the app's colors instead of the kit defaults.
+//! 2. Every kit component the app adopts is wrapped here and the wrapper keeps
+//!    the app's stable `id`, accessibility `role`, `aria_label`,
+//!    `accessibility_id` and `debug_selector`. Those ids are a contract:
+//!    `tests/debug_ui.rs` clicks on them and `crate::ui::component_registry`
+//!    lists every one. A kit component is wrapped, never substituted raw.
+
+use crate::ui::theme;
+use gpui::{
+    App, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Toggled, div, prelude::*,
+    px, rgb, rgb_to_hsla, rgba,
+};
+use gpui_icons::LucideIcon;
+use gpui_kit::component::tag::Tag;
+use gpui_kit::component::{Icon, Theme, ThemeMode};
+
+/// One Lucide icon rendered through the kit's `Icon`.
+///
+/// The app keeps `gpui-icons` (Lucide) as its icon set (ADR 0008 §3); the kit
+/// paints the same SVG asset, so callers keep their `.size()` and
+/// `.text_color()` styling unchanged.
+#[must_use]
+pub fn icon(icon: LucideIcon) -> Icon {
+    Icon::default().path(icon.asset_path())
+}
+
+/// A selectable filter pill, on the kit's `Tag`.
+///
+/// Replaces `widgets::chip`. The outer `div` keeps the app's id, role and
+/// labels — the kit `Tag` carries none of them — and the colours stay the
+/// app's own through `Tag::custom`.
+pub fn chip(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    active: bool,
+) -> Stateful<Div> {
+    let id = id.into();
+    let id_string = id.to_string();
+    let debug_id = id_string.clone();
+    let label = label.into();
+    let (background, foreground, border) = if active {
+        (theme::selected_bg(), theme::text(), theme::accent())
+    } else {
+        (
+            theme::surface_elevated(),
+            theme::text_muted(),
+            theme::border(),
+        )
+    };
+    let el = div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .aria_selected(active)
+        .aria_toggled(Toggled::from(active))
+        .accessibility_id(id_string)
+        .debug_selector(move || debug_id)
+        .cursor_pointer()
+        .child(
+            Tag::custom(opaque(background), opaque(foreground), opaque(border))
+                .rounded_full()
+                .h(px(30.0))
+                .px(px(11.0))
+                .text_sm()
+                .child(label),
+        );
+    crate::ui::animation::interactions::press_feedback(crate::ui::components::focusable(el))
+}
+
+/// A status pill, on the kit's `Tag`.
+///
+/// Replaces the hand-built pills in the Downloads rows and the media details
+/// overlay. The colours are the app's packed `0xRRGGBBAA` tokens, so a
+/// translucent fill stays translucent; children (icon, text) are the caller's.
+#[must_use]
+pub fn status_pill(background: u32, border: u32, foreground: u32) -> Tag {
+    Tag::custom(
+        translucent(background),
+        translucent(foreground),
+        translucent(border),
+    )
+    .flex_shrink_0()
+    .px(px(7.0))
+    .py(px(2.0))
+    .rounded(px(theme::RADIUS_SM))
+    .text_xs()
+    .font_weight(FontWeight::MEDIUM)
+}
+
+/// An opaque app token (`0xRRGGBB`) as a kit color.
+fn opaque(token: u32) -> Hsla {
+    rgb_to_hsla(rgb(token))
+}
+
+/// A translucent app token (`0xRRGGBBAA`) as a kit color.
+fn translucent(token: u32) -> Hsla {
+    rgb_to_hsla(rgba(token))
+}
+
+/// Initialize the kit and bridge the app palette into its theme.
+///
+/// Called once at startup (`src/main.rs`) and by every test harness that opens
+/// a window.
+pub fn init(cx: &mut App) {
+    gpui_kit::init(cx);
+    sync_theme(cx);
+}
+
+/// Push `theme::*` into the kit's global theme.
+///
+/// Two updates on purpose: setting `mode` loads that mode's registered theme
+/// and overwrites anything edited in the same closure, so the palette goes in
+/// a second pass. The app follows the platform appearance itself
+/// (`theme::follow_appearance`), so this mirrors whatever palette is active and
+/// is called again wherever the palette moves.
+///
+/// Requires [`init`] to have run: the kit's theme is a global it installs.
+pub fn sync_theme(cx: &mut App) {
+    let mode = if theme::is_dark() {
+        ThemeMode::Dark
+    } else {
+        ThemeMode::Light
+    };
+    Theme::update(cx, |theme| theme.mode = mode);
+    Theme::update(cx, |theme| {
+        theme.font_family = theme::FONT_UI.into();
+        theme.mono_font_family = theme::FONT_MONO.into();
+        theme.font_size = px(theme::TYPE_BODY);
+        theme.mono_font_size = px(theme::TYPE_BODY_SMALL);
+        theme.radius = px(theme::RADIUS_SM);
+        theme.radius_lg = px(theme::RADIUS_LG);
+
+        let colors = &mut theme.colors;
+        // Surfaces and text.
+        colors.background = opaque(theme::bg());
+        colors.foreground = opaque(theme::text());
+        colors.muted = opaque(theme::surface());
+        colors.muted_foreground = opaque(theme::text_muted());
+        colors.border = opaque(theme::border());
+        colors.ring = opaque(theme::focus());
+        colors.overlay = translucent(theme::scrim());
+        colors.link = opaque(theme::link());
+        // Action roles.
+        colors.primary = opaque(theme::accent());
+        colors.primary_hover = opaque(theme::accent_hover());
+        colors.primary_active = opaque(theme::accent_active());
+        colors.primary_foreground = opaque(theme::ink());
+        colors.secondary = opaque(theme::surface_elevated());
+        colors.secondary_hover = opaque(theme::surface_hover());
+        colors.secondary_foreground = opaque(theme::text());
+        colors.accent = opaque(theme::surface_hover());
+        colors.accent_foreground = opaque(theme::text());
+        // Lists, fields, popovers.
+        colors.input = opaque(theme::subtle_border());
+        colors.popover = opaque(theme::elevated());
+        colors.popover_foreground = opaque(theme::text());
+        colors.list = opaque(theme::surface());
+        colors.list_hover = opaque(theme::surface_hover());
+        colors.list_active = opaque(theme::selected_bg());
+        colors.selection = translucent(theme::accent_tint());
+        colors.skeleton = opaque(theme::surface_hover());
+        colors.switch = opaque(theme::surface_hover());
+        colors.switch_thumb = opaque(theme::text_muted());
+        colors.progress_bar = opaque(theme::surface_elevated());
+        colors.scrollbar_thumb = opaque(theme::subtle_border());
+        colors.scrollbar_thumb_hover = opaque(theme::border());
+        // Status roles: the app names the tinted fill `*_bg` and the text on it
+        // by the plain name, the kit names the fill plainly and the text `*_foreground`.
+        colors.danger = opaque(theme::danger_bg());
+        colors.danger_foreground = opaque(theme::danger_text());
+        colors.success = opaque(theme::success_bg());
+        colors.success_foreground = opaque(theme::success());
+        colors.warning = opaque(theme::warning_bg());
+        colors.warning_foreground = opaque(theme::warning());
+        colors.info = translucent(theme::with_alpha(theme::info(), 0x26));
+        colors.info_foreground = opaque(theme::info());
+    });
+}

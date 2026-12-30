@@ -8,6 +8,7 @@ pub mod discover_card;
 pub mod downloads;
 pub mod history;
 pub mod home;
+pub mod kit;
 pub mod layout;
 pub mod library;
 pub mod media_details;

@@ -138,6 +138,7 @@ fn main() {
     app.with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
             logging::log("ui", "GPUI application event loop started");
+            swarmio::ui::kit::init(cx);
             theme::load_fonts(cx);
             register_keybindings(cx);
             let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);

@@ -8,7 +8,20 @@
 
 use crate::ui::theme;
 use gpui::{AnyElement, Size, div, linear_color_stop, linear_gradient, prelude::*, px, rgba, svg};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// A blob layout pinned for the whole process, or `0` for a per-launch seed.
+static PINNED_SEED: AtomicU64 = AtomicU64::new(0);
+
+/// Place the blobs from a fixed seed instead of the launch seed.
+///
+/// The screenshot gate compares pixels run to run, so a layout that changes
+/// with the clock and the pid would make every baseline stale. Screenshot
+/// harnesses pin a seed; a normal launch keeps the per-launch layout.
+pub fn pin_seed(seed: u64) {
+    PINNED_SEED.store(seed.max(1), Ordering::Relaxed);
+}
 
 const BLOB_COUNT: usize = 4;
 
@@ -31,6 +44,10 @@ struct LaunchRng(u64);
 
 impl LaunchRng {
     fn from_launch() -> Self {
+        let pinned = PINNED_SEED.load(Ordering::Relaxed);
+        if pinned != 0 {
+            return Self(pinned | 1);
+        }
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_nanos() as u64);

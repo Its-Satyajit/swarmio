@@ -77,6 +77,7 @@ fn open_app(tmp: &tempfile::TempDir, a11y: bool) -> (Entity<AppView>, VisualTest
     let download_dir = tmp.path().join("downloads");
     let coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
     let mut cx = TestAppContext::single();
+    cx.update(swarmio::ui::kit::init);
     cx.update(register_keybindings);
     cx.update(|cx| swarmio::ui::theme::load_fonts(cx));
     let (root, vcx) =

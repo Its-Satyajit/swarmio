@@ -1,3 +1,4 @@
+use crate::ui::kit::icon;
 use crate::ui::theme;
 use gpui::{
     AnyElement, App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle,
@@ -54,12 +55,6 @@ pub struct TextInput {
     caret_on: bool,
     /// Focused-only blink loop; dropped on blur to stop ticking.
     blink_task: Option<Task<()>>,
-}
-
-/// Render one Lucide icon through the embedded gpui-icons asset source.
-#[must_use]
-pub fn icon(icon: LucideIcon) -> gpui::Svg {
-    svg().path(icon.asset_path())
 }
 
 struct TooltipBubble {
@@ -1423,51 +1418,6 @@ pub fn source_unavailable_label(id: impl Into<gpui::ElementId>) -> Stateful<Div>
             "Source unavailable: the torrent and its saved magnet or torrent link are both gone. Details and Remove still work.",
         ))
         .child("Source unavailable")
-}
-
-pub fn chip(
-    id: impl Into<gpui::ElementId>,
-    label: impl Into<SharedString>,
-    active: bool,
-) -> Stateful<Div> {
-    let id = id.into();
-    let id_string = id.to_string();
-    let label = label.into();
-    let debug_id = id_string.clone();
-    let mut el = div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .aria_selected(active)
-        .aria_toggled(gpui::Toggled::from(active))
-        .accessibility_id(id_string)
-        .debug_selector(move || debug_id)
-        .flex()
-        .items_center()
-        .h(px(30.0))
-        .px(px(11.0))
-        .rounded_full()
-        .text_sm()
-        .cursor_pointer()
-        .child(label);
-    if active {
-        el = el
-            .bg(rgb(theme::selected_bg()))
-            .text_color(rgb(theme::text()))
-            .border_1()
-            .border_color(rgb(theme::accent()));
-    } else {
-        el = el
-            .bg(rgb(theme::surface_elevated()))
-            .text_color(rgb(theme::text_muted()))
-            .border_1()
-            .border_color(rgb(theme::border()))
-            .hover(|s| {
-                s.bg(rgb(theme::surface_hover()))
-                    .text_color(rgb(theme::text()))
-            });
-    }
-    crate::ui::animation::interactions::press_feedback(crate::ui::components::focusable(el))
 }
 
 #[cfg(test)]

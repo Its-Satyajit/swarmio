@@ -6,10 +6,11 @@ use crate::core::state::{ResultInspection, format_bytes};
 use crate::media::classify::{ConfidenceBand, confidence_band};
 use crate::search::DiscoverEntry;
 use crate::ui::components;
+use crate::ui::kit::icon;
 use crate::ui::layout;
 use crate::ui::search::open_in_browser;
 use crate::ui::theme;
-use crate::ui::widgets::{icon, tooltip_text};
+use crate::ui::widgets::tooltip_text;
 use gpui::{
     Animation, AnimationExt, AnyElement, Context, Div, FontWeight, Role, Stateful, div, prelude::*,
     pulsating_between, px, rgb, rgba,

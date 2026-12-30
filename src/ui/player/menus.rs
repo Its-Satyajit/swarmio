@@ -9,7 +9,7 @@ use crate::app::AppView;
 use crate::core::state::{MediaTrack, PlayerState, SubtitleFetchStatus, format_time};
 use crate::media::model::MediaItem;
 use crate::media::subtitles::{language_code_from_token, language_name};
-use crate::ui::{theme, widgets::icon};
+use crate::ui::{kit::icon, theme};
 use gpui::{
     AnyElement, Context, FontWeight, MouseButton, ObjectFit, Window, div, img, prelude::*, px,
     relative, rgb, rgba,

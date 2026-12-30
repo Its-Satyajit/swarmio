@@ -7,10 +7,11 @@ use crate::core::state::ResultInspection;
 use crate::media::classify::VideoCategory;
 use crate::media::model::{MediaItem, SeasonGroup, SeriesGroup};
 use crate::ui::components::MediaItemAction;
+use crate::ui::kit::chip;
 use crate::ui::theme;
 use crate::ui::widgets::{
-    button, button_with_icon, chip, danger_button_with_icon, icon_only_button,
-    primary_button_with_icon, source_unavailable_label, tooltip_text,
+    button, button_with_icon, danger_button_with_icon, icon_only_button, primary_button_with_icon,
+    source_unavailable_label, tooltip_text,
 };
 use gpui::{
     Animation, AnimationExt, AnyElement, Context, FontWeight, div, img, prelude::*, px, relative,

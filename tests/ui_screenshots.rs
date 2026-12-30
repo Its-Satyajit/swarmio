@@ -78,12 +78,16 @@ struct Harness {
 
 impl Harness {
     fn new(data_dir: PathBuf, download_dir: PathBuf) -> Self {
+        // The ambient blobs are placed from a launch seed; pin it so a
+        // baseline matches the next run.
+        swarmio::ui::background::pin_seed(1);
         let coordinator = AppCoordinator::new_local_test(data_dir, download_dir).unwrap();
         let platform = gpui_ce_platform::current_platform(true);
         let mut cx =
             HeadlessAppContext::with_platform(platform.text_system(), Arc::new(Assets), || {
                 gpui_ce_platform::current_headless_renderer()
             });
+        cx.update(swarmio::ui::kit::init);
         cx.update(register_keybindings);
         let built: Rc<RefCell<Option<Entity<AppView>>>> = Rc::new(RefCell::new(None));
         let slot = Rc::clone(&built);

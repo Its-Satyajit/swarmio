@@ -11,9 +11,10 @@
 use crate::app::AppView;
 use crate::core::state::Screen;
 use crate::ui::components;
+use crate::ui::kit::icon;
 use crate::ui::layout;
 use crate::ui::theme;
-use crate::ui::widgets::{icon, tooltip_text};
+use crate::ui::widgets::tooltip_text;
 use gpui::{
     Animation, AnimationExt, AnyElement, Context, FontWeight, Role, Stateful, Toggled, Window, div,
     prelude::*, px, rgb, rgba,

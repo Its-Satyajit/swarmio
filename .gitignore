@@ -16,3 +16,4 @@ opencode.json
 .gortex/
 .freepi/
 examples/reference/
+node_modules

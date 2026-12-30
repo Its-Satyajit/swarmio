@@ -5,7 +5,7 @@ use super::{PlayerAction, format_speed};
 use crate::app::AppView;
 use crate::core::state::{PlaybackStatus, PlayerState, TorrentView, format_bytes, format_time};
 use crate::media::model::MediaItem;
-use crate::ui::{theme, widgets::icon};
+use crate::ui::{kit::icon, theme};
 use gpui::{
     AnyElement, Context, FontWeight, ObjectFit, Window, div, img, linear_color_stop,
     linear_gradient, prelude::*, px, relative, rgb, rgba,

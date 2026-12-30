@@ -35,6 +35,7 @@ This directory is the design record for Swarmio. Start here.
 | [`engineering/architecture.md`](engineering/architecture.md) | Module boundaries, services, data flow |
 | [`engineering/configuration.md`](engineering/configuration.md) | Every `SWARMIO_*` environment variable, defaults, consumers |
 | [`engineering/performance.md`](engineering/performance.md) | How performance is measured and the budgets |
+| [`engineering/gpui-ce-kit-migration.md`](engineering/gpui-ce-kit-migration.md) | Audit of the GPUI-CE kit's components against the app's own primitives and the order to adopt them |
 | [`engineering/cross-platform.md`](engineering/cross-platform.md) | Linux and Windows packaging; macOS draft |
 | [`engineering/ci.md`](engineering/ci.md) | Local gate and the (disabled) GitHub workflow |
 | [`engineering/debug-bridge.md`](engineering/debug-bridge.md) | Development-only inspection bridge and its protocol (`DEBUG_BRIDGE.md` redirects here) |
@@ -52,7 +53,7 @@ This directory is the design record for Swarmio. Start here.
   `accessibility.md`
 - `engineering/` - `architecture.md`, `media-architecture.md`,
   `configuration.md`, `performance.md`, `testing.md`, `cross-platform.md`,
-  `ci.md`, `license-audit.md`, `debug-bridge.md`
+  `ci.md`, `license-audit.md`, `debug-bridge.md`, `gpui-ce-kit-migration.md`
 - `ux/` - `ux-audit.md`, `ux-history.md`
 - `decisions/` - ADRs 0001–0008, [index](decisions/README.md), `rationale.md`
 - `roadmap/` - slices `slice-00`…`slice-07` and `_template.md` (indexed in

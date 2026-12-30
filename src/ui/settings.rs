@@ -2,10 +2,11 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::media::providers::{KeyState, ProviderId, ProviderStatus};
 use crate::ui::components;
+use crate::ui::kit::chip;
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
-    TextInput, button, button_with_icon, button_with_loading_icon, chip, danger_button_with_icon,
+    TextInput, button, button_with_icon, button_with_loading_icon, danger_button_with_icon,
     primary_button_with_icon, tooltip_text,
 };
 use gpui::{
