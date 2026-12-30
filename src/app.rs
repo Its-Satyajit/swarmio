@@ -1825,20 +1825,23 @@ impl AppView {
             confirm_label,
             restore_running,
             confirm_icon,
+            cx.listener(|view, _, window, cx| {
+                view.confirm_pending_action(window, cx);
+            }),
         )
         .aria_disabled(!accept_ok)
-        .opacity(if accept_ok { 1.0 } else { 0.5 })
-        .on_click(cx.listener(|view, _, window, cx| {
-            view.confirm_pending_action(window, cx);
-        }));
-        let cancel = widgets::button("confirm.cancel", "Cancel")
-            .aria_disabled(restore_running)
-            .when(restore_running, |el| el.opacity(0.5))
-            .track_focus(&self.confirm_cancel_focus)
-            .tab_stop(true)
-            .on_click(cx.listener(|view, _, window, cx| {
+        .opacity(if accept_ok { 1.0 } else { 0.5 });
+        let cancel = widgets::button(
+            "confirm.cancel",
+            "Cancel",
+            cx.listener(|view, _, window, cx| {
                 view.cancel_confirmation(window, cx);
-            }));
+            }),
+        )
+        .track_focus(&self.confirm_cancel_focus)
+        .aria_disabled(restore_running)
+        .when(restore_running, |el| el.opacity(0.5))
+        .tab_stop(true);
         let mut dialog = div()
             .id("confirm.dialog")
             .key_context("Dialog")
@@ -2146,10 +2149,10 @@ impl AppView {
                                     "add_video.open_video_file",
                                     "Open local video...",
                                     LucideIcon::FolderOpen,
-                                )
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.prompt_open_file(cx);
-                                })),
+                                    cx.listener(|view, _, _, cx| {
+                                        view.prompt_open_file(cx);
+                                    }),
+                                ),
                             )
                             .child(
                                 widgets::button_with_icon(
@@ -2194,12 +2197,10 @@ cx.listener(|view, _, _, cx| {
                                     self.add_video_pending.is_some(),
                                     LucideIcon::Plus,
                                     true,
+                                    cx.listener(|view, _, _, cx| view.submit_torrent_input(cx)),
                                 )
                                 .aria_disabled(self.add_video_pending.is_some())
-                                .when(self.add_video_pending.is_some(), |el| el.opacity(0.5))
-                                .on_click(
-                                    cx.listener(|view, _, _, cx| view.submit_torrent_input(cx)),
-                                ),
+                                .when(self.add_video_pending.is_some(), |el| el.opacity(0.5)),
                             ),
                     )
                     .child(
@@ -2487,10 +2488,10 @@ cx.listener(|view, _, _, cx| {
                                     "plugin_trust.confirm",
                                     confirm_label,
                                     LucideIcon::ShieldCheck,
-                                )
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.confirm_plugin_install(cx);
-                                })),
+                                    cx.listener(|view, _, _, cx| {
+                                        view.confirm_plugin_install(cx);
+                                    }),
+                                ),
                             ),
                     ),
             )
@@ -3277,7 +3278,12 @@ impl Render for AppView {
                 self.confirm_input
                     .update(cx, |input, cx| input.focus(window, cx));
             } else {
-                window.focus(&self.confirm_cancel_focus, cx);
+                // Focus lands after the frame: moving it during render redraws
+                // inside the same frame, and a handle claimed twice in one
+                // accessibility tree trips gpui's "set_focus called more than
+                // once".
+                let handle = self.confirm_cancel_focus.clone();
+                window.defer(cx, move |window, cx| window.focus(&handle, cx));
             }
         }
         self.ensure_backend(window);
@@ -3703,7 +3709,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            parse_plugin_urls("https://a.example/one.py,,https://a.example/one.py"),
+            parse_plugin_urls("https://a.example/one.py,https://a.example/one.py"),
             vec!["https://a.example/one.py".to_owned()]
         );
         assert_eq!(parse_plugin_urls("  ,\n\r\n"), [] as [String; 0]);

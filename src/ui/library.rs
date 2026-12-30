@@ -627,14 +627,12 @@ impl AppView {
                 .flex_wrap()
                 .items_center()
                 .gap_2()
-                .child(
-                    primary_button_with_icon(
-                        "library.empty_add_video",
-                        "Add Video",
-                        LucideIcon::Plus,
-                    )
-                    .on_click(cx.listener(|view, _, window, cx| view.open_add_video(window, cx))),
-                )
+                .child(primary_button_with_icon(
+                    "library.empty_add_video",
+                    "Add Video",
+                    LucideIcon::Plus,
+                    cx.listener(|view, _, window, cx| view.open_add_video(window, cx)),
+                ))
                 .child(button_with_icon(
                     "library.empty_discover",
                     "Browse Discover",

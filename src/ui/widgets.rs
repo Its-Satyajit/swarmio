@@ -701,105 +701,83 @@ fn button_fg(variant: ButtonVariant) -> u32 {
     }
 }
 
-fn build_button(
-    id: impl Into<gpui::ElementId>,
-    label: impl Into<SharedString>,
-    icon_kind: Option<LucideIcon>,
-    variant: ButtonVariant,
-) -> Stateful<Div> {
-    let leading = icon_kind.map(|icon_kind| {
-        icon(icon_kind)
-            .size(px(15.0))
-            .text_color(rgb(button_fg(variant)))
-            .into_any_element()
-    });
-    build_button_with_leading(id, label, leading, variant)
+/// What the leading slot of a kit button shows.
+#[derive(Clone, Copy)]
+enum ButtonLead {
+    Icon(LucideIcon),
+    Spinner,
 }
 
-fn build_button_with_leading(
+/// One button of the app's family, on the kit's `Button`.
+///
+/// The kit button draws the control, owns the click handler and brings focus,
+/// hover and keyboard activation with it, but its `accessibility_id` builder is
+/// a no-op, so the id, role, label and debug selector the bridge finds stay on
+/// an outer `div` — the same shape as `kit::switch`.
+fn kit_button(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
-    leading: Option<AnyElement>,
+    lead: Option<ButtonLead>,
     variant: ButtonVariant,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    use gpui_kit::component::button::Button;
     let id = id.into();
     let id_string = id.to_string();
-    let label = label.into();
     let debug_id = id_string.clone();
-    let mut el = div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .accessibility_id(id_string)
-        .debug_selector(move || debug_id)
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(6.0))
-        .h(px(crate::ui::layout::CONTROL_HEIGHT));
-    el = match variant {
-        ButtonVariant::Default => el
+    let label: SharedString = label.into();
+    let fg = rgb(button_fg(variant));
+    let mut button = Button::new(format!("{id_string}.button"))
+        .label(label.clone())
+        .accessibility_label(label.clone())
+        .on_click(on_click)
+        .h(px(crate::ui::layout::CONTROL_HEIGHT))
+        .rounded_full()
+        .border_1()
+        .text_sm();
+    button = match lead {
+        Some(ButtonLead::Icon(icon_kind)) => {
+            button.icon(icon(icon_kind).size(px(15.0)).text_color(fg))
+        }
+        Some(ButtonLead::Spinner) => button.icon(crate::ui::kit::spinner(15.0, fg)),
+        None => button,
+    };
+    // Colours stay the app's own; the kit's hover and active states come from
+    // the bridged theme instead of the per-call `.hover()` these builders used
+    // to chain (a second hover on a kit button trips a gpui assertion).
+    button = match variant {
+        ButtonVariant::Default => button
             .px(px(13.0))
-            .rounded_full()
             .bg(rgba(theme::control_glass()))
             .backdrop_blur(px(12.0))
             .text_color(rgb(theme::text()))
-            .border_1()
             .border_color(rgba(theme::text_alpha(0x1F)))
-            .text_sm()
-            .font_weight(FontWeight::MEDIUM)
-            .cursor_pointer()
-            .hover(|s| {
-                s.bg(rgba(theme::control_glass_strong()))
-                    .border_color(rgba(theme::text_alpha(0x33)))
-            })
-            .active(|s| s.bg(rgb(theme::surface_hover()))),
-        ButtonVariant::Primary => el
+            .font_weight(FontWeight::MEDIUM),
+        ButtonVariant::Primary => button
             .px(px(14.0))
-            .rounded_full()
             .bg(rgba(theme::with_alpha(theme::accent(), 0xE0)))
             .backdrop_blur(px(12.0))
             .text_color(rgb(theme::ink()))
-            .border_1()
             .border_color(rgb(theme::accent()))
-            .text_sm()
-            .font_weight(FontWeight::SEMIBOLD)
-            .cursor_pointer()
-            .hover(|s| {
-                s.bg(rgb(theme::accent_hover()))
-                    .border_color(rgb(theme::accent_hover()))
-            })
-            .active(|s| s.bg(rgb(theme::accent_active()))),
-        ButtonVariant::Danger => el
+            .font_weight(FontWeight::SEMIBOLD),
+        ButtonVariant::Danger => button
             .px(px(13.0))
-            .rounded_full()
             .bg(rgb(theme::danger_bg()))
             .text_color(rgb(theme::text()))
-            .border_1()
             .border_color(rgba(theme::danger_alpha(0x33)))
-            .text_sm()
-            .font_weight(FontWeight::MEDIUM)
-            .cursor_pointer()
-            .hover(|s| s.bg(rgb(theme::danger_hover()))),
-        ButtonVariant::Ghost => el
+            .font_weight(FontWeight::MEDIUM),
+        ButtonVariant::Ghost => button
             .px(px(10.0))
-            .rounded_full()
-            .border_1()
-            .border_color(rgba(0x0000_0000))
-            .text_sm()
             .text_color(rgb(theme::text_muted()))
-            .cursor_pointer()
-            .hover(|s| {
-                s.bg(rgb(theme::surface_elevated()))
-                    .text_color(rgb(theme::text()))
-            }),
+            .border_color(rgba(0x0000_0000)),
     };
-    if let Some(leading) = leading {
-        el = el.child(leading).child(label);
-    } else {
-        el = el.child(label);
-    }
-    crate::ui::animation::interactions::press_feedback(crate::ui::components::focusable(el))
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .accessibility_id(id_string)
+        .debug_selector(move || debug_id)
+        .child(button)
 }
 
 fn button_with_loading_variant(
@@ -808,17 +786,14 @@ fn button_with_loading_variant(
     loading: bool,
     icon_kind: LucideIcon,
     variant: ButtonVariant,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let id = id.into();
-    let leading = if loading {
-        crate::ui::kit::spinner(15.0, rgb(button_fg(variant))).into_any_element()
+    let lead = Some(if loading {
+        ButtonLead::Spinner
     } else {
-        icon(icon_kind)
-            .size(px(15.0))
-            .text_color(rgb(button_fg(variant)))
-            .into_any_element()
-    };
-    build_button_with_leading(id, label, Some(leading), variant)
+        ButtonLead::Icon(icon_kind)
+    });
+    kit_button(id, label, lead, variant, on_click)
 }
 
 /// Button whose leading icon switches to an animated spinner while loading.
@@ -828,6 +803,7 @@ pub fn button_with_loading_icon(
     loading: bool,
     icon_kind: LucideIcon,
     primary: bool,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     button_with_loading_variant(
         id,
@@ -839,6 +815,7 @@ pub fn button_with_loading_icon(
         } else {
             ButtonVariant::Default
         },
+        on_click,
     )
 }
 
@@ -848,13 +825,25 @@ pub fn danger_button_with_loading_icon(
     label: impl Into<SharedString>,
     loading: bool,
     icon_kind: LucideIcon,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    button_with_loading_variant(id, label, loading, icon_kind, ButtonVariant::Danger)
+    button_with_loading_variant(
+        id,
+        label,
+        loading,
+        icon_kind,
+        ButtonVariant::Danger,
+        on_click,
+    )
 }
 
 /// Small styled button element.
-pub fn button(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
-    build_button(id, label, None, ButtonVariant::Default)
+pub fn button(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    kit_button(id, label, None, ButtonVariant::Default, on_click)
 }
 
 /// Default button with a leading icon.
@@ -864,44 +853,13 @@ pub fn button_with_icon(
     icon_kind: LucideIcon,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    use gpui_kit::component::button::Button;
-    let id = id.into();
-    let id_string = id.to_string();
-    let debug_id = id_string.clone();
-    let label: SharedString = label.into();
-    let button = Button::new(format!("{id_string}.button"))
-        .icon(
-            icon(icon_kind)
-                .size(px(15.0))
-                .text_color(rgb(button_fg(ButtonVariant::Default))),
-        )
-        .label(label.clone())
-        .accessibility_label(label.clone())
-        .on_click(on_click)
-        .h(px(crate::ui::layout::CONTROL_HEIGHT))
-        .px(px(13.0))
-        .rounded_full()
-        .bg(rgba(theme::control_glass()))
-        .backdrop_blur(px(12.0))
-        .text_color(rgb(theme::text()))
-        .border_1()
-        .border_color(rgba(theme::text_alpha(0x1F)))
-        .text_sm()
-        .font_weight(FontWeight::MEDIUM);
-    div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label)
-        .accessibility_id(id_string)
-        .debug_selector(move || debug_id)
-        .child(button)
-}
-
-pub fn primary_button(
-    id: impl Into<gpui::ElementId>,
-    label: impl Into<SharedString>,
-) -> Stateful<Div> {
-    build_button(id, label, None, ButtonVariant::Primary)
+    kit_button(
+        id,
+        label,
+        Some(ButtonLead::Icon(icon_kind)),
+        ButtonVariant::Default,
+        on_click,
+    )
 }
 
 /// Primary button with a leading icon.
@@ -909,15 +867,15 @@ pub fn primary_button_with_icon(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
     icon_kind: LucideIcon,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    build_button(id, label, Some(icon_kind), ButtonVariant::Primary)
-}
-
-pub fn danger_button(
-    id: impl Into<gpui::ElementId>,
-    label: impl Into<SharedString>,
-) -> Stateful<Div> {
-    build_button(id, label, None, ButtonVariant::Danger)
+    kit_button(
+        id,
+        label,
+        Some(ButtonLead::Icon(icon_kind)),
+        ButtonVariant::Primary,
+        on_click,
+    )
 }
 
 /// Destructive button with a leading icon.
@@ -925,8 +883,15 @@ pub fn danger_button_with_icon(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
     icon_kind: LucideIcon,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    build_button(id, label, Some(icon_kind), ButtonVariant::Danger)
+    kit_button(
+        id,
+        label,
+        Some(ButtonLead::Icon(icon_kind)),
+        ButtonVariant::Danger,
+        on_click,
+    )
 }
 
 /// Ghost button with a leading icon.
@@ -934,8 +899,15 @@ pub fn ghost_button_with_icon(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
     icon_kind: LucideIcon,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    build_button(id, label, Some(icon_kind), ButtonVariant::Ghost)
+    kit_button(
+        id,
+        label,
+        Some(ButtonLead::Icon(icon_kind)),
+        ButtonVariant::Ghost,
+        on_click,
+    )
 }
 
 /// Square icon-only button for familiar actions. Always carries an accessible
@@ -1234,8 +1206,9 @@ pub fn poster_card(
 pub fn ghost_button(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    build_button(id, label, None, ButtonVariant::Ghost)
+    kit_button(id, label, None, ButtonVariant::Ghost, on_click)
 }
 
 /// Section heading row used on Home, Library and Downloads.

@@ -128,12 +128,12 @@ impl AppView {
                 .items_center()
                 .justify_center()
                 .gap_2()
-                .child(
-                    primary_button_with_icon("home.add_video", "Add Video", LucideIcon::Plus)
-                        .on_click(
-                            cx.listener(|view, _, window, cx| view.open_add_video(window, cx)),
-                        ),
-                )
+                .child(primary_button_with_icon(
+                    "home.add_video",
+                    "Add Video",
+                    LucideIcon::Plus,
+                    cx.listener(|view, _, window, cx| view.open_add_video(window, cx)),
+                ))
                 .child(button_with_icon(
                     "home.empty_open_video",
                     "Open local video...",
@@ -189,10 +189,10 @@ impl AppView {
                                 "home.history_see_all",
                                 "View history",
                                 LucideIcon::RotateCcwClock,
+                                cx.listener(|view, _, _, cx| {
+                                    view.navigate(Screen::History, cx);
+                                }),
                             )
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.navigate(Screen::History, cx);
-                            }))
                             .into_any_element(),
                         ),
                     ))
@@ -233,10 +233,10 @@ impl AppView {
                                 "home.go_downloads",
                                 "Open Downloads",
                                 LucideIcon::Download,
+                                cx.listener(|view, _, _, cx| {
+                                    view.navigate(Screen::Downloads, cx);
+                                }),
                             )
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.navigate(Screen::Downloads, cx);
-                            }))
                             .into_any_element(),
                         ),
                     ))
@@ -403,10 +403,10 @@ impl AppView {
                                 "home.go_library",
                                 "Open Library",
                                 LucideIcon::Library,
+                                cx.listener(|view, _, _, cx| {
+                                    view.navigate(Screen::Library, cx);
+                                }),
                             )
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.navigate(Screen::Library, cx);
-                            }))
                             .into_any_element(),
                         ),
                     ))
@@ -638,21 +638,15 @@ impl AppView {
                                     ),
                             ),
                     )
-                    .child(
-                        div().flex_shrink_0().child(
-                            primary_button_with_icon(
-                                "home.hero.resume",
-                                "Resume",
-                                LucideIcon::Play,
-                            )
-                            .on_click(cx.listener(
-                                move |view, _, _, cx| {
-                                    view.coordinator.continue_history(&entry_click);
-                                    cx.notify();
-                                },
-                            )),
-                        ),
-                    ),
+                    .child(div().flex_shrink_0().child(primary_button_with_icon(
+                        "home.hero.resume",
+                        "Resume",
+                        LucideIcon::Play,
+                        cx.listener(move |view, _, _, cx| {
+                            view.coordinator.continue_history(&entry_click);
+                            cx.notify();
+                        }),
+                    ))),
             )
             .into_any_element()
     }
@@ -684,8 +678,7 @@ impl AppView {
                     action == components::MediaItemAction::Playable,
                     |el| {
                         el.child(
-                            primary_button_with_icon("home.featured.play", "Play", LucideIcon::Play)
-                                .on_click(cx.listener(move |view, _, _, cx| {
+                            primary_button_with_icon("home.featured.play", "Play", LucideIcon::Play, cx.listener(move |view, _, _, cx| {
                                     view.handle_command(
                                         Command::PlayTorrent {
                                             torrent_id: torrent_id.clone(),
@@ -703,18 +696,18 @@ impl AppView {
                             "home.featured.restore",
                             "Re-download",
                             LucideIcon::Download,
+                            cx.listener(move |view, _, _, cx| {
+                                view.handle_command(
+                                    Command::RestoreMediaSource {
+                                        item_id: restore_id.clone(),
+                                    },
+                                    cx,
+                                );
+                            }),
                         )
                         .tooltip(tooltip_text(
                             "Re-download: adds the saved magnet or torrent link again and downloads only this item",
-                        ))
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            view.handle_command(
-                                Command::RestoreMediaSource {
-                                    item_id: restore_id.clone(),
-                                },
-                                cx,
-                            );
-                        })),
+                        )),
                     )
                 })
                 .when(action == components::MediaItemAction::Unavailable, |el| {
@@ -1022,21 +1015,15 @@ cx.listener(move |view, _, _, cx| {
                             .truncate()
                             .child(played)
                     })
-                    .child(
-                        div().pt(px(6.0)).flex().child(
-                            primary_button_with_icon(
-                                format!("home.history.{}.continue", entry.id),
-                                "Resume",
-                                LucideIcon::Play,
-                            )
-                            .on_click(cx.listener(
-                                move |view, _, _, cx| {
-                                    view.coordinator.continue_history(&entry_click);
-                                    cx.notify();
-                                },
-                            )),
-                        ),
-                    ),
+                    .child(div().pt(px(6.0)).flex().child(primary_button_with_icon(
+                        format!("home.history.{}.continue", entry.id),
+                        "Resume",
+                        LucideIcon::Play,
+                        cx.listener(move |view, _, _, cx| {
+                            view.coordinator.continue_history(&entry_click);
+                            cx.notify();
+                        }),
+                    ))),
             )
             .into_any_element()
     }
@@ -1505,26 +1492,22 @@ cx.listener(move |view, _, _, cx| {
                             .items_center()
                             .gap(px(theme::SPACE_2))
                             .when(can_play, |el| {
-                                el.child(
-                                    primary_button_with_icon(
-                                        format!("home.torrent.{}.play", t.id),
-                                        "Play",
-                                        LucideIcon::Play,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |view, _, _, cx| {
-                                            if let Some(fi) = play_file {
-                                                view.handle_command(
-                                                    Command::PlayTorrent {
-                                                        torrent_id: id_play.clone(),
-                                                        file_index: fi,
-                                                    },
-                                                    cx,
-                                                );
-                                            }
-                                        },
-                                    )),
-                                )
+                                el.child(primary_button_with_icon(
+                                    format!("home.torrent.{}.play", t.id),
+                                    "Play",
+                                    LucideIcon::Play,
+                                    cx.listener(move |view, _, _, cx| {
+                                        if let Some(fi) = play_file {
+                                            view.handle_command(
+                                                Command::PlayTorrent {
+                                                    torrent_id: id_play.clone(),
+                                                    file_index: fi,
+                                                },
+                                                cx,
+                                            );
+                                        }
+                                    }),
+                                ))
                             })
                             .when(can_play && (can_pause || can_resume), |el| {
                                 el.child(
@@ -1565,17 +1548,15 @@ cx.listener(move |view, _, _, cx| {
                                 ))
                             }),
                     )
-                    .child(
-                        ghost_button_with_icon(
-                            format!("home.torrent.{}.details", t.id),
-                            "Details",
-                            LucideIcon::Info,
-                        )
-                        .on_click(cx.listener(move |view, _, _, cx| {
+                    .child(ghost_button_with_icon(
+                        format!("home.torrent.{}.details", t.id),
+                        "Details",
+                        LucideIcon::Info,
+                        cx.listener(move |view, _, _, cx| {
                             view.coordinator.select_torrent(id_details.clone());
                             cx.notify();
-                        })),
-                    ),
+                        }),
+                    )),
             )
             .into_any_element()
     }

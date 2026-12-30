@@ -538,11 +538,11 @@ fn provider_row(
         }
     } else {
         controls = controls
-            .child(
-                button(toggle_id, if status.enabled { "Disable" } else { "Enable" }).on_click(
-                    cx.listener(move |view, _, _, cx| view.toggle_provider(provider, cx)),
-                ),
-            )
+            .child(button(
+                toggle_id,
+                if status.enabled { "Disable" } else { "Enable" },
+                cx.listener(move |view, _, _, cx| view.toggle_provider(provider, cx)),
+            ))
             .child(button_with_icon(
                 test_id,
                 test_label,
@@ -1253,13 +1253,21 @@ impl AppView {
         let dirty = form.dirty;
         let save_disabled = !dirty;
         // --- Build page -------------------------------------------------------------
-        let save_button =
-            primary_button_with_icon("settings.save", "Save changes", LucideIcon::Save)
-                .aria_disabled(save_disabled)
-                .when(save_disabled, |el| el.opacity(0.5))
-                .when(!save_disabled, |el| {
-                    el.on_click(cx.listener(|view, _, _, cx| view.apply_settings_from_inputs(cx)))
-                });
+        let save_button = primary_button_with_icon(
+            "settings.save",
+            "Save changes",
+            LucideIcon::Save,
+            cx.listener(move |view, _, _, cx| {
+                // The kit button owns the handler, so the guard that used to be
+                // the absence of one lives here.
+                if save_disabled {
+                    return;
+                }
+                view.apply_settings_from_inputs(cx);
+            }),
+        )
+        .aria_disabled(save_disabled)
+        .when(save_disabled, |el| el.opacity(0.5));
         let save_area = div()
             .flex()
             .items_center()
@@ -2300,13 +2308,11 @@ impl AppView {
                     label,
                     desc,
                     div()
-                        .child(
-                            danger_button_with_icon(
-                                "settings.clear_library",
-                                "Clear library…",
-                                LucideIcon::Trash,
-                            )
-                            .on_click(cx.listener(|view, _, _, cx| {
+                        .child(danger_button_with_icon(
+                            "settings.clear_library",
+                            "Clear library…",
+                            LucideIcon::Trash,
+                            cx.listener(|view, _, _, cx| {
                                 let state = view.coordinator.state();
                                 let action = DestructiveAction::ClearLibrary {
                                     media_items: state.media_items.len(),
@@ -2315,8 +2321,8 @@ impl AppView {
                                     delete_files: false,
                                 };
                                 view.request_confirmation(action, cx);
-                            })),
-                        )
+                            }),
+                        ))
                         .into_any_element(),
                 ));
             }
@@ -2342,40 +2348,41 @@ impl AppView {
                                 backup_creating,
                                 LucideIcon::DatabaseBackup,
                                 false,
+                                cx.listener(|view, _, _, cx| {
+                                    if view.coordinator.state().backup_creating {
+                                        return;
+                                    }
+                                    let directory = dirs::home_dir()
+                                        .unwrap_or_else(|| std::path::PathBuf::from("."));
+                                    let suggested = crate::backup::suggested_file_name();
+                                    let receiver =
+                                        cx.prompt_for_new_path(&directory, Some(&suggested));
+                                    cx.spawn(async move |view, cx| match receiver.await {
+                                        Ok(Ok(Some(path))) => {
+                                            let _ = view.update(cx, |view, cx| {
+                                                view.coordinator.execute(Command::BackupCreate {
+                                                    path: path.to_string_lossy().to_string(),
+                                                });
+                                                cx.notify();
+                                            });
+                                        }
+                                        Ok(Ok(None)) => {}
+                                        Ok(Err(error)) => {
+                                            let _ = view.update(cx, |view, cx| {
+                                                view.coordinator.report_error(format!(
+                                                    "Save dialog unavailable: {error}"
+                                                ));
+                                                cx.notify();
+                                            });
+                                        }
+                                        Err(_) => {}
+                                    })
+                                    .detach();
+                                    cx.notify();
+                                }),
                             )
                             .aria_disabled(backup_creating)
-                            .when(backup_creating, |el| el.opacity(0.6))
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                if view.coordinator.state().backup_creating {
-                                    return;
-                                }
-                                let directory = dirs::home_dir()
-                                    .unwrap_or_else(|| std::path::PathBuf::from("."));
-                                let suggested = crate::backup::suggested_file_name();
-                                let receiver = cx.prompt_for_new_path(&directory, Some(&suggested));
-                                cx.spawn(async move |view, cx| match receiver.await {
-                                    Ok(Ok(Some(path))) => {
-                                        let _ = view.update(cx, |view, cx| {
-                                            view.coordinator.execute(Command::BackupCreate {
-                                                path: path.to_string_lossy().to_string(),
-                                            });
-                                            cx.notify();
-                                        });
-                                    }
-                                    Ok(Ok(None)) => {}
-                                    Ok(Err(error)) => {
-                                        let _ = view.update(cx, |view, cx| {
-                                            view.coordinator.report_error(format!(
-                                                "Save dialog unavailable: {error}"
-                                            ));
-                                            cx.notify();
-                                        });
-                                    }
-                                    Err(_) => {}
-                                })
-                                .detach();
-                                cx.notify();
-                            })),
+                            .when(backup_creating, |el| el.opacity(0.6)),
                         )
                         .into_any_element(),
                 ));
@@ -2398,48 +2405,50 @@ impl AppView {
                                 backup_restoring,
                                 LucideIcon::Undo2,
                                 false,
-                            )
-                            .aria_disabled(backup_restoring)
-                            .when(backup_restoring, |el| el.opacity(0.6))
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                if view.coordinator.state().backup_restoring {
-                                    return;
-                                }
-                                let receiver = cx.prompt_for_paths(PathPromptOptions {
-                                    files: true,
-                                    directories: false,
-                                    multiple: false,
-                                    prompt: Some(gpui::SharedString::from(
-                                        "Open a .swarmiobackup file",
-                                    )),
-                                });
-                                cx.spawn(async move |view, cx| match receiver.await {
-                                    Ok(Ok(Some(paths))) => {
-                                        if let Some(path) = paths.into_iter().next() {
+                                cx.listener(|view, _, _, cx| {
+                                    if view.coordinator.state().backup_restoring {
+                                        return;
+                                    }
+                                    let receiver = cx.prompt_for_paths(PathPromptOptions {
+                                        files: true,
+                                        directories: false,
+                                        multiple: false,
+                                        prompt: Some(gpui::SharedString::from(
+                                            "Open a .swarmiobackup file",
+                                        )),
+                                    });
+                                    cx.spawn(async move |view, cx| match receiver.await {
+                                        Ok(Ok(Some(paths))) => {
+                                            if let Some(path) = paths.into_iter().next() {
+                                                let _ = view.update(cx, |view, cx| {
+                                                    view.request_confirmation(
+                                                        DestructiveAction::RestoreBackup {
+                                                            path: path
+                                                                .to_string_lossy()
+                                                                .to_string(),
+                                                        },
+                                                        cx,
+                                                    );
+                                                });
+                                            }
+                                        }
+                                        Ok(Ok(None)) => {}
+                                        Ok(Err(error)) => {
                                             let _ = view.update(cx, |view, cx| {
-                                                view.request_confirmation(
-                                                    DestructiveAction::RestoreBackup {
-                                                        path: path.to_string_lossy().to_string(),
-                                                    },
-                                                    cx,
-                                                );
+                                                view.coordinator.report_error(format!(
+                                                    "File dialog unavailable: {error}"
+                                                ));
+                                                cx.notify();
                                             });
                                         }
-                                    }
-                                    Ok(Ok(None)) => {}
-                                    Ok(Err(error)) => {
-                                        let _ = view.update(cx, |view, cx| {
-                                            view.coordinator.report_error(format!(
-                                                "File dialog unavailable: {error}"
-                                            ));
-                                            cx.notify();
-                                        });
-                                    }
-                                    Err(_) => {}
-                                })
-                                .detach();
-                                cx.notify();
-                            })),
+                                        Err(_) => {}
+                                    })
+                                    .detach();
+                                    cx.notify();
+                                }),
+                            )
+                            .aria_disabled(backup_restoring)
+                            .when(backup_restoring, |el| el.opacity(0.6)),
                         )
                         .into_any_element(),
                 ));
@@ -2529,36 +2538,32 @@ impl AppView {
                     }))
                     .child(status_text),
             )
-            .child(
-                button_with_loading_icon(
-                    "settings.update_check",
-                    if update.checking || update.downloading {
-                        "Checking…"
-                    } else {
-                        "Check for updates"
-                    },
-                    update.checking || update.downloading,
-                    LucideIcon::RefreshCw,
-                    false,
-                )
-                .on_click(cx.listener(|view, _, _, cx| {
+            .child(button_with_loading_icon(
+                "settings.update_check",
+                if update.checking || update.downloading {
+                    "Checking…"
+                } else {
+                    "Check for updates"
+                },
+                update.checking || update.downloading,
+                LucideIcon::RefreshCw,
+                false,
+                cx.listener(|view, _, _, cx| {
                     view.coordinator.execute(Command::CheckForUpdates);
                     cx.notify();
-                })),
-            );
+                }),
+            ));
         if update.staged_version.is_some() {
-            update_controls = update_controls.child(
-                primary_button_with_icon(
-                    "settings.update_restart",
-                    "Restart to install",
-                    LucideIcon::RotateCcw,
-                )
-                .on_click(cx.listener(|view, _, window, cx| {
+            update_controls = update_controls.child(primary_button_with_icon(
+                "settings.update_restart",
+                "Restart to install",
+                LucideIcon::RotateCcw,
+                cx.listener(|view, _, window, cx| {
                     view.coordinator.execute(Command::Shutdown);
                     window.remove_window();
                     cx.notify();
-                })),
-            );
+                }),
+            ));
         }
         let contributors = self.coordinator.state().github_contributors.clone();
         let mut contributor_avatars = div()

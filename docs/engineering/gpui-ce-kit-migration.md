@@ -90,7 +90,7 @@ its own ticket). Effort is S/M/L.
 | 4 | Avatar | Settings → About contributor avatars (`settings.rs`, hand-built circle) — **done** (`kit::avatar`) | replace | S |
 | 5 | Badge | status pills: `downloads.rs:180` `status_badge`, plugin trust pill — **done** through `kit::status_pill` (kit `Tag`); the media-card overlays in `components.rs` still hand-rolled | replace | S |
 | 6 | Bubble | — (no chat) | skip | — |
-| 7 | Button | `widgets.rs` button family — **started**: `icon_only_button` and `button_with_icon` are on the kit `Button` (outer `div` carries the id/role, kit button inside takes the handler); the other 10 builders follow the same wrapper | ticket | M |
+| 7 | Button | every builder in `widgets.rs` — `button`, `button_with_icon`, `primary_button_with_icon`, `danger_button_with_icon`, `ghost_button`, `ghost_button_with_icon`, `icon_only_button`, `button_with_loading_icon`, `danger_button_with_loading_icon` — is on the kit `Button` through one wrapper (`kit_button`): the outer `div` carries the id/role/label, the kit button inside takes the handler. `primary_button`/`danger_button` had no callers and are gone | **done** | M |
 | 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) — **done** (`kit::checkbox` on the kit `Checkbox`, which takes the app's id and role itself) | extend | S |
 | 9 | Collapsible | plugin detail strip `search_plugins.rs:2010` — **done** through `kit::collapsible`; the downloads options panel and the torrent folder groups still gate their panel by hand | replace | M |
 | 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns | replace | M |
@@ -174,8 +174,8 @@ its own ticket). Effort is S/M/L.
 
 | Verdict | Count | Components |
 |---|---|---|
-| done | 16 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable |
-| ticket | 4 | Button, Input, DataTable, Tree |
+| done | 17 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable, Button |
+| ticket | 3 | Input, DataTable, Tree |
 | blocked | 3 | Alert, Notification, NumberInput (rides on Input) |
 | skip | 33 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), none in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form) or unused (24) |
 | still open | 12 | DropdownButton, GroupBox, Settings, Sheet, Radio, Select, Combobox, Pagination, Command, and the structural Root, Theme, Sidebar |
@@ -198,11 +198,14 @@ its own ticket). Effort is S/M/L.
 works and **#48 Dialog** and **#63 Menu** can start — they are the biggest
 hand-built pieces left. Three more are real work and want their own tickets:
 
-1. **Dialog** (#48) and **Menu** (#63) — now unblocked.
-2. **Button** — 12 functions, 115 call sites, and an API shape change (the kit
-   owns the handler).
-3. **DataTable** — History and Downloads.
-4. **Input** + **NumberInput** — the 1.5k-line `TextInput`.
+1. **Dialog** (#48) and **Menu** (#63) — unblocked by `Root`, still stuck on the
+   test harness (see `.scratch/gpui-ce-kit-migration/issues/02-move-the-dialogs-onto-the-kit.md`:
+   nothing inside the kit's deferred dialog layer receives a click in
+   `TestAppContext`).
+2. **DataTable** — History and Downloads.
+3. **Input** + **NumberInput** — the 1.5k-line `TextInput`.
+4. **Collapsible**, **GroupBox**, **Settings** and **Radio** — the by-screen pass
+   that the blocked dialogs and menus do not gate.
 
 ## Notes from the migration
 
@@ -275,6 +278,28 @@ hand-built pieces left. Three more are real work and want their own tickets:
   shrank to a 14px base and six screenshots drifted 0.25%. The theme bridge now
   sets `theme.font_size = px(16.0)`, which keeps the app's type scale exactly
   where it was; the gate is pixel-identical again.
+
+- **The button family is one wrapper, and the handler moved into the call.**
+  `kit_button` in `widgets.rs` builds the outer `div` (id, role, `aria_label`,
+  `accessibility_id`, debug selector) around the kit `Button`, and every builder
+  takes an `on_click` so the ~105 call sites hand their `cx.listener(...)` in
+  instead of chaining `.on_click`. The two sites whose handler was conditional
+  (`settings.save`) or attached to the outer wrapper (the `details.play` pick
+  between two builders) keep a guard inside the listener. `primary_button` and
+  `danger_button` had no callers and were deleted.
+
+- **The loading buttons keep the app's spinner.** The kit `Button` has
+  `.loading(true)`, but that dims and disables the button, while the app's
+  loading buttons stayed clickable mid-flight and swapped only their icon. The
+  wrapper passes `kit::spinner` into the button's icon slot instead.
+
+- **A focus handle on a wrapper around a kit Button cannot be focused during
+  render.** The confirm dialog's cancel wrapper tracks
+  `confirm_cancel_focus`; calling `window.focus` on it inside `render` redrew
+  within the same frame and tripped gpui's `set_focus called more than once in a
+  single frame`. Deferring the focus to after the frame (`window.defer`) fixes
+  it, and both the Escape key context and the "initial focus on Cancel"
+  assertion still hold.
 
 - **A kit `Button` needs an outer wrapper.** Its `accessibility_id(...)`
   builder is a no-op in gpui-ce 0.3.0 ("no longer exposes an

@@ -45,16 +45,20 @@ impl AppView {
         let has_history = !history.is_empty();
         let history_count = history.len();
         let clear_button = has_history.then(|| {
-            danger_button_with_icon("history.clear", "Clear history", LucideIcon::Trash)
-                .on_click(cx.listener(move |view, _, _, cx| {
+            danger_button_with_icon(
+                "history.clear",
+                "Clear history",
+                LucideIcon::Trash,
+                cx.listener(move |view, _, _, cx| {
                     view.request_confirmation(
                         DestructiveAction::ClearHistory {
                             count: history_count,
                         },
                         cx,
                     );
-                }))
-                .into_any_element()
+                }),
+            )
+            .into_any_element()
         });
         let content = div()
             .when(compact, |el| {
@@ -91,10 +95,10 @@ impl AppView {
                         "history.browse_library",
                         "Browse Library",
                         LucideIcon::Library,
-                    )
-                    .on_click(cx.listener(|view, _, _, cx| {
+                        cx.listener(|view, _, _, cx| {
                         view.navigate(Screen::Library, cx);
-                    }))
+                    }),
+                    )
                     .into_any_element(),
                 ),
             )));
@@ -400,17 +404,15 @@ impl AppView {
                     );
                 })),
             )
-            .child(
-                primary_button_with_icon(
-                    format!("history.entry.{}.continue", entry.id),
-                    "Continue",
-                    LucideIcon::Play,
-                )
-                .on_click(cx.listener(move |view, _, _, cx| {
+            .child(primary_button_with_icon(
+                format!("history.entry.{}.continue", entry.id),
+                "Continue",
+                LucideIcon::Play,
+                cx.listener(move |view, _, _, cx| {
                     view.coordinator.continue_history(&entry_click);
                     cx.notify();
-                })),
-            );
+                }),
+            ));
 
         let row = if compact {
             // Narrow window: the row stacks into identity, then viewing

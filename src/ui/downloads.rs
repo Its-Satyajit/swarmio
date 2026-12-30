@@ -614,10 +614,10 @@ impl AppView {
                                 "downloads.empty_add_video",
                                 "Add Video",
                                 LucideIcon::Plus,
-                            )
-                                .on_click(cx.listener(|view, _, window, cx| {
+                                cx.listener(|view, _, window, cx| {
                                     view.open_add_video(window, cx);
-                                }))
+                                }),
+                            )
                                 .into_any_element(),
                         ),
                     )),
@@ -766,17 +766,15 @@ impl AppView {
                             .text_color(rgb(theme::text_muted()))
                             .child("No transfers match this status right now."),
                     )
-                    .child(
-                        ghost_button_with_icon(
-                            "downloads.filter_reset",
-                            "Show all downloads",
-                            LucideIcon::RotateCcw,
-                        )
-                        .on_click(cx.listener(|view, _, _, cx| {
+                    .child(ghost_button_with_icon(
+                        "downloads.filter_reset",
+                        "Show all downloads",
+                        LucideIcon::RotateCcw,
+                        cx.listener(|view, _, _, cx| {
                             view.downloads_filter = DownloadsFilter::All;
                             cx.notify();
-                        })),
-                    )
+                        }),
+                    ))
                     .into_any_element(),
             );
             return downloads_scroll(content);
@@ -1234,13 +1232,11 @@ impl AppView {
             .when(compact, |el| el.w_full().flex_wrap())
             .when(!compact, |el| el.w(px(ACTIONS_COLUMN)).justify_end())
             .when(can_play, |el| {
-                el.child(
-                    primary_button_with_icon(
-                        format!("downloads.torrent.{}.play", t.id),
-                        if completed { "Play" } else { "Stream" },
-                        LucideIcon::Play,
-                    )
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                el.child(primary_button_with_icon(
+                    format!("downloads.torrent.{}.play", t.id),
+                    if completed { "Play" } else { "Stream" },
+                    LucideIcon::Play,
+                    cx.listener(move |view, _, _, cx| {
                         if let Some(fi) = play_file {
                             view.handle_command(
                                 Command::PlayTorrent {
@@ -1250,8 +1246,8 @@ impl AppView {
                                 cx,
                             );
                         }
-                    })),
-                )
+                    }),
+                ))
             })
             .when(can_pause, |el| {
                 el.child(button_with_icon(
@@ -1433,8 +1429,7 @@ cx.listener(move |view, _, _, cx| {
                                     format!("downloads.torrent.{}.delete", t.id),
                                     "Remove + delete files",
                                     LucideIcon::Trash,
-                                )
-                                .on_click(cx.listener(move |view, _, _, cx| {
+                                    cx.listener(move |view, _, _, cx| {
                                     view.request_confirmation(
                                         DestructiveAction::RemoveTorrent {
                                             torrent_id: id_delete.clone(),
@@ -1444,7 +1439,8 @@ cx.listener(move |view, _, _, cx| {
                                         },
                                         cx,
                                     );
-                                })),
+                                }),
+                                ),
                             ),
                     )
                     .child(
@@ -1475,13 +1471,13 @@ cx.listener(move |view, _, _, cx| {
                                     } else {
                                         LucideIcon::ChevronDown
                                     },
-                                )
-                                .on_click(cx.listener(move |view, _, _, cx| {
+                                    cx.listener(move |view, _, _, cx| {
                                     if !view.downloads_technical.remove(&id_technical) {
                                         view.downloads_technical.insert(id_technical.clone());
                                     }
                                     cx.notify();
-                                })),
+                                }),
+                                ),
                             )
                             .when(technical, |el| el.child(technical_panel)),
                     ),

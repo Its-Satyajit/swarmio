@@ -775,16 +775,14 @@ impl AppView {
             .flex()
             .items_center()
             .gap_2()
-            .child(
-                ghost_button_with_icon(
-                    "plugins.open_search",
-                    "Browse Discover",
-                    LucideIcon::Compass,
-                )
-                .on_click(cx.listener(|view, _, _, cx| {
+            .child(ghost_button_with_icon(
+                "plugins.open_search",
+                "Browse Discover",
+                LucideIcon::Compass,
+                cx.listener(|view, _, _, cx| {
                     view.navigate(Screen::Search, cx);
-                })),
-            )
+                }),
+            ))
             .child(
                 button_with_loading_icon(
                     "plugins.refresh",
@@ -796,17 +794,17 @@ impl AppView {
                     refreshing,
                     LucideIcon::RotateCw,
                     false,
+                    cx.listener(|view, _, _, cx| {
+                        if view.coordinator.state().search.plugins_refreshing {
+                            return;
+                        }
+                        view.coordinator.execute(Command::SearchRefreshPlugins);
+                        cx.notify();
+                    }),
                 )
                 .aria_disabled(refreshing)
                 .when(refreshing, |el| el.opacity(0.6))
-                .tooltip(tooltip_text("Re-read installed plugin files from disk"))
-                .on_click(cx.listener(|view, _, _, cx| {
-                    if view.coordinator.state().search.plugins_refreshing {
-                        return;
-                    }
-                    view.coordinator.execute(Command::SearchRefreshPlugins);
-                    cx.notify();
-                })),
+                .tooltip(tooltip_text("Re-read installed plugin files from disk")),
             )
             .child(
                 button_with_loading_icon(
@@ -819,19 +817,19 @@ impl AppView {
                     checking_updates,
                     LucideIcon::RefreshCw,
                     false,
+                    cx.listener(|view, _, _, cx| {
+                        if view.coordinator.state().search.plugins_checking_updates {
+                            return;
+                        }
+                        view.coordinator.execute(Command::SearchCheckPluginUpdates);
+                        cx.notify();
+                    }),
                 )
                 .aria_disabled(checking_updates)
                 .when(checking_updates, |el| el.opacity(0.6))
                 .tooltip(tooltip_text(
                     "Download newer versions of URL-installed plugins",
-                ))
-                .on_click(cx.listener(|view, _, _, cx| {
-                    if view.coordinator.state().search.plugins_checking_updates {
-                        return;
-                    }
-                    view.coordinator.execute(Command::SearchCheckPluginUpdates);
-                    cx.notify();
-                })),
+                )),
             )
             .into_any_element();
 
@@ -1069,17 +1067,23 @@ impl AppView {
                                         installing,
                                         LucideIcon::Download,
                                         true,
+                                        cx.listener(|view, _, _, cx| {
+                                            if view
+                                                .coordinator
+                                                .state()
+                                                .search
+                                                .plugin_progress
+                                                .is_some()
+                                            {
+                                                return;
+                                            }
+                                            let input =
+                                                view.plugin_url_input.read(cx).text().to_owned();
+                                            view.request_plugin_install_urls(&input, cx);
+                                        }),
                                     )
                                     .aria_disabled(installing)
-                                    .when(installing, |el| el.opacity(0.6))
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        if view.coordinator.state().search.plugin_progress.is_some() {
-                                            return;
-                                        }
-                                        let input =
-                                            view.plugin_url_input.read(cx).text().to_owned();
-                                        view.request_plugin_install_urls(&input, cx);
-                                    })),
+                                    .when(installing, |el| el.opacity(0.6)),
                                 )
                                 .child(
                                     button_with_icon(
@@ -1207,10 +1211,10 @@ cx.listener(|view, _, _, cx| {
                         "plugins.empty_discover",
                         "Browse Discover",
                         LucideIcon::Compass,
-                    )
-                    .on_click(cx.listener(|view, _, _, cx| {
+                        cx.listener(|view, _, _, cx| {
                         view.navigate(Screen::Search, cx);
-                    }))
+                    }),
+                    )
                     .into_any_element(),
                 ),
             ));
@@ -1332,22 +1336,18 @@ cx.listener(|view, _, _, cx| {
                                 .child(format!("Installed plugins ({})", plugins.len())),
                         )
                         .when(!query.is_empty() || filter != PluginsFilter::All, |el| {
-                            el.child(
-                                ghost_button_with_icon(
-                                    "plugins.filter_reset",
-                                    "Clear filters",
-                                    LucideIcon::Eraser,
-                                )
-                                .on_click(cx.listener(
-                                    |view, _, _, cx| {
-                                        view.plugins_filter = PluginsFilter::All;
-                                        view.plugins_search_input.update(cx, |input, cx| {
-                                            input.set_text("", cx);
-                                        });
-                                        cx.notify();
-                                    },
-                                )),
-                            )
+                            el.child(ghost_button_with_icon(
+                                "plugins.filter_reset",
+                                "Clear filters",
+                                LucideIcon::Eraser,
+                                cx.listener(|view, _, _, cx| {
+                                    view.plugins_filter = PluginsFilter::All;
+                                    view.plugins_search_input.update(cx, |input, cx| {
+                                        input.set_text("", cx);
+                                    });
+                                    cx.notify();
+                                }),
+                            ))
                         }),
                 )
                 .child(toolbar),
@@ -1434,35 +1434,35 @@ cx.listener(|view, _, _, cx| {
                             "plugins.select_all",
                             select_all_label,
                             LucideIcon::ListChecks,
+                            cx.listener(move |view, _, _, cx| {
+                                if select_all_targets.is_empty() {
+                                    return;
+                                }
+                                for engine in &select_all_targets {
+                                    view.plugins_selected.insert(engine.clone());
+                                }
+                                cx.notify();
+                            }),
                         )
                         .aria_label(format!(
                             "Select all {} displayed plugin results",
                             filtered_engines.len()
                         ))
                         .aria_disabled(select_all_disabled)
-                        .when(select_all_disabled, |el| el.opacity(0.5))
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            if select_all_targets.is_empty() {
-                                return;
-                            }
-                            for engine in &select_all_targets {
-                                view.plugins_selected.insert(engine.clone());
-                            }
-                            cx.notify();
-                        })),
+                        .when(select_all_disabled, |el| el.opacity(0.5)),
                     )
                     .child(
                         ghost_button_with_icon(
                             "plugins.clear_selection",
                             "Clear selection",
                             LucideIcon::X,
+                            cx.listener(move |view, _, _, cx| {
+                                view.plugins_selected.clear();
+                                cx.notify();
+                            }),
                         )
                         .aria_disabled(clear_disabled)
-                        .when(clear_disabled, |el| el.opacity(0.5))
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            view.plugins_selected.clear();
-                            cx.notify();
-                        })),
+                        .when(clear_disabled, |el| el.opacity(0.5)),
                     )
                     .child(
                         div()
@@ -1527,22 +1527,22 @@ cx.listener(|view, _, _, cx| {
                             "plugins.bulk.remove",
                             "Remove selected",
                             LucideIcon::Trash,
+                            cx.listener(move |view, _, _, cx| {
+                                if remove_engines.is_empty() {
+                                    return;
+                                }
+                                view.request_confirmation(
+                                    DestructiveAction::RemovePlugins {
+                                        engines: remove_engines.clone(),
+                                        names: remove_names.clone(),
+                                    },
+                                    cx,
+                                );
+                            }),
                         )
                         .aria_label(format!("Remove {selected_count} selected plugins"))
                         .aria_disabled(bulk_disabled)
-                        .when(bulk_disabled, |el| el.opacity(0.5))
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            if remove_engines.is_empty() {
-                                return;
-                            }
-                            view.request_confirmation(
-                                DestructiveAction::RemovePlugins {
-                                    engines: remove_engines.clone(),
-                                    names: remove_names.clone(),
-                                },
-                                cx,
-                            );
-                        })),
+                        .when(bulk_disabled, |el| el.opacity(0.5)),
                     ),
             );
         content = content.child(selection_bar);

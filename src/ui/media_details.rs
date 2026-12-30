@@ -563,51 +563,42 @@ impl AppView {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(
-                                button(
-                                    format!("media_details.subtitle.{index}.prefer"),
-                                    if preferred {
-                                        "Preferred ✓"
-                                    } else {
-                                        "Use for this item"
-                                    },
-                                )
-                                .on_click(cx.listener(
-                                    move |view, _, _, cx| {
-                                        view.coordinator.execute(
-                                            Command::MediaSetPreferredSubtitle {
-                                                item_id: item_id_prefer.clone(),
-                                                subtitle_id: if preferred {
-                                                    None
-                                                } else {
-                                                    Some(subtitle_id.clone())
-                                                },
+                            .child(button(
+                                format!("media_details.subtitle.{index}.prefer"),
+                                if preferred {
+                                    "Preferred ✓"
+                                } else {
+                                    "Use for this item"
+                                },
+                                cx.listener(move |view, _, _, cx| {
+                                    view.coordinator
+                                        .execute(Command::MediaSetPreferredSubtitle {
+                                            item_id: item_id_prefer.clone(),
+                                            subtitle_id: if preferred {
+                                                None
+                                            } else {
+                                                Some(subtitle_id.clone())
                                             },
-                                        );
-                                        cx.notify();
-                                    },
-                                )),
-                            )
-                            .child(
-                                button(
-                                    format!("media_details.subtitle.{index}.attach"),
-                                    if attached {
-                                        "Detach"
-                                    } else {
-                                        "Attach to this video"
-                                    },
-                                )
-                                .on_click(cx.listener(
-                                    move |view, _, _, cx| {
-                                        view.coordinator.execute(Command::MediaReassignSubtitle {
-                                            item_id: item_id_attach.clone(),
-                                            subtitle_id: subtitle_id_attach.clone(),
-                                            assigned: !attached,
                                         });
-                                        cx.notify();
-                                    },
-                                )),
-                            ),
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(button(
+                                format!("media_details.subtitle.{index}.attach"),
+                                if attached {
+                                    "Detach"
+                                } else {
+                                    "Attach to this video"
+                                },
+                                cx.listener(move |view, _, _, cx| {
+                                    view.coordinator.execute(Command::MediaReassignSubtitle {
+                                        item_id: item_id_attach.clone(),
+                                        subtitle_id: subtitle_id_attach.clone(),
+                                        assigned: !attached,
+                                    });
+                                    cx.notify();
+                                }),
+                            )),
                     )
                     .into_any_element(),
             );
@@ -725,15 +716,15 @@ impl AppView {
                             } else {
                                 "Use as poster"
                             },
+                            cx.listener(move |view, _, _, cx| {
+                                view.coordinator.execute(Command::MediaSetPoster {
+                                    item_id: item_id_use.clone(),
+                                    artwork_id: artwork_id.clone(),
+                                });
+                                cx.notify();
+                            }),
                         )
-                        .aria_disabled(!available)
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            view.coordinator.execute(Command::MediaSetPoster {
-                                item_id: item_id_use.clone(),
-                                artwork_id: artwork_id.clone(),
-                            });
-                            cx.notify();
-                        })),
+                        .aria_disabled(!available),
                     )
                     .into_any_element(),
             );
@@ -851,8 +842,7 @@ impl AppView {
                                     "media_details.play",
                                     "Play",
                                     LucideIcon::Play,
-                                )
-                                .on_click(cx.listener(
+                                    cx.listener(
                                     move |view, _, _, cx| {
                                         view.coordinator.execute(Command::PlayTorrent {
                                             torrent_id: torrent_id.clone(),
@@ -860,7 +850,8 @@ impl AppView {
                                         });
                                         view.close_media_details_with_motion(cx);
                                     },
-                                )),
+                                ),
+                                ),
                             )
                         })
                         .when(action == MediaItemAction::Restorable, |el| {
@@ -869,17 +860,15 @@ impl AppView {
                                     "media_details.restore",
                                     "Re-download",
                                     LucideIcon::Download,
-                                )
-                                .tooltip(tooltip_text(
-                                    "Re-download: adds the saved magnet or torrent link again and downloads only this item",
-                                ))
-                                .on_click(cx.listener(
-                                    move |view, _, _, cx| {
+                                    cx.listener(move |view, _, _, cx| {
                                         view.coordinator.execute(Command::RestoreMediaSource {
                                             item_id: item_id_restore.clone(),
                                         });
                                         view.close_media_details_with_motion(cx);
-                                    },
+                                    }),
+                                )
+                                .tooltip(tooltip_text(
+                                    "Re-download: adds the saved magnet or torrent link again and downloads only this item",
                                 )),
                             )
                         })
@@ -893,8 +882,7 @@ impl AppView {
                                 "media_details.delete",
                                 "Remove from library",
                                 LucideIcon::Trash,
-                            )
-                            .on_click(cx.listener(
+                                cx.listener(
                                 move |view, _, _, cx| {
                                     view.request_confirmation(
                                         DestructiveAction::DeleteMediaItem {
@@ -904,7 +892,8 @@ impl AppView {
                                         cx,
                                     );
                                 },
-                            )),
+                            ),
+                            ),
                         ),
                 )
                 .child(
@@ -1141,8 +1130,7 @@ impl AppView {
                                         format!("series_details.episode.{index}.play"),
                                         "Play",
                                         LucideIcon::Play,
-                                    )
-                                    .on_click(cx.listener(
+                                        cx.listener(
                                         move |view, _, _, cx| {
                                             view.coordinator.execute(Command::PlayTorrent {
                                                 torrent_id: torrent_id.clone(),
@@ -1154,7 +1142,8 @@ impl AppView {
                                                 .details_series_key = None;
                                             cx.notify();
                                         },
-                                    )),
+                                    ),
+                                    ),
                                 )
                             })
                             .when(action == MediaItemAction::Restorable, |el| {
@@ -1163,19 +1152,17 @@ impl AppView {
                                         format!("series_details.episode.{index}.restore"),
                                         "Re-download",
                                         LucideIcon::Download,
-                                    )
-                                    .tooltip(tooltip_text(
-                                        "Re-download: adds this episode's saved magnet or torrent link again",
-                                    ))
-                                    .on_click(cx.listener(
-                                        move |view, _, _, cx| {
+                                        cx.listener(move |view, _, _, cx| {
                                             view.coordinator.execute(
                                                 Command::RestoreMediaSource {
                                                     item_id: restore_episode_id.clone(),
                                                 },
                                             );
                                             cx.notify();
-                                        },
+                                        }),
+                                    )
+                                    .tooltip(tooltip_text(
+                                        "Re-download: adds this episode's saved magnet or torrent link again",
                                     )),
                                 )
                             })
@@ -1468,24 +1455,20 @@ cx.listener(
                         .items_center()
                         .gap_2()
                         .when(confirmed, |el| {
-                            el.child(
-                                primary_button_with_icon(
-                                    "search_details.play",
-                                    "Play / Stream",
-                                    LucideIcon::Play,
-                                )
-                                .on_click(cx.listener(
-                                    move |view, _, _, cx| {
-                                        view.close_media_details_with_motion(cx);
-                                        view.coordinator.execute(Command::SearchOpenResult {
-                                            link: link_play.clone(),
-                                            engine: engine_play.clone(),
-                                            autoplay: true,
-                                        });
-                                        cx.notify();
-                                    },
-                                )),
-                            )
+                            el.child(primary_button_with_icon(
+                                "search_details.play",
+                                "Play / Stream",
+                                LucideIcon::Play,
+                                cx.listener(move |view, _, _, cx| {
+                                    view.close_media_details_with_motion(cx);
+                                    view.coordinator.execute(Command::SearchOpenResult {
+                                        link: link_play.clone(),
+                                        engine: engine_play.clone(),
+                                        autoplay: true,
+                                    });
+                                    cx.notify();
+                                }),
+                            ))
                             .child(button_with_icon(
                                 "search_details.library",
                                 "Add to Library",

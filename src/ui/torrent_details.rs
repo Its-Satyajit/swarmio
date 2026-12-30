@@ -98,12 +98,12 @@ impl AppView {
                     "details.back",
                     "Back to Downloads",
                     LucideIcon::ChevronLeft,
+                    cx.listener(|view, _, _, cx| {
+                        view.navigate(crate::core::state::Screen::Downloads, cx);
+                    }),
                 )
                 .aria_label("Back to Downloads")
-                .tooltip(tooltip_text("Return to Downloads"))
-                .on_click(cx.listener(|view, _, _, cx| {
-                    view.navigate(crate::core::state::Screen::Downloads, cx);
-                })),
+                .tooltip(tooltip_text("Return to Downloads")),
             ),
         );
 
@@ -287,24 +287,24 @@ impl AppView {
                         "details.download_all".to_owned(),
                         "Download all videos",
                         LucideIcon::Download,
+                        cx.listener(move |view, _, _, cx| {
+                            view.handle_command(
+                                Command::SelectAllVideos {
+                                    torrent_id: id_all_select.clone(),
+                                },
+                                cx,
+                            );
+                            view.handle_command(
+                                Command::StartDownload {
+                                    torrent_id: id_all_start.clone(),
+                                },
+                                cx,
+                            );
+                        }),
                     )
                     .tooltip(tooltip_text(
                         "Select every video and start downloading them together",
-                    ))
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.handle_command(
-                            Command::SelectAllVideos {
-                                torrent_id: id_all_select.clone(),
-                            },
-                            cx,
-                        );
-                        view.handle_command(
-                            Command::StartDownload {
-                                torrent_id: id_all_start.clone(),
-                            },
-                            cx,
-                        );
-                    })),
+                    )),
                 );
             }
             if can_start {
@@ -313,17 +313,17 @@ impl AppView {
                         "details.start".to_owned(),
                         "Download selected",
                         LucideIcon::Download,
+                        cx.listener(move |view, _, _, cx| {
+                            view.handle_command(
+                                Command::StartDownload {
+                                    torrent_id: id_start.clone(),
+                                },
+                                cx,
+                            );
+                        }),
                     )
                     .aria_label("Download selected")
-                    .tooltip(tooltip_text("Download only the ticked videos"))
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.handle_command(
-                            Command::StartDownload {
-                                torrent_id: id_start.clone(),
-                            },
-                            cx,
-                        );
-                    })),
+                    .tooltip(tooltip_text("Download only the ticked videos")),
                 );
             }
             if can_play {
@@ -342,6 +342,7 @@ impl AppView {
                         "details.play".to_owned(),
                         "Play now",
                         LucideIcon::Play,
+                        |_, _, _| {},
                     )
                 };
                 actions = actions.child(
@@ -453,30 +454,31 @@ impl AppView {
                     div()
                         .flex()
                         .gap_2()
-                        .child(
-                            button("details.select_all_videos", "Select all videos").on_click(
+                        .child(button(
+                            "details.select_all_videos",
+                            "Select all videos",
+                            cx.listener(move |view, _, _, cx| {
+                                view.handle_command(
+                                    Command::SelectAllVideos {
+                                        torrent_id: id_select_all.clone(),
+                                    },
+                                    cx,
+                                );
+                            }),
+                        ))
+                        .when(!selected_indices.is_empty(), |el| {
+                            el.child(ghost_button(
+                                "details.deselect_all_videos",
+                                "Deselect all",
                                 cx.listener(move |view, _, _, cx| {
                                     view.handle_command(
-                                        Command::SelectAllVideos {
-                                            torrent_id: id_select_all.clone(),
+                                        Command::DeselectAllVideos {
+                                            torrent_id: id_deselect_all.clone(),
                                         },
                                         cx,
                                     );
                                 }),
-                            ),
-                        )
-                        .when(!selected_indices.is_empty(), |el| {
-                            el.child(
-                                ghost_button("details.deselect_all_videos", "Deselect all")
-                                    .on_click(cx.listener(move |view, _, _, cx| {
-                                        view.handle_command(
-                                            Command::DeselectAllVideos {
-                                                torrent_id: id_deselect_all.clone(),
-                                            },
-                                            cx,
-                                        );
-                                    })),
-                            )
+                            ))
                         })
                         .into_any_element(),
                 ),
@@ -540,13 +542,14 @@ impl AppView {
             } else {
                 format!("Show other files ({})", other_files.len())
             };
-            let mut other_card =
-                card().child(ghost_button("details.toggle_other_files", label).on_click(
-                    cx.listener(|view, _, _, cx| {
-                        view.details_show_other_files = !view.details_show_other_files;
-                        cx.notify();
-                    }),
-                ));
+            let mut other_card = card().child(ghost_button(
+                "details.toggle_other_files",
+                label,
+                cx.listener(|view, _, _, cx| {
+                    view.details_show_other_files = !view.details_show_other_files;
+                    cx.notify();
+                }),
+            ));
             if self.details_show_other_files {
                 for row in
                     self.render_file_tree("other", &other_files, &view, &selected_indices, cx)
@@ -569,7 +572,9 @@ impl AppView {
         let name_rm_delete = view.name.clone();
         let dir_rm_keep = view.download_dir.clone();
         let dir_rm_delete = view.download_dir.clone();
-        let mut technical = card().child(ghost_button("details.toggle_technical", label).on_click(
+        let mut technical = card().child(ghost_button(
+            "details.toggle_technical",
+            label,
             cx.listener(|view, _, _, cx| {
                 view.details_show_technical = !view.details_show_technical;
                 cx.notify();
@@ -646,8 +651,7 @@ cx.listener(move |view, _, _, cx| {
                                 "details.remove_delete".to_owned(),
                                 "Remove + Delete files",
                                 LucideIcon::Trash,
-                            )
-                            .on_click(cx.listener(move |view, _, _, cx| {
+                                cx.listener(move |view, _, _, cx| {
                                 view.request_confirmation(
                                     DestructiveAction::RemoveTorrent {
                                         torrent_id: id_rm_delete.clone(),
@@ -657,7 +661,8 @@ cx.listener(move |view, _, _, cx| {
                                     },
                                     cx,
                                 );
-                            })),
+                            }),
+                            ),
                         ),
                 );
         }
