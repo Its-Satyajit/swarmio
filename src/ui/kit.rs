@@ -13,10 +13,11 @@
 
 use crate::ui::theme;
 use gpui::{
-    AnyView, App, Div, ElementId, FontWeight, Hsla, Keystroke, Rgba, Role, SharedString, Stateful,
-    Toggled, Window, div, prelude::*, px, rgb, rgb_to_hsla, rgba,
+    AnyView, App, ClickEvent, Div, ElementId, FontWeight, Hsla, Keystroke, Rgba, Role,
+    SharedString, Stateful, Toggled, Window, div, prelude::*, px, rgb, rgb_to_hsla, rgba,
 };
 use gpui_icons::LucideIcon;
+use gpui_kit::base::Toggle;
 use gpui_kit::component::avatar::Avatar;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::kbd::Kbd;
@@ -100,6 +101,123 @@ pub fn progress_bar(id: impl Into<ElementId>, fraction: f32) -> Progress {
         .with_size(Size::Small)
         .color(opaque(theme::accent_soft()))
         .value(fraction * 100.0)
+}
+
+/// An underline-style category/filter tab, on the kit's `Toggle`.
+///
+/// Replaces `components::underline_tab`. The kit owns the button role, the
+/// toggled state, focus and keyboard activation; the app keeps its id, labels
+/// and the pill look. Callers hand the click through, since the kit's toggle
+/// takes its handler rather than exposing `.on_click` for chaining.
+pub fn underline_tab(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    selected: bool,
+    icon_kind: Option<LucideIcon>,
+    on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Toggle {
+    let label = label.into();
+    let fg = if selected {
+        theme::text()
+    } else {
+        theme::text_muted()
+    };
+    let tab = toggle(id.into(), label.clone(), selected, on_toggle)
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .h(px(crate::ui::layout::CONTROL_HEIGHT))
+        .px(px(12.0))
+        .rounded_full()
+        .border_1()
+        .when(selected, |el| {
+            el.bg(rgb(theme::selected_bg()))
+                .border_color(rgba(theme::accent_alpha(0x66)))
+        })
+        .when(!selected, |el| {
+            el.border_color(rgba(0x0000_0000)).hover(|style| {
+                style
+                    .bg(rgb(theme::surface_elevated()))
+                    .text_color(rgb(theme::text()))
+            })
+        })
+        .text_sm()
+        .font_weight(if selected {
+            FontWeight::MEDIUM
+        } else {
+            FontWeight::NORMAL
+        })
+        .text_color(rgb(fg));
+    let mut el = tab;
+    if let Some(icon_kind) = icon_kind {
+        el = el.child(icon(icon_kind).size(px(14.0)).text_color(rgb(if selected {
+            theme::accent_soft()
+        } else {
+            theme::text_muted()
+        })));
+    }
+    el.child(label)
+}
+
+/// A compact segmented option for sort and density switches, on the kit's
+/// `Toggle`.
+///
+/// Replaces `components::segmented_option` with the same id, labels and glass
+/// treatment as before.
+pub fn segmented_option(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    selected: bool,
+    on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Toggle {
+    let id = id.into();
+    let label = label.into();
+    let option = toggle(id, label.clone(), selected, on_toggle)
+        .flex()
+        .items_center()
+        .h(px(28.0))
+        .px(px(10.0))
+        .rounded_full()
+        .border_1()
+        .text_xs()
+        .font_weight(FontWeight::MEDIUM)
+        .child(label);
+    if selected {
+        option
+            .bg(rgba(theme::control_glass_strong()))
+            .backdrop_blur(px(12.0))
+            .border_color(rgb(theme::accent()))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(theme::text()))
+    } else {
+        option
+            .border_color(rgba(0x0000_0000))
+            .text_color(rgb(theme::text_muted()))
+            .hover(|style| {
+                style
+                    .bg(rgba(theme::control_glass()))
+                    .text_color(rgb(theme::text()))
+            })
+    }
+}
+
+/// The shared half of the two tab builders: the app's id, announced name and
+/// debug selector on the kit's `Toggle`, with the caller's action adapted to
+/// the kit's `on_change` signature.
+fn toggle(
+    id: ElementId,
+    label: SharedString,
+    pressed: bool,
+    on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Toggle {
+    let id_string = id.to_string();
+    let debug_id = id_string.clone();
+    Toggle::new(id)
+        .pressed(pressed)
+        .accessibility_label(label)
+        .on_change(move |_, event, window, cx| on_toggle(event, window, cx))
+        .accessibility_id(id_string)
+        .debug_selector(move || debug_id)
 }
 
 /// A checkbox, on the kit's `Checkbox`.

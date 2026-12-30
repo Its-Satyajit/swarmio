@@ -2,7 +2,7 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::core::state::{TorrentStatus, TorrentView, format_bytes};
 use crate::ui::components;
-use crate::ui::kit::{chip, icon, status_pill, tooltip_text};
+use crate::ui::kit::{chip, icon, segmented_option, status_pill, tooltip_text, underline_tab};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -654,28 +654,24 @@ impl AppView {
                     .bg(rgb(theme::surface()))
                     .border_1()
                     .border_color(rgba(theme::subtle_border()))
-                    .child(
-                        components::segmented_option(
-                            "downloads.density.comfortable",
-                            "Comfortable",
-                            !self.downloads_compact,
-                        )
-                        .on_click(cx.listener(|view, _, _, cx| {
+                    .child(segmented_option(
+                        "downloads.density.comfortable",
+                        "Comfortable",
+                        !self.downloads_compact,
+                        cx.listener(|view, _, _, cx| {
                             view.downloads_compact = false;
                             cx.notify();
-                        })),
-                    )
-                    .child(
-                        components::segmented_option(
-                            "downloads.density.compact",
-                            "Compact",
-                            self.downloads_compact,
-                        )
-                        .on_click(cx.listener(|view, _, _, cx| {
+                        }),
+                    ))
+                    .child(segmented_option(
+                        "downloads.density.compact",
+                        "Compact",
+                        self.downloads_compact,
+                        cx.listener(|view, _, _, cx| {
                             view.downloads_compact = true;
                             cx.notify();
-                        })),
-                    ),
+                        }),
+                    )),
             );
 
         content = content.child(
@@ -692,26 +688,31 @@ impl AppView {
                         } else {
                             status_count(&|status| option.matches(status))
                         };
-                        components::underline_tab(*id, *label, filter == *option, None)
-                            .child(
-                                div()
-                                    .px(px(6.0))
-                                    .py(px(1.0))
-                                    .rounded(px(theme::RADIUS_SM))
-                                    .bg(rgba(theme::control_glass_strong()))
-                                    .backdrop_blur(px(10.0))
-                                    .border_1()
-                                    .border_color(rgba(theme::text_alpha(0x24)))
-                                    .text_xs()
-                                    .font_family(theme::FONT_MONO)
-                                    .font_features(theme::tabular_numbers())
-                                    .text_color(rgb(theme::text()))
-                                    .child(count.to_string()),
-                            )
-                            .on_click(cx.listener(move |view, _, _, cx| {
+                        underline_tab(
+                            *id,
+                            *label,
+                            filter == *option,
+                            None,
+                            cx.listener(move |view, _, _, cx| {
                                 view.downloads_filter = *option;
                                 cx.notify();
-                            }))
+                            }),
+                        )
+                        .child(
+                            div()
+                                .px(px(6.0))
+                                .py(px(1.0))
+                                .rounded(px(theme::RADIUS_SM))
+                                .bg(rgba(theme::control_glass_strong()))
+                                .backdrop_blur(px(10.0))
+                                .border_1()
+                                .border_color(rgba(theme::text_alpha(0x24)))
+                                .text_xs()
+                                .font_family(theme::FONT_MONO)
+                                .font_features(theme::tabular_numbers())
+                                .text_color(rgb(theme::text()))
+                                .child(count.to_string()),
+                        )
                     }),
                 ))
                 .child(toolbar_right),

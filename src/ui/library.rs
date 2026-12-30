@@ -5,7 +5,7 @@ use crate::library::models::LibraryEntry;
 use crate::media::classify::VideoCategory;
 use crate::media::model::{MediaItem, MediaLibraryView, SeriesGroup};
 use crate::ui::components;
-use crate::ui::kit::{icon, progress_bar, tooltip_text};
+use crate::ui::kit::{icon, progress_bar, segmented_option, tooltip_text, underline_tab};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{button_with_icon, primary_button_with_icon, source_unavailable_label};
@@ -295,28 +295,28 @@ impl AppView {
             .border_1()
             .border_color(rgba(theme::subtle_border()))
             .child(
-                components::segmented_option(
+                segmented_option(
                     "library.view.grid",
                     "Grid",
                     view_mode == LibraryView::Grid,
+                    cx.listener(|view, _, _, cx| {
+                        view.library_view = LibraryView::Grid;
+                        cx.notify();
+                    }),
                 )
-                .aria_label("Grid view")
-                .on_click(cx.listener(|view, _, _, cx| {
-                    view.library_view = LibraryView::Grid;
-                    cx.notify();
-                })),
+                .accessibility_label("Grid view"),
             )
             .child(
-                components::segmented_option(
+                segmented_option(
                     "library.view.list",
                     "List",
                     view_mode == LibraryView::List,
+                    cx.listener(|view, _, _, cx| {
+                        view.library_view = LibraryView::List;
+                        cx.notify();
+                    }),
                 )
-                .aria_label("List view")
-                .on_click(cx.listener(|view, _, _, cx| {
-                    view.library_view = LibraryView::List;
-                    cx.notify();
-                })),
+                .accessibility_label("List view"),
             );
 
         let mut content = div()
@@ -364,7 +364,11 @@ impl AppView {
             category_row =
                 category_row.child(div().flex().flex_wrap().items_center().gap_3().children(
                     LibraryFilter::tabs().iter().map(|(option, id, label)| {
-                        components::underline_tab(*id, *label, filter == *option, None).on_click(
+                        underline_tab(
+                            *id,
+                            *label,
+                            filter == *option,
+                            None,
                             cx.listener(move |view, _, _, cx| {
                                 view.library_filter = *option;
                                 cx.notify();
@@ -417,39 +421,33 @@ impl AppView {
                     .bg(rgb(theme::surface()))
                     .border_1()
                     .border_color(rgba(theme::subtle_border()))
-                    .child(
-                        components::segmented_option(
-                            "library.sort.recent",
-                            "Recent",
-                            sort == LibrarySort::Recent,
-                        )
-                        .on_click(cx.listener(|view, _, _, cx| {
+                    .child(segmented_option(
+                        "library.sort.recent",
+                        "Recent",
+                        sort == LibrarySort::Recent,
+                        cx.listener(|view, _, _, cx| {
                             view.library_sort = LibrarySort::Recent;
                             cx.notify();
-                        })),
-                    )
-                    .child(
-                        components::segmented_option(
-                            "library.sort.name",
-                            "Name",
-                            sort == LibrarySort::Name,
-                        )
-                        .on_click(cx.listener(|view, _, _, cx| {
+                        }),
+                    ))
+                    .child(segmented_option(
+                        "library.sort.name",
+                        "Name",
+                        sort == LibrarySort::Name,
+                        cx.listener(|view, _, _, cx| {
                             view.library_sort = LibrarySort::Name;
                             cx.notify();
-                        })),
-                    )
-                    .child(
-                        components::segmented_option(
-                            "library.sort.size",
-                            "Size",
-                            sort == LibrarySort::Size,
-                        )
-                        .on_click(cx.listener(|view, _, _, cx| {
+                        }),
+                    ))
+                    .child(segmented_option(
+                        "library.sort.size",
+                        "Size",
+                        sort == LibrarySort::Size,
+                        cx.listener(|view, _, _, cx| {
                             view.library_sort = LibrarySort::Size;
                             cx.notify();
-                        })),
-                    ),
+                        }),
+                    )),
             );
         let source_control = div()
             .flex()
@@ -473,7 +471,10 @@ impl AppView {
                     .border_1()
                     .border_color(rgba(theme::subtle_border()))
                     .children(LibrarySource::options().iter().map(|(option, id, label)| {
-                        components::segmented_option(*id, *label, source == *option).on_click(
+                        segmented_option(
+                            *id,
+                            *label,
+                            source == *option,
                             cx.listener(move |view, _, _, cx| {
                                 view.library_source = *option;
                                 cx.notify();

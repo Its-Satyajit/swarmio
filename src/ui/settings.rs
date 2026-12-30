@@ -2,7 +2,7 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::media::providers::{KeyState, ProviderId, ProviderStatus};
 use crate::ui::components;
-use crate::ui::kit::{avatar, chip, switch, tooltip_text};
+use crate::ui::kit::{avatar, chip, switch, tooltip_text, underline_tab};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -1141,19 +1141,19 @@ impl AppView {
             .px(px(layout::CONTENT_PADDING_COMPACT))
             .pt(px(8.0))
             .children(SettingsCategory::tabs().iter().map(|(option, id, label)| {
-                components::underline_tab(
+                underline_tab(
                     *id,
                     *label,
                     self.settings_category == *option && query_empty,
                     None,
+                    cx.listener(move |view, _, _, cx| {
+                        view.settings_category = *option;
+                        view.settings_search_input.update(cx, |input, cx| {
+                            input.set_text("", cx);
+                        });
+                        cx.notify();
+                    }),
                 )
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.settings_category = *option;
-                    view.settings_search_input.update(cx, |input, cx| {
-                        input.set_text("", cx);
-                    });
-                    cx.notify();
-                }))
             }))
             .into_any_element()
     }

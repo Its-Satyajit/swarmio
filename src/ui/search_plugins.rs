@@ -4,7 +4,10 @@ use crate::core::state::{PluginTestState, Screen, format_date};
 use crate::search::Reliability;
 use crate::search::reliability::MIN_TRUSTED_SAMPLES;
 use crate::ui::components;
-use crate::ui::kit::{checkbox, icon, progress_bar, status_pill, switch, tooltip_text};
+use crate::ui::kit::{
+    checkbox, icon, progress_bar, segmented_option, status_pill, switch, tooltip_text,
+    underline_tab,
+};
 use crate::ui::layout;
 use crate::ui::search::{
     PLUGIN_SOURCE_NOTE, PYTHON_DOWNLOAD_URL, PYTHON_SETUP_BODY, PYTHON_SETUP_TITLE,
@@ -1248,7 +1251,10 @@ impl AppView {
                     .border_1()
                     .border_color(rgba(theme::subtle_border()))
                     .children(PluginsSort::options().iter().map(|(option, id, label)| {
-                        components::segmented_option(*id, *label, sort == *option).on_click(
+                        segmented_option(
+                            *id,
+                            *label,
+                            sort == *option,
                             cx.listener(move |view, _, _, cx| {
                                 view.plugins_sort = *option;
                                 cx.notify();
@@ -1282,26 +1288,31 @@ impl AppView {
             .child(div().flex().flex_wrap().items_center().gap_3().children(
                 PluginsFilter::tabs().iter().map(|(option, id, label)| {
                     let count = plugins.iter().filter(|p| option.matches(p)).count();
-                    components::underline_tab(*id, *label, filter == *option, None)
-                        .child(
-                            div()
-                                .px(px(6.0))
-                                .py(px(1.0))
-                                .rounded(px(theme::RADIUS_SM))
-                                .bg(rgba(theme::control_glass_strong()))
-                                .backdrop_blur(px(10.0))
-                                .border_1()
-                                .border_color(rgba(theme::text_alpha(0x24)))
-                                .text_xs()
-                                .font_family(theme::FONT_MONO)
-                                .font_features(theme::tabular_numbers())
-                                .text_color(rgb(theme::text()))
-                                .child(count.to_string()),
-                        )
-                        .on_click(cx.listener(move |view, _, _, cx| {
+                    underline_tab(
+                        *id,
+                        *label,
+                        filter == *option,
+                        None,
+                        cx.listener(move |view, _, _, cx| {
                             view.plugins_filter = *option;
                             cx.notify();
-                        }))
+                        }),
+                    )
+                    .child(
+                        div()
+                            .px(px(6.0))
+                            .py(px(1.0))
+                            .rounded(px(theme::RADIUS_SM))
+                            .bg(rgba(theme::control_glass_strong()))
+                            .backdrop_blur(px(10.0))
+                            .border_1()
+                            .border_color(rgba(theme::text_alpha(0x24)))
+                            .text_xs()
+                            .font_family(theme::FONT_MONO)
+                            .font_features(theme::tabular_numbers())
+                            .text_color(rgb(theme::text()))
+                            .child(count.to_string()),
+                    )
                 }),
             ))
             .child(toolbar_right);
