@@ -97,7 +97,7 @@ impl Harness {
                 |window, cx| {
                     let entity = cx.new(|cx| AppView::new(window, cx, coordinator, None, false));
                     *slot.borrow_mut() = Some(entity.clone());
-                    entity
+                    swarmio::ui::kit::root(entity, window, cx)
                 },
             )
             .expect("open app window");

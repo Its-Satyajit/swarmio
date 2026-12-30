@@ -38,6 +38,26 @@ use swarmio::debug::{actions, snapshot};
 
 /// How the player's shortcut list names its keys on this platform: the kit's
 /// `Kbd` wording, which is `Left`/`Right` off macOS and `←`/`→` on it.
+/// Opens a window the way the app does: the view sits inside the kit's `Root`,
+/// which is what gives the window its dialog, sheet and notification layers.
+fn open_app_window(
+    cx: &mut TestAppContext,
+    coordinator: AppCoordinator,
+) -> (Entity<AppView>, VisualTestContext) {
+    let (root, vcx) = cx.add_window_view(move |window, cx| {
+        let view = cx.new(|cx| AppView::new(window, cx, coordinator, None, false));
+        swarmio::ui::kit::Root::new(view, window, cx)
+    });
+    let vcx = vcx.clone();
+    let view = vcx.read_entity(&root, |root, _| {
+        root.view()
+            .clone()
+            .downcast::<AppView>()
+            .expect("the kit Root wraps the app view")
+    });
+    (view, vcx)
+}
+
 fn shortcut_keys(keys: &[&str]) -> String {
     keys.iter()
         .map(|key| {
@@ -63,9 +83,7 @@ fn open_app_with_dirs(
         register_keybindings(cx);
         cx.set_reduce_motion(true);
     });
-    let (root, vcx) =
-        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
-    let mut vcx = vcx.clone();
+    let (root, mut vcx) = open_app_window(&mut cx, coordinator);
     vcx.update(|window, _| window.set_a11y_forced(true));
     refresh(&mut vcx);
     (root, vcx)
@@ -106,12 +124,29 @@ fn open_app_with_plugin_dirs(
         register_keybindings(cx);
         cx.set_reduce_motion(true);
     });
-    let (root, vcx) =
-        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
-    let mut vcx = vcx.clone();
+    let (root, mut vcx) = open_app_window(&mut cx, coordinator);
     vcx.update(|window, _| window.set_a11y_forced(true));
     refresh(&mut vcx);
     (root, vcx)
+}
+
+/// The window's root view is the kit's `Root`, which is what gives the window
+/// its dialog, sheet and notification layers: `open_dialog` panics with
+/// `ROOT_MISSING` on any other root.
+#[test]
+fn the_window_root_supports_the_kits_dialog_layer() {
+    use gpui_kit::component::WindowExt as _;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let (_root, mut vcx) = open_app(&tmp);
+    vcx.update(|window, cx| {
+        assert!(!window.has_active_dialog(cx));
+        window.open_dialog(cx, |dialog, _window, _cx| dialog.title("Smoke"));
+        assert!(
+            window.has_active_dialog(cx),
+            "the kit's dialog layer is mounted on the window root"
+        );
+    });
 }
 
 fn refresh(vcx: &mut VisualTestContext) {
@@ -1302,9 +1337,7 @@ fn plugins_page_offers_manual_update_and_auto_update_setting() {
         register_keybindings(cx);
         cx.set_reduce_motion(true);
     });
-    let (root, vcx) =
-        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
-    let mut vcx = vcx.clone();
+    let (root, mut vcx) = open_app_window(&mut cx, coordinator);
     vcx.update(|window, _| window.set_a11y_forced(true));
     refresh(&mut vcx);
 
@@ -3324,9 +3357,7 @@ fn add_video_paste_history_remove_and_clear() {
         register_keybindings(cx);
         cx.set_reduce_motion(true);
     });
-    let (root, vcx) =
-        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
-    let mut vcx = vcx.clone();
+    let (root, mut vcx) = open_app_window(&mut cx, coordinator);
     vcx.update(|window, _| window.set_a11y_forced(true));
     refresh(&mut vcx);
     let snap = ui_snapshot(&root, &mut vcx);
@@ -3451,9 +3482,7 @@ fn home_and_history_clean_titles_show_filenames_and_human_dates() {
         register_keybindings(cx);
         cx.set_reduce_motion(true);
     });
-    let (root, vcx) =
-        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
-    let mut vcx = vcx.clone();
+    let (root, mut vcx) = open_app_window(&mut cx, coordinator);
     vcx.update(|window, _| window.set_a11y_forced(true));
     refresh(&mut vcx);
     let entries = root.read_with(&vcx, |view, _| view.coordinator().state().history.clone());
@@ -3590,9 +3619,7 @@ fn redesigned_home_and_library_shelves_do_not_overlap() {
         register_keybindings(cx);
         cx.set_reduce_motion(true);
     });
-    let (root, vcx) =
-        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
-    let mut vcx = vcx.clone();
+    let (root, mut vcx) = open_app_window(&mut cx, coordinator);
     vcx.update(|window, _| window.set_a11y_forced(true));
     refresh(&mut vcx);
 
@@ -5273,9 +5300,7 @@ fn plugins_page_bulk_selection_persists_across_search_and_actions_apply_to_all()
         register_keybindings(cx);
         cx.set_reduce_motion(true);
     });
-    let (root, vcx) =
-        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
-    let mut vcx = vcx.clone();
+    let (root, mut vcx) = open_app_window(&mut cx, coordinator);
     vcx.update(|window, _| window.set_a11y_forced(true));
     refresh(&mut vcx);
 
@@ -6224,9 +6249,7 @@ fn debug_gpui_source_plugin_is_shown_for_search_torrents() {
         register_keybindings(cx);
         cx.set_reduce_motion(true);
     });
-    let (root, vcx) =
-        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
-    let mut vcx = vcx.clone();
+    let (root, mut vcx) = open_app_window(&mut cx, coordinator);
     vcx.update(|window, _| window.set_a11y_forced(true));
     refresh(&mut vcx);
 
@@ -9289,9 +9312,7 @@ fn plugin_row_copies_its_download_url() {
         register_keybindings(cx);
         cx.set_reduce_motion(true);
     });
-    let (root, vcx) =
-        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
-    let mut vcx = vcx.clone();
+    let (root, mut vcx) = open_app_window(&mut cx, coordinator);
     vcx.update(|window, _| window.set_a11y_forced(true));
     refresh(&mut vcx);
 

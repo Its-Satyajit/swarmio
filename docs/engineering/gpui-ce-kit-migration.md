@@ -7,10 +7,11 @@ or a ruling with a file reference to the code it would replace.
 Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
 (`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`, `kbd`,
 `artwork_skeleton`, `skeleton_line`, `spinner`, `tooltip_text`, `checkbox`,
-`underline_tab`, `segmented_option`, `collapsible`, `ScrollableElement`) for
-Icon, Tag, Badge (the Downloads state pills and the plugin trust pill),
-Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle,
-Collapsible (the plugin details strip only) and Scrollable.
+`underline_tab`, `segmented_option`, `collapsible`, `ScrollableElement`,
+`root`) for Icon, Tag, Badge (the Downloads state pills and the plugin trust
+pill), Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox,
+Toggle, Collapsible (the plugin details strip only) and Scrollable, plus the
+window's `Root` itself.
 
 ## What the kit offers
 
@@ -138,9 +139,9 @@ its own ticket). Effort is S/M/L.
 |---|---|---|---|---|
 | 44 | DescriptionList | — the metadata is a summary line and a progress card, not label/value rows | skip | — |
 | 45 | GroupBox | `settings.rs:262` `section_panel`, library section shells | replace | M |
-| 46 | Root | app root + overlay layer in `app.rs` — **the key to Dialog and Menu** | structural | L |
+| 46 | Root | app root + overlay layer in `app.rs` — **done**: the window's root view is the kit's `Root` (`kit::root`), which mounts the dialog, sheet and notification layers | structural | L |
 | 47 | Theme | `src/ui/theme.rs` (785 lines of tokens) | structural | L |
-| 48 | Dialog | add video `app.rs:2050`, plugin trust `app.rs:2325`, Discover filters `search.rs:1372`, media/series dialogs | replace | M |
+| 48 | Dialog | add video `app.rs:2050`, plugin trust `app.rs:2325`, Discover filters `search.rs:1372`, media/series dialogs — **unblocked** by Root, not started | replace | M |
 | 49 | Notification | notices and errors: `report_notice` / `report_error` | replace | M |
 | 50 | Popover | Discover's "filters panel" is a centred modal, not a popover; nothing else pops over a trigger | skip | — |
 | 51 | Resizable | — (rail is fixed 232/64 px) | skip | — |
@@ -160,7 +161,7 @@ its own ticket). Effort is S/M/L.
 | 60 | Command | — (no palette yet) | new feature | L |
 | 61 | Chart | — | skip | — |
 | 62 | List | our `v_virtual_list` rows (Discover, Library, Downloads, History) | **done** (extend later: sections + scrollbar) | — |
-| 63 | Menu | `shell.rs:539` profile menu, `ui/player/menus.rs`, context menus | replace | M |
+| 63 | Menu | `shell.rs:539` profile menu, `ui/player/menus.rs`, context menus — **unblocked** by Root, not started | replace | M |
 | 64 | Settings | `settings.rs:174` `setting_row` / `setting_row_with_error` | replace | M |
 | 65 | DataTable | History `history.rs` and Downloads `downloads.rs` fixed-column lists | ticket | L |
 | 66 | Dock | — | skip | — |
@@ -175,7 +176,7 @@ its own ticket). Effort is S/M/L.
 |---|---|---|
 | done | 16 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable |
 | ticket | 4 | Button, Input, DataTable, Tree |
-| blocked | 5 | Alert, Notification, Dialog, Menu (behind Root), NumberInput (rides on Input) |
+| blocked | 3 | Alert, Notification, NumberInput (rides on Input) |
 | skip | 33 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), none in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form) or unused (24) |
 | still open | 12 | DropdownButton, GroupBox, Settings, Sheet, Radio, Select, Combobox, Pagination, Command, and the structural Root, Theme, Sidebar |
 
@@ -193,19 +194,15 @@ its own ticket). Effort is S/M/L.
 
 ## What is left
 
-The cheap `replace`/`wrap` pass is done: twelve components now come from the
-kit, and the rest were looked at and ruled out (see the rows marked **skip** —
-no counterpart in the crate's 0.3.0, or none in the app). Four items are real
-work and want their own tickets:
+`Root` is in: the window's root view is the kit's `Root`, so `window.open_dialog`
+works and **#48 Dialog** and **#63 Menu** can start — they are the biggest
+hand-built pieces left. Three more are real work and want their own tickets:
 
-1. **Root** (structural) — puts the kit's `WindowState` in the window tree and
-   unblocks `Dialog` (#48) and `Menu` (#63), the two biggest wins still
-   available: four dialogs and the player menus are hand-built.
+1. **Dialog** (#48) and **Menu** (#63) — now unblocked.
 2. **Button** — 12 functions, 115 call sites, and an API shape change (the kit
    owns the handler).
 3. **DataTable** — History and Downloads.
-4. **Input** + **NumberInput** — the 1.5k-line `TextInput` and the Settings
-   numbers that ride on it.
+4. **Input** + **NumberInput** — the 1.5k-line `TextInput`.
 
 ## Notes from the migration
 
@@ -271,6 +268,13 @@ work and want their own tickets:
   `restrict_scroll_to_axis`: the axis restriction has to be set on the element
   before the call, and a container that tracks a `ScrollHandle` itself adds the
   thumb with `.vertical_scrollbar(handle)` instead (Discover).
+
+- **Adopting `Root` moves the rem base.** The kit's `Root` calls
+  `window.set_rem_size(cx.theme().font_size)`, so every `text_sm()` /
+  `text_xs()` in the app — all `em` multiples of gpui's default 16px rem —
+  shrank to a 14px base and six screenshots drifted 0.25%. The theme bridge now
+  sets `theme.font_size = px(16.0)`, which keeps the app's type scale exactly
+  where it was; the gate is pixel-identical again.
 
 ## Suggested order
 

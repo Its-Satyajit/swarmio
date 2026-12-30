@@ -32,13 +32,33 @@
 //! dataset and seeds realistic worst cases (500 library rows, 300 results).
 mod common;
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
 use std::time::{Duration, Instant};
 use swarmio::app::{AppView, register_keybindings};
 use swarmio::coordinator::AppCoordinator;
 use swarmio::core::state::{
     DownloadStats, PlaybackStatus, Screen, TorrentFileEntry, TorrentStatus, TorrentView,
 };
+
+/// Opens a window the way the app does: the view sits inside the kit's `Root`,
+/// which is what gives the window its dialog, sheet and notification layers.
+fn open_app_window(
+    cx: &mut TestAppContext,
+    coordinator: AppCoordinator,
+) -> (Entity<AppView>, VisualTestContext) {
+    let (root, vcx) = cx.add_window_view(move |window, cx| {
+        let view = cx.new(|cx| AppView::new(window, cx, coordinator, None, false));
+        swarmio::ui::kit::Root::new(view, window, cx)
+    });
+    let vcx = vcx.clone();
+    let view = vcx.read_entity(&root, |root, _| {
+        root.view()
+            .clone()
+            .downcast::<AppView>()
+            .expect("the kit Root wraps the app view")
+    });
+    (view, vcx)
+}
 
 fn percentile(sorted: &[f64], p: f64) -> f64 {
     if sorted.is_empty() {
@@ -80,9 +100,7 @@ fn open_app(tmp: &tempfile::TempDir, a11y: bool) -> (Entity<AppView>, VisualTest
     cx.update(swarmio::ui::kit::init);
     cx.update(register_keybindings);
     cx.update(|cx| swarmio::ui::theme::load_fonts(cx));
-    let (root, vcx) =
-        cx.add_window_view(move |window, cx| AppView::new(window, cx, coordinator, None, false));
-    let mut vcx = vcx.clone();
+    let (root, mut vcx) = open_app_window(&mut cx, coordinator);
     if a11y {
         vcx.update(|window, _| window.set_a11y_forced(true));
     }

@@ -13,7 +13,7 @@
 
 use crate::ui::theme;
 use gpui::{
-    AnyView, App, ClickEvent, Div, ElementId, FontWeight, Hsla, Keystroke, Rgba, Role,
+    AnyView, App, ClickEvent, Div, ElementId, Entity, FontWeight, Hsla, Keystroke, Rgba, Role,
     SharedString, Stateful, Toggled, Window, div, prelude::*, px, rgb, rgb_to_hsla, rgba,
 };
 use gpui_icons::LucideIcon;
@@ -35,6 +35,20 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, Sizable as _, Size, Theme, ThemeMode};
+
+/// The kit's window root, re-exported so the app names one type.
+pub use gpui_kit::base::Root;
+
+/// Wrap the app's view in the kit's `Root`, the way a window is opened.
+///
+/// The kit hangs its dialog, sheet and notification layers off this root
+/// (`WindowState`), so `window.open_dialog` panics with `ROOT_MISSING` until
+/// the view sits inside it. `gpui_kit::init` — called by [`init`] — registers
+/// the plugin that `Root` mounts.
+#[must_use]
+pub fn root(view: impl Into<AnyView>, window: &mut Window, cx: &mut App) -> Entity<Root> {
+    cx.new(|cx| Root::new(view, window, cx))
+}
 
 /// One Lucide icon rendered through the kit's `Icon`.
 ///
@@ -444,7 +458,11 @@ pub fn sync_theme(cx: &mut App) {
     Theme::update(cx, |theme| {
         theme.font_family = theme::FONT_UI.into();
         theme.mono_font_family = theme::FONT_MONO.into();
-        theme.font_size = px(theme::TYPE_BODY);
+        // The app's own type scale is `em` multiples of gpui's default 16px
+        // rem, and the kit's `Root` pushes this value into the window with
+        // `set_rem_size`. Keeping it at 16 leaves every `text_sm()`/`text_xs()`
+        // exactly where it was before the root was adopted.
+        theme.font_size = px(16.0);
         theme.mono_font_size = px(theme::TYPE_BODY_SMALL);
         theme.radius = px(theme::RADIUS_SM);
         theme.radius_lg = px(theme::RADIUS_LG);

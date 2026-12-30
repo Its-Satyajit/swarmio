@@ -148,9 +148,10 @@ fn main() {
                     .app_id(Some("swarmio".to_owned()))
                     .icon(window_icon()),
                 move |window, cx| {
-                    cx.new(|cx| {
+                    let view = cx.new(|cx| {
                         AppView::new(window, cx, coordinator, auto_open, start_debug_bridge)
-                    })
+                    });
+                    swarmio::ui::kit::root(view, window, cx)
                 },
             ) {
                 logging::log("ui", format!("failed to open main window: {error}"));
