@@ -93,7 +93,7 @@ its own ticket). Effort is S/M/L.
 | 7 | Button | every builder in `widgets.rs` — `button`, `button_with_icon`, `primary_button_with_icon`, `danger_button_with_icon`, `ghost_button`, `ghost_button_with_icon`, `icon_only_button`, `button_with_loading_icon`, `danger_button_with_loading_icon` — is on the kit `Button` through one wrapper (`kit_button`): the outer `div` carries the id/role/label, the kit button inside takes the handler. `primary_button`/`danger_button` had no callers and are gone | **done** | M |
 | 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) — **done** (`kit::checkbox` on the kit `Checkbox`, which takes the app's id and role itself) | extend | S |
 | 9 | Collapsible | plugin detail strip `search_plugins.rs:2246`, and the torrent details "other files" and "technical details" panels — **done** through `kit::collapsible`. The downloads options panel is a pinned-height virtual-list row, so it keeps its `if advanced` gate; the per-folder rows stay for the Tree ticket | **done** | M |
-| 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns | replace | M |
+| 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns — opens a popup in the overlay layer | blocked | M |
 | 11 | Icon | `widgets.rs` `icon()` over `gpui-icons` Lucide — **done** (`kit::icon`) | wrap (keep Lucide) | S |
 | 12 | Image | `img(path)` posters/thumbnails + `artwork_state` fallbacks | **skip** — `gpui_ce_components` 0.3.0 ships no `Image` component | — |
 | 13 | Kbd | shortcut hints in the player's shortcut menu (`player/menus.rs` `shortcut_row`) — **done** (`kit::kbd`); the profile menu carries no shortcut hints | replace | S |
@@ -101,7 +101,7 @@ its own ticket). Effort is S/M/L.
 | 15 | Marker | — | skip | — |
 | 16 | Message | — | skip | — |
 | 17 | MessageScroller | — | skip | — |
-| 18 | Pagination | Discover "Show more" / reveal-on-scroll | optional | M |
+| 18 | Pagination | Discover "Show more" is a load-more link (`search.rs:1880`) plus reveal-on-scroll, not a page stepper — the kit's `Pagination` picks a page number | **skip** | — |
 | 19 | Progress | `widgets.rs:1015` `progress_bar`, `accessible_progress_bar` — **done** (`kit::progress_bar` on the kit `Progress`); the two dead helpers were deleted | replace | S |
 | 20 | Questionnaire | — | skip | — |
 | 21 | Radio | Settings → theme (System / Dark / Light) is a chip group | optional | S |
@@ -123,8 +123,8 @@ its own ticket). Effort is S/M/L.
 | 32 | Input | `widgets.rs:33` `TextInput` (1.5k lines, IME/selection/paste) | ticket | L |
 | 33 | Textarea | — (no multiline field exists) | skip | — |
 | 34 | Editor | — (no code editing) | skip | — |
-| 35 | Select | library sort, downloads filter, Discover sort (chips today) | optional | M |
-| 36 | Combobox | plugin install URL field, searchable pickers | optional | M |
+| 35 | Select | library sort, downloads filter, Discover sort (chips today); the kit's `Select` is a popup in the overlay layer — see the harness note | blocked | M |
+| 36 | Combobox | plugin install URL field, searchable pickers — same overlay layer as Select | blocked | M |
 | 37 | NumberInput | Settings numbers: max concurrent downloads, folder cap, speed limits | replace | S |
 | 38 | DatePicker | — | skip | — |
 | 39 | TimeField | — | skip | — |
@@ -141,12 +141,12 @@ its own ticket). Effort is S/M/L.
 | 45 | GroupBox | `settings.rs:262` `section_panel` — **done** through `kit::GroupBox`: the kit owns the title/content split and the app's glass card stays in `content_style`; the library section shells keep their own header | **done** | M |
 | 46 | Root | app root + overlay layer in `app.rs` — **done**: the window's root view is the kit's `Root` (`kit::root`), which mounts the dialog, sheet and notification layers | structural | L |
 | 47 | Theme | `src/ui/theme.rs` (785 lines of tokens) | structural | L |
-| 48 | Dialog | add video `app.rs:2050`, plugin trust `app.rs:2325`, Discover filters `search.rs:1372`, media/series dialogs — **unblocked** by Root, not started | replace | M |
+| 48 | Dialog | add video `app.rs:2050`, plugin trust `app.rs:2325`, Discover filters `search.rs:1372`, media/series dialogs — `Root` is in, but the test harness cannot click inside the kit's deferred dialog layer (ticket 02) | blocked | M |
 | 49 | Notification | notices and errors: `report_notice` / `report_error` | replace | M |
 | 50 | Popover | Discover's "filters panel" is a centred modal, not a popover; nothing else pops over a trigger | skip | — |
 | 51 | Resizable | — (rail is fixed 232/64 px) | skip | — |
 | 52 | Scrollable | every `overflow_y_scroll` container (14 sites) — **done**: 13 use `overflow_y_scrollbar`, Discover uses `vertical_scrollbar(handle)` because it owns its scroll handle | replace | M |
-| 53 | Sheet | media details + torrent details on a narrow window | optional | M |
+| 53 | Sheet | media details + torrent details on a narrow window — overlay layer, same harness block as Dialog | blocked | M |
 | 54 | Sidebar | `shell.rs:110` `render_sidebar` (floating rail) | structural | L |
 | 55 | StatusBar | — the app has no status strip (notices are the toast in `app.rs`) | skip | — |
 | 56 | Toolbar | — page toolbars are per-page rows with their own ids, not one component | skip | — |
@@ -161,9 +161,9 @@ its own ticket). Effort is S/M/L.
 | 60 | Command | — (no palette yet) | new feature | L |
 | 61 | Chart | — | skip | — |
 | 62 | List | our `v_virtual_list` rows (Discover, Library, Downloads, History) | **done** (extend later: sections + scrollbar) | — |
-| 63 | Menu | `shell.rs:539` profile menu, `ui/player/menus.rs`, context menus — **unblocked** by Root, not started | replace | M |
-| 64 | Settings | `settings.rs:174` `setting_row` / `setting_row_with_error` | replace | M |
-| 65 | DataTable | History `history.rs` and Downloads `downloads.rs` fixed-column lists | ticket | L |
+| 63 | Menu | `shell.rs:539` profile menu, `ui/player/menus.rs`, context menus — overlay layer, same harness block as Dialog | blocked | M |
+| 64 | Settings | ruled out: the kit's `Settings` is a paged framework with its own `SettingField` trait (bool / number / string / dropdown / one custom element), and `setting_row` carries no id of its own — adopting it would rebuild the searchable flat list without gaining a component | **skip** | — |
+| 65 | DataTable | History `history.rs` and Downloads `downloads.rs` — ruled out: the kit's table is a `uniform_list` with one `row_height` for every row, and a Downloads row grows when its options panel opens | **skip** | — |
 | 66 | Dock | — | skip | — |
 | 67 | GridLayout | — | skip | — |
 | 68 | Tabs | `underline_tab` / `segmented_option` — done through the base `Toggle` (#30); the kit `Tabs` is a tab bar with its own panels, which these strips do not have | skip | — |
@@ -174,11 +174,11 @@ its own ticket). Effort is S/M/L.
 
 | Verdict | Count | Components |
 |---|---|---|
-| done | 17 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable, Button |
-| ticket | 3 | Input, DataTable, Tree |
-| blocked | 3 | Alert, Notification, NumberInput (rides on Input) |
-| skip | 33 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), none in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form) or unused (24) |
-| still open | 12 | DropdownButton, GroupBox, Settings, Sheet, Radio, Select, Combobox, Pagination, Command, and the structural Root, Theme, Sidebar |
+| done | 18 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable, Button, GroupBox |
+| ticket | 2 | Input (+ NumberInput, which rides on it), Tree |
+| blocked | 9 | overlay layer: Dialog, Sheet, Menu, DropdownButton, Select, Combobox; the kit's own limits: Alert, Notification; NumberInput rides on Input |
+| skip | 37 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), no counterpart in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form, Pagination) or ruled out on fit (Settings, DataTable) or unused |
+| still open | 4 | Radio (the Settings theme chips), Command (a new feature), and the structural Theme and Sidebar |
 
 ## Decisions to take first
 
@@ -198,14 +198,19 @@ its own ticket). Effort is S/M/L.
 works and **#48 Dialog** and **#63 Menu** can start — they are the biggest
 hand-built pieces left. Three more are real work and want their own tickets:
 
-1. **Dialog** (#48) and **Menu** (#63) — unblocked by `Root`, still stuck on the
-   test harness (see `.scratch/gpui-ce-kit-migration/issues/02-move-the-dialogs-onto-the-kit.md`:
-   nothing inside the kit's deferred dialog layer receives a click in
-   `TestAppContext`).
-2. **DataTable** — History and Downloads.
-3. **Input** + **NumberInput** — the 1.5k-line `TextInput`.
-4. **Collapsible**, **GroupBox**, **Settings** and **Radio** — the by-screen pass
-   that the blocked dialogs and menus do not gate.
+1. **Input** + **NumberInput** (ticket 05) — the 1.5k-line `TextInput`; the only
+   large component left that nothing gates.
+2. **Tree** (ticket 06) — the torrent folder rows in `render_file_tree`.
+3. **Radio** — the Settings theme chips, and the last cheap component.
+4. **Everything in the overlay layer is blocked by the harness**, not by the
+   component: `Dialog`, `Menu`, `Sheet`, `DropdownButton`, `Select` and
+   `Combobox` all mount inside the kit's deferred layer, and
+   `tests/debug_ui.rs` cannot click inside it (`TestAppContext` delivers neither
+   the a11y `Click` action nor synthetic pointer events there — ticket 02 has
+   the measurements). Until that is solved in the bridge, those six stay
+   hand-built.
+5. **Theme** and **Sidebar** are structural (the token set and the floating
+   rail); **Command** is a new feature, not a migration.
 
 ## Notes from the migration
 
