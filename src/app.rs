@@ -511,10 +511,10 @@ pub struct AppView {
     /// the Add button disabled, until that torrent resolves metadata or fails.
     pub(crate) add_video_pending: Option<PendingAddVideo>,
     pub(crate) search_input: Entity<TextInput>,
-    pub(crate) discover_source_filter: Entity<TextInput>,
+    pub(crate) discover_source_filter: Entity<kit::InputState>,
     pub(crate) library_search_input: Entity<kit::InputState>,
-    pub(crate) plugins_search_input: Entity<TextInput>,
-    pub(crate) settings_search_input: Entity<TextInput>,
+    pub(crate) plugins_search_input: Entity<kit::InputState>,
+    pub(crate) settings_search_input: Entity<kit::InputState>,
     pub(crate) plugin_url_input: Entity<TextInput>,
     pub(crate) poster_url_input: Entity<TextInput>,
     pub(crate) pending_plugin_install: Option<PluginInstallTarget>,
@@ -726,21 +726,14 @@ impl AppView {
             .with_large_style()
             .with_trailing_hint("Ctrl K")
         });
-        let discover_source_filter = cx.new(|cx| {
-            TextInput::new(cx, "search.source_filter_input", "Find a source...")
-                .with_leading_icon(LucideIcon::Search)
-        });
-        let library_search_input = cx.new(|cx| {
-            kit::InputState::new(window, cx).placeholder("Search your library...")
-        });
-        let plugins_search_input = cx.new(|cx| {
-            TextInput::new(cx, "plugins.search_input", "Search plugins...")
-                .with_leading_icon(LucideIcon::Search)
-        });
-        let settings_search_input = cx.new(|cx| {
-            TextInput::new(cx, "settings.search_input", "Search settings...")
-                .with_leading_icon(LucideIcon::Search)
-        });
+        let discover_source_filter =
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Find a source..."));
+        let library_search_input =
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Search your library..."));
+        let plugins_search_input =
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Search plugins..."));
+        let settings_search_input =
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Search settings..."));
         let confirm_input =
             cx.new(|cx| TextInput::new(cx, "confirm.input", "Type the confirmation word"));
         let torrent_input_sub = cx.observe(&torrent_input, |view, _, cx| {
@@ -2787,7 +2780,11 @@ cx.listener(|view, _, _, cx| {
         cx.notify();
     }
 
-    pub(crate) fn apply_settings_from_inputs(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn apply_settings_from_inputs(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let form = self.settings_form_state(cx);
         if !form.dirty {
             return;
@@ -2796,9 +2793,9 @@ cx.listener(|view, _, _, cx| {
             // Reveal the first invalid field: open its section, drop any
             // filtering query, then focus and scroll to it on the next render.
             self.settings_category = field.category();
-            if !self.settings_search_input.read(cx).text().is_empty() {
+            if !self.settings_search_input.read(cx).value().is_empty() {
                 self.settings_search_input
-                    .update(cx, |input, cx| input.set_text("", cx));
+                    .update(cx, |input, cx| input.set_value("", window, cx));
             }
             self.settings_pending_focus = Some(field);
             cx.notify();

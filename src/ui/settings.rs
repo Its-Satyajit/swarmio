@@ -3,7 +3,7 @@ use crate::core::commands::Command;
 use crate::media::providers::{KeyState, ProviderId, ProviderStatus};
 use crate::ui::components;
 use crate::ui::kit::ScrollableElement as _;
-use crate::ui::kit::{GroupBox, avatar, chip, switch, tooltip_text, underline_tab};
+use crate::ui::kit::{GroupBox, avatar, chip, input, switch, tooltip_text, underline_tab};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -952,7 +952,7 @@ impl AppView {
         let query = self
             .settings_search_input
             .read(cx)
-            .text()
+            .value()
             .trim()
             .to_lowercase();
         let shared = SettingsShared {
@@ -1057,7 +1057,12 @@ impl AppView {
     /// Left category rail (desktop): one item per existing Settings category
     /// with the selected one carried by shape and weight as well as colour.
     fn render_settings_rail(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let query_empty = self.settings_search_input.read(cx).text().trim().is_empty();
+        let query_empty = self
+            .settings_search_input
+            .read(cx)
+            .value()
+            .trim()
+            .is_empty();
         div()
             .id("settings.categories")
             .role(Role::Navigation)
@@ -1123,10 +1128,10 @@ impl AppView {
                             )
                         })
                         .child(label.to_string())
-                        .on_click(cx.listener(move |view, _, _, cx| {
+                        .on_click(cx.listener(move |view, _, window, cx| {
                             view.settings_category = *option;
                             view.settings_search_input.update(cx, |input, cx| {
-                                input.set_text("", cx);
+                                input.set_value("", window, cx);
                             });
                             cx.notify();
                         }));
@@ -1138,7 +1143,12 @@ impl AppView {
 
     /// Compact navigation: the same categories as a wrapping row of tabs.
     fn render_settings_compact_tabs(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let query_empty = self.settings_search_input.read(cx).text().trim().is_empty();
+        let query_empty = self
+            .settings_search_input
+            .read(cx)
+            .value()
+            .trim()
+            .is_empty();
         div()
             .flex()
             .flex_wrap()
@@ -1154,10 +1164,10 @@ impl AppView {
                     *label,
                     self.settings_category == *option && query_empty,
                     None,
-                    cx.listener(move |view, _, _, cx| {
+                    cx.listener(move |view, _, window, cx| {
                         view.settings_category = *option;
                         view.settings_search_input.update(cx, |input, cx| {
-                            input.set_text("", cx);
+                            input.set_value("", window, cx);
                         });
                         cx.notify();
                     }),
@@ -1168,7 +1178,7 @@ impl AppView {
 
     /// Compact search row above the settings form. On desktop the search field
     /// is part of the page header instead.
-    fn render_settings_search(&mut self, compact: bool, _cx: &mut Context<Self>) -> AnyElement {
+    fn render_settings_search(&mut self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
         if !compact {
             return div().into_any_element();
         }
@@ -1179,7 +1189,12 @@ impl AppView {
             .px(px(layout::CONTENT_PADDING_COMPACT))
             .pt(px(8.0))
             .pb(px(4.0))
-            .child(div().w_full().child(self.settings_search_input.clone()))
+            .child(div().w_full().child(input(
+                &self.settings_search_input,
+                "settings.search_input",
+                "Search settings...",
+                cx,
+            )))
             .into_any_element()
     }
 
@@ -1260,13 +1275,13 @@ impl AppView {
             "settings.save",
             "Save changes",
             LucideIcon::Save,
-            cx.listener(move |view, _, _, cx| {
+            cx.listener(move |view, _, window, cx| {
                 // The kit button owns the handler, so the guard that used to be
                 // the absence of one lives here.
                 if save_disabled {
                     return;
                 }
-                view.apply_settings_from_inputs(cx);
+                view.apply_settings_from_inputs(window, cx);
             }),
         )
         .aria_disabled(save_disabled)
@@ -1297,7 +1312,12 @@ impl AppView {
             .items_center()
             .gap_3()
             .when(!compact, |el| {
-                el.child(div().w(px(240.0)).child(self.settings_search_input.clone()))
+                el.child(div().w(px(240.0)).child(input(
+                    &self.settings_search_input,
+                    "settings.search_input",
+                    "Search settings...",
+                    cx,
+                )))
             })
             .child(save_area)
             .into_any_element();

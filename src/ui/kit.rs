@@ -73,7 +73,11 @@ pub fn input(
         .on_click(move |_, window, cx| window.focus(&click_focus, cx))
         .child(
             Input::new(state)
-                .prefix(icon(LucideIcon::Search).size(px(15.0)).text_color(rgb(theme::text_muted())))
+                .prefix(
+                    icon(LucideIcon::Search)
+                        .size(px(15.0))
+                        .text_color(rgb(theme::text_muted())),
+                )
                 .appearance(false)
                 .bordered(false)
                 .h(px(34.0))

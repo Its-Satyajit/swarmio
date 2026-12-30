@@ -6,8 +6,8 @@ use crate::search::reliability::MIN_TRUSTED_SAMPLES;
 use crate::ui::components;
 use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::{
-    checkbox, collapsible, icon, progress_bar, segmented_option, status_pill, switch, tooltip_text,
-    underline_tab,
+    checkbox, collapsible, icon, input, progress_bar, segmented_option, status_pill, switch,
+    tooltip_text, underline_tab,
 };
 use crate::ui::layout;
 use crate::ui::search::{
@@ -767,7 +767,7 @@ impl AppView {
         let query = self
             .plugins_search_input
             .read(cx)
-            .text()
+            .value()
             .trim()
             .to_lowercase();
 
@@ -1270,14 +1270,24 @@ cx.listener(|view, _, _, cx| {
                 .gap_3()
                 .w_full()
                 .child(sort_control)
-                .child(div().w_full().child(self.plugins_search_input.clone()))
+                .child(div().w_full().child(input(
+                    &self.plugins_search_input,
+                    "plugins.search_input",
+                    "Search plugins...",
+                    cx,
+                )))
         } else {
             div()
                 .flex()
                 .items_center()
                 .gap_3()
                 .child(sort_control)
-                .child(div().w(px(230.0)).child(self.plugins_search_input.clone()))
+                .child(div().w(px(230.0)).child(input(
+                    &self.plugins_search_input,
+                    "plugins.search_input",
+                    "Search plugins...",
+                    cx,
+                )))
         };
         let toolbar = div()
             .flex()
@@ -1340,10 +1350,10 @@ cx.listener(|view, _, _, cx| {
                                 "plugins.filter_reset",
                                 "Clear filters",
                                 LucideIcon::Eraser,
-                                cx.listener(|view, _, _, cx| {
+                                cx.listener(|view, _, window, cx| {
                                     view.plugins_filter = PluginsFilter::All;
                                     view.plugins_search_input.update(cx, |input, cx| {
-                                        input.set_text("", cx);
+                                        input.set_value("", window, cx);
                                     });
                                     cx.notify();
                                 }),

@@ -10,7 +10,7 @@ use crate::search::{DiscoverSummary, InstalledPlugin};
 use crate::ui::components;
 use crate::ui::discover_card::render_discover_skeleton_row;
 use crate::ui::kit::ScrollableElement as _;
-use crate::ui::kit::{icon, tooltip_text};
+use crate::ui::kit::{icon, input, tooltip_text};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::button_with_icon;
@@ -784,7 +784,7 @@ impl AppView {
     ) -> AnyElement {
         let enabled_plugins: Vec<&InstalledPlugin> =
             plugins.iter().filter(|plugin| plugin.enabled).collect();
-        let source_query = self.discover_source_filter.read(cx).text();
+        let source_query = self.discover_source_filter.read(cx).value();
         let source_count_text = if source_query.trim().is_empty() {
             source_count_label(enabled_plugins.len(), enabled_plugins.len())
         } else {
@@ -797,7 +797,7 @@ impl AppView {
                 "{} of {} {noun}",
                 enabled_plugins
                     .iter()
-                    .filter(|plugin| source_matches(plugin, source_query))
+                    .filter(|plugin| source_matches(plugin, source_query.as_ref()))
                     .count(),
                 enabled_plugins.len()
             )
@@ -817,7 +817,7 @@ impl AppView {
         let filtered_plugins: Vec<&InstalledPlugin> = enabled_plugins
             .iter()
             .copied()
-            .filter(|plugin| source_matches(plugin, source_query))
+            .filter(|plugin| source_matches(plugin, source_query.as_ref()))
             .collect();
         let no_source_matches =
             show_source_search && filtered_plugins.is_empty() && !enabled_plugins.is_empty();
@@ -866,13 +866,12 @@ impl AppView {
                         .gap(px(8.0))
                         .w_full()
                         .pt(px(2.0))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .max_w(px(280.0))
-                                .child(self.discover_source_filter.clone()),
-                        )
+                        .child(div().flex_1().min_w_0().max_w(px(280.0)).child(input(
+                            &self.discover_source_filter,
+                            "search.source_filter_input",
+                            "Find a source...",
+                            cx,
+                        )))
                         .child(
                             div()
                                 .id(count_id.clone())
@@ -1159,7 +1158,7 @@ impl AppView {
                     .text_color(rgb(theme::text_muted())),
             )
             .child("Reset")
-            .on_click(cx.listener(|view, _, _, cx| {
+            .on_click(cx.listener(|view, _, window, cx| {
                 view.coordinator
                     .execute(Command::SearchSetEngine { engine: None });
                 view.coordinator.execute(Command::SearchSetContentCategory {
@@ -1169,7 +1168,7 @@ impl AppView {
                     min_seeders: DEFAULT_MIN_SEEDERS,
                 });
                 view.discover_source_filter.update(cx, |input, cx| {
-                    input.set_text("", cx);
+                    input.set_value("", window, cx);
                 });
                 view.coordinator.execute(Command::SearchSetSizeFilter {
                     filter: "any".to_owned(),
