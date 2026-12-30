@@ -148,7 +148,7 @@ its own ticket). Effort is S/M/L.
 | 45 | GroupBox | `settings.rs:262` `section_panel` — **done** through `kit::GroupBox`: the kit owns the title/content split and the app's glass card stays in `content_style`; the library section shells keep their own header | **done** | M |
 | 46 | Root | app root + overlay layer in `app.rs` — **done**: the window's root view is the kit's `Root` (`kit::root`), which mounts the dialog, sheet and notification layers | structural | L |
 | 47 | Theme | `src/ui/theme.rs` (785 lines of tokens) | structural | L |
-| 48 | Dialog | **in progress**: the plugin trust dialog is on the kit's `Dialog` (`sync_plugin_trust_dialog` + a `PluginTrustPanel` view). Left, same recipe: add video `app.rs:2050`, the confirm dialog, Discover filters `search.rs:1372`, the media/series dialogs | **in progress** | M |
+| 48 | Dialog | **in progress**: plugin trust, add video, the confirm dialog and the Discover filters are on the kit's `Dialog` (state in `AppView`, a `sync_*` mounts the layer, a panel view renders the body). Left, same recipe: the media/series details dialogs (`media_details.rs:145`) | **in progress** | M |
 | 49 | Notification | notices and errors: `report_notice` / `report_error` | replace | M |
 | 50 | Popover | Discover's "filters panel" is a centred modal, not a popover; nothing else pops over a trigger | skip | — |
 | 51 | Resizable | — (rail is fixed 232/64 px) | skip | — |
@@ -206,11 +206,10 @@ All three were taken before the first component moved:
 The overlay layer is open for business again — the plugin trust dialog proves
 the recipe. What remains, by effort:
 
-1. **Dialog (#48, in progress, M).** Plugin trust is done. Left, with the same
-   shape (`sync_*` from `AppView` + a panel view, plain `overflow_y_scroll`
-   inside the body): add video, the confirm dialog, Discover filters and the
-   media/series dialogs. The confirm dialog is the fiddly one — typed
-   confirmation, focus and the cancel focus handle.
+1. **Dialog (#48, in progress, M).** Plugin trust, add video, the confirm
+   dialog and the Discover filters are done. Left: the media/series details
+   dialogs (`media_details.rs:145`), same shape — `sync_*` from `AppView`, a
+   panel view, plain `overflow_y_scroll` inside the body.
 2. **Menu (#63, M), DropdownButton (#10, M).** Profile menu, player menus,
    context menus and the sort/filter dropdowns.
 3. **Select (#35, M), Combobox (#36, M), Sheet (#53, M).** Optional by the
@@ -324,6 +323,15 @@ the recipe. What remains, by effort:
 - **Masked fields mirror bullets.** The kit hides the value in password mode
   but the app's wrapper sets `aria_value` itself, so `kit::masked_field` writes
   `•` × character count and sets `InputContentType::Password`.
+- **The kit's dialog takes focus when it mounts.** Add Video wants its link
+  field focused and the confirm dialog its typed-word field or Cancel, so
+  those focus calls go through `window.defer` after `open_dialog`; focusing
+  during the same frame loses the race with the dialog's focus trap.
+- **An Escape in the layer closes the dialog without telling the app.** The
+  `sync_*` that mounts a dialog also watches for it disappearing on its own
+  (`should_open && shown && !window.has_active_dialog(cx)`) and clears the
+  app's state, so the next open starts clean.
+
 - **A kit `Scrollable` inside the kit's dialog layer swallows every click.**
   The URL list in the plugin trust dialog wrapped its rows in
   `overflow_y_scrollbar`; the scroll wrapper's `size_full()` pushed the panel's
