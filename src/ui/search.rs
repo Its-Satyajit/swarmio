@@ -485,20 +485,6 @@ fn discover_alert(
 /// names are not repeated inside every row. The measure is shared with the
 /// rows: fixed-width numeric columns and an identity column that takes the
 /// remaining space.
-/// Layers the advanced-filters dialog over the Discover page.
-fn with_search_dialog(base: AnyElement, dialog: Option<AnyElement>) -> AnyElement {
-    match dialog {
-        Some(dialog) => div()
-            .relative()
-            .size_full()
-            .w_full()
-            .child(base)
-            .child(dialog)
-            .into_any_element(),
-        None => base,
-    }
-}
-
 fn discover_column_header(wide: bool) -> AnyElement {
     let cell = |label: &'static str, width: f32, align_end: bool| {
         div()
@@ -554,6 +540,18 @@ fn render_discover_skeleton_list() -> AnyElement {
         .w_full()
         .children((0..6).map(render_discover_skeleton_row))
         .into_any_element()
+}
+
+/// The Discover filters body, as a view of its own so the kit's dialog layer
+/// has a stable entity to render each frame.
+struct DiscoverFiltersPanel {
+    app: gpui::Entity<AppView>,
+}
+
+impl Render for DiscoverFiltersPanel {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.app.update(cx, AppView::render_discover_filters_panel)
+    }
 }
 
 impl AppView {
@@ -1321,7 +1319,7 @@ impl AppView {
                     .min_w_0()
                     .min_h_0()
                     .restrict_scroll_to_axis()
-                    .overflow_y_scrollbar()
+                    .overflow_y_scroll()
                     .gap(px(14.0))
                     .child(active_content),
             );
@@ -1369,32 +1367,47 @@ impl AppView {
             .into_any_element()
     }
 
-    /// Wraps the advanced-filters panel in a modal: a scrim over the whole
-    /// page with the panel centred and scrollable.
-    fn render_discover_filters_dialog(
-        &mut self,
-        search: &SearchChrome,
-        plugins: &[InstalledPlugin],
-        show_adult: bool,
-        compact: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let panel = self.render_discover_filters(search, plugins, show_adult, compact, cx);
-        div()
-            .id("search.filters_overlay")
-            .debug_selector(|| "search.filters_overlay".to_owned())
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .p(px(if compact { 12.0 } else { 32.0 }))
-            .bg(rgba(theme::scrim()))
-            .occlude()
-            .child(panel)
-            .into_any_element()
+    /// Mount or unmount the kit's dialog to match the filters state.
+    fn sync_discover_filters_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::component::WindowExt as _;
+        let should_open = self.discover_filters_open;
+        if should_open && !self.discover_filters_dialog_shown {
+            self.discover_filters_dialog_shown = true;
+            let app = cx.entity();
+            window.open_dialog(cx, move |dialog, _window, cx| {
+                let panel = cx.new(|_| DiscoverFiltersPanel { app: app.clone() });
+                dialog
+                    .close_button(false)
+                    .overlay_closable(false)
+                    .width(px(860.0))
+                    .child(panel)
+            });
+        } else if should_open && self.discover_filters_dialog_shown && !window.has_active_dialog(cx)
+        {
+            // Dismissed from the layer itself (Escape).
+            self.discover_filters_dialog_shown = false;
+            self.discover_filters_open = false;
+        } else if !should_open && self.discover_filters_dialog_shown {
+            self.discover_filters_dialog_shown = false;
+            if window.has_active_dialog(cx) {
+                window.close_dialog(cx);
+            }
+        }
+    }
+
+    /// The filters panel body, rendered inside the kit's dialog.
+    pub(crate) fn render_discover_filters_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let compact = self.search_compact;
+        let search = self.coordinator.state().search.chrome();
+        let show_adult = self.coordinator.state().settings.show_adult_content;
+        let plugins: Vec<InstalledPlugin> = self
+            .coordinator
+            .search_plugins()
+            .iter()
+            .filter(|plugin| plugin.last_error.is_none())
+            .cloned()
+            .collect();
+        self.render_discover_filters(&search, &plugins, show_adult, compact, cx)
     }
 
     pub(crate) fn render_search(
@@ -1404,6 +1417,7 @@ impl AppView {
     ) -> AnyElement {
         let viewport_width = window.viewport_size().width.as_f32();
         let compact = viewport_width < 720.0;
+        self.search_compact = compact;
         // The leechers column only appears when there is room for it beside a
         // readable identity column; below that the counts fold into the
         // identity's secondary line.
@@ -1418,7 +1432,6 @@ impl AppView {
         } else {
             self.discover_summary_cached()
         };
-        let show_adult = self.coordinator.state().settings.show_adult_content;
         let plugins: Vec<InstalledPlugin> = self
             .coordinator
             .search_plugins()
@@ -1768,11 +1781,7 @@ impl AppView {
         let categories = self.render_discover_category_nav(&search.category, compact, cx);
         content = content.child(self.render_discover_toolbar(&search, categories, compact, cx));
         // The advanced filters live in a modal dialog over the results.
-        let filters_dialog = if self.discover_filters_open {
-            Some(self.render_discover_filters_dialog(&search, &plugins, show_adult, compact, cx))
-        } else {
-            None
-        };
+        self.sync_discover_filters_dialog(window, cx);
 
         // A whole-search failure (no runtime, no matching plugin) deserves a
         // banner; one engine failing does not. Engine errors are logged and
@@ -2147,12 +2156,9 @@ impl AppView {
                 .w_full()
                 .child(content)
                 .child(results);
-            return with_search_dialog(search_page(page), filters_dialog);
+            return search_page(page);
         }
-        with_search_dialog(
-            search_scroll(content, &scroll_handle, on_wheel),
-            filters_dialog,
-        )
+        search_scroll(content, &scroll_handle, on_wheel)
     }
 }
 

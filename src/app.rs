@@ -642,6 +642,10 @@ pub struct AppView {
     )>,
     pub(crate) downloads_list_state: gpui_kit::base::VirtualListScrollHandle,
     pub(crate) discover_filters_open: bool,
+    /// The Discover layout flag the filters panel lays out against.
+    pub(crate) search_compact: bool,
+    /// Whether the kit's dialog is mounted for the Discover filters.
+    pub(crate) discover_filters_dialog_shown: bool,
     /// Which section of the Discover advanced-filters dialog is showing.
     pub(crate) discover_filters_section: usize,
     /// Scroll position of the Discover list, used to reveal the next page of
@@ -1163,6 +1167,8 @@ impl AppView {
             downloads_view_cache: None,
             downloads_list_state: gpui_kit::base::VirtualListScrollHandle::new(),
             discover_filters_open: false,
+            search_compact: false,
+            discover_filters_dialog_shown: false,
             discover_filters_section: 0,
             discover_scroll: gpui::ScrollHandle::new(),
             discover_list_scroll: gpui_kit::base::VirtualListScrollHandle::new(),
