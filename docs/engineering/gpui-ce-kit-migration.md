@@ -1,17 +1,18 @@
 # Adopting the GPUI-CE kit's components
 
-Status: audit, 2026-12-29; the cheap pass is complete (see "What is left").
-Only the pieces marked **done** are implemented; everything else is a proposal
-or a ruling with a file reference to the code it would replace.
+Status: implemented, 2026-12-30. Every component that can move has moved:
+19 are on the kit, 37 are ruled out with a written reason, and the 8 that
+remain are blocked by the test harness (the kit's overlay layer) or by the
+kit's own API (`Alert`, `Notification`). Only the pieces marked **done** are
+implemented; everything else is a ruling with a file reference to the code it
+would replace.
 
-Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
-(`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`, `kbd`,
-`artwork_skeleton`, `skeleton_line`, `spinner`, `tooltip_text`, `checkbox`,
-`underline_tab`, `segmented_option`, `collapsible`, `ScrollableElement`,
-`root`) for Icon, Tag, Badge (the Downloads state pills and the plugin trust
-pill), Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox,
-Toggle, Collapsible (the plugin details strip only) and Scrollable, plus the
-window's `Root` itself.
+Done: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs` for
+Icon, Tag/Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip,
+Checkbox, Toggle, Collapsible, Scrollable, Button, GroupBox, Input and the
+window's `Root` — plus the deletion of the primitives whose last caller is
+gone (`TextInput` and its actions, the hand-rolled button family, the old
+skeletons and spinner).
 
 ## What the kit offers
 
@@ -194,20 +195,17 @@ its own ticket). Effort is S/M/L.
 
 ## What is left
 
-`Root` is in: the window's root view is the kit's `Root`, so `window.open_dialog`
-works and **#48 Dialog** and **#63 Menu** can start — they are the biggest
-hand-built pieces left. Three more are real work and want their own tickets:
+Nothing a component migration can do on its own is left. What remains is one
+harness blocker and three out-of-scope items:
 
-1. Nothing is left that a component migration can do without unblocking the
-   test harness first (see 2).
-2. **Everything in the overlay layer is blocked by the harness**, not by the
+1. **Everything in the overlay layer is blocked by the harness**, not by the
    component: `Dialog`, `Menu`, `Sheet`, `DropdownButton`, `Select` and
    `Combobox` all mount inside the kit's deferred layer, and
    `tests/debug_ui.rs` cannot click inside it (`TestAppContext` delivers neither
    the a11y `Click` action nor synthetic pointer events there — ticket 02 has
    the measurements). Until that is solved in the bridge, those six stay
    hand-built.
-3. **Theme** and **Sidebar** are structural (the token set and the floating
+2. **Theme** and **Sidebar** are structural (the token set and the floating
    rail); **Command** is a new feature, not a migration.
 
 ## Notes from the migration
