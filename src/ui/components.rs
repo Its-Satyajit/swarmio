@@ -180,54 +180,6 @@ pub fn segmented_option(
     focusable(el)
 }
 
-/// Accessible on/off switch. The caller attaches `.on_click(...)`.
-pub fn switch(id: impl Into<gpui::ElementId>, label: &str, value: bool) -> Stateful<gpui::Div> {
-    let id = id.into();
-    let id_string = id.to_string();
-    let debug_id = id_string.clone();
-    let aria = format!("{label}: {}", if value { "On" } else { "Off" });
-    let track = div()
-        .flex()
-        .items_center()
-        .when(value, Styled::justify_end)
-        .when(!value, Styled::justify_start)
-        .w(px(38.0))
-        .h(px(22.0))
-        .p(px(3.0))
-        .rounded_full()
-        .when(value, |el| el.bg(rgb(theme::accent())))
-        .when(!value, |el| {
-            el.bg(rgb(theme::surface_elevated()))
-                .border_1()
-                .border_color(rgb(theme::border()))
-        })
-        .child(
-            div()
-                .size(px(if value { 16.0 } else { 14.0 }))
-                .rounded_full()
-                .when(value, |el| el.bg(rgb(theme::ink())))
-                .when(!value, |el| el.bg(rgb(theme::text_muted()))),
-        );
-    let el = div()
-        .id(id)
-        .role(Role::Switch)
-        .aria_label(aria)
-        .aria_toggled(Toggled::from(value))
-        .accessibility_id(id_string)
-        .debug_selector(move || debug_id)
-        .flex()
-        .items_center()
-        .justify_center()
-        .p_1()
-        .rounded_full()
-        .border_1()
-        .border_color(rgba(0x0000_0000))
-        .cursor_pointer()
-        .hover(|style| style.bg(rgb(theme::surface_elevated())))
-        .child(track);
-    focusable(el)
-}
-
 /// Page header with title, supporting sentence and optional right-side action.
 pub fn page_header(
     title_id: &'static str,

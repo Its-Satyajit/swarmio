@@ -4,7 +4,7 @@ use crate::core::state::{PluginTestState, Screen, format_date};
 use crate::search::Reliability;
 use crate::search::reliability::MIN_TRUSTED_SAMPLES;
 use crate::ui::components;
-use crate::ui::kit::{icon, progress_bar, status_pill};
+use crate::ui::kit::{icon, progress_bar, status_pill, switch};
 use crate::ui::layout;
 use crate::ui::search::{
     PLUGIN_SOURCE_NOTE, PYTHON_DOWNLOAD_URL, PYTHON_SETUP_BODY, PYTHON_SETUP_TITLE,
@@ -1987,24 +1987,27 @@ impl AppView {
         // next to it but styled as a destructive icon action.
         // Header trailing controls: the enable switch, the details disclosure
         // and the destructive remove action, as in the reference plugin card.
-        let enabled_switch = components::switch(
+        let plugin_view = cx.entity();
+        let enabled_switch = switch(
             format!("plugins.{}.toggle", plugin.engine),
             &format!("Enable {}", plugin.name),
             plugin.enabled,
-        )
-        .on_click(cx.listener(move |view, _, _, cx| {
-            let enabled = view
-                .coordinator
-                .search_plugins()
-                .iter()
-                .find(|p| p.engine == engine_toggle)
-                .is_none_or(|p| !p.enabled);
-            view.coordinator.execute(Command::SearchSetPluginEnabled {
-                engine: engine_toggle.clone(),
-                enabled,
-            });
-            cx.notify();
-        }));
+            move |_window, cx| {
+                plugin_view.update(cx, |view, cx| {
+                    let enabled = view
+                        .coordinator
+                        .search_plugins()
+                        .iter()
+                        .find(|p| p.engine == engine_toggle)
+                        .is_none_or(|p| !p.enabled);
+                    view.coordinator.execute(Command::SearchSetPluginEnabled {
+                        engine: engine_toggle.clone(),
+                        enabled,
+                    });
+                    cx.notify();
+                });
+            },
+        );
 
         let collapsed_engine = plugin.engine.clone();
         let details_collapsed = !self.plugins_details_open.contains(&plugin.engine);

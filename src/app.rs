@@ -1958,19 +1958,26 @@ impl AppView {
                             ),
                     )
                     .child(
-                        crate::ui::components::switch(
+                        kit::switch(
                             "confirm.clear_library.delete_files",
                             "Delete downloaded files",
                             delete_files,
-                        )
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            if let Some(DestructiveAction::ClearLibrary { delete_files, .. }) =
-                                &mut view.pending_confirmation
                             {
-                                *delete_files = !*delete_files;
-                            }
-                            cx.notify();
-                        })),
+                                let view = cx.entity();
+                                move |_window, cx| {
+                                    view.update(cx, |view, cx| {
+                                        if let Some(DestructiveAction::ClearLibrary {
+                                            delete_files,
+                                            ..
+                                        }) = &mut view.pending_confirmation
+                                        {
+                                            *delete_files = !*delete_files;
+                                        }
+                                        cx.notify();
+                                    });
+                                }
+                            },
+                        ),
                     ),
             );
         }

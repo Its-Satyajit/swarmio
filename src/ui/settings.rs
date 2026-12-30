@@ -2,7 +2,7 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::media::providers::{KeyState, ProviderId, ProviderStatus};
 use crate::ui::components;
-use crate::ui::kit::chip;
+use crate::ui::kit::{chip, switch};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -1370,11 +1370,14 @@ impl AppView {
                       value: bool,
                       field: fn(&mut crate::core::state::AppSettings) -> &mut bool,
                       cx: &mut Context<Self>| {
-            components::switch(id, label, value).on_click(cx.listener(move |view, _, _, cx| {
-                let v = field(&mut view.settings_draft);
-                *v = !*v;
-                cx.notify();
-            }))
+            let view = cx.entity();
+            switch(id, label, value, move |_window, cx| {
+                view.update(cx, |view, cx| {
+                    let v = field(&mut view.settings_draft);
+                    *v = !*v;
+                    cx.notify();
+                });
+            })
         };
         let section_selected = |cat: SettingsCategory| {
             effective_category == SettingsCategory::All || effective_category == cat
@@ -1455,11 +1458,14 @@ impl AppView {
                       value: bool,
                       field: fn(&mut crate::core::state::AppSettings) -> &mut bool,
                       cx: &mut Context<Self>| {
-            components::switch(id, label, value).on_click(cx.listener(move |view, _, _, cx| {
-                let v = field(&mut view.settings_draft);
-                *v = !*v;
-                cx.notify();
-            }))
+            let view = cx.entity();
+            switch(id, label, value, move |_window, cx| {
+                view.update(cx, |view, cx| {
+                    let v = field(&mut view.settings_draft);
+                    *v = !*v;
+                    cx.notify();
+                });
+            })
         };
         let section_selected = |cat: SettingsCategory| {
             effective_category == SettingsCategory::All || effective_category == cat
@@ -1606,11 +1612,14 @@ impl AppView {
                       value: bool,
                       field: fn(&mut crate::core::state::AppSettings) -> &mut bool,
                       cx: &mut Context<Self>| {
-            components::switch(id, label, value).on_click(cx.listener(move |view, _, _, cx| {
-                let v = field(&mut view.settings_draft);
-                *v = !*v;
-                cx.notify();
-            }))
+            let view = cx.entity();
+            switch(id, label, value, move |_window, cx| {
+                view.update(cx, |view, cx| {
+                    let v = field(&mut view.settings_draft);
+                    *v = !*v;
+                    cx.notify();
+                });
+            })
         };
         let section_selected = |cat: SettingsCategory| {
             effective_category == SettingsCategory::All || effective_category == cat
@@ -1715,11 +1724,14 @@ impl AppView {
                       value: bool,
                       field: fn(&mut crate::core::state::AppSettings) -> &mut bool,
                       cx: &mut Context<Self>| {
-            components::switch(id, label, value).on_click(cx.listener(move |view, _, _, cx| {
-                let v = field(&mut view.settings_draft);
-                *v = !*v;
-                cx.notify();
-            }))
+            let view = cx.entity();
+            switch(id, label, value, move |_window, cx| {
+                view.update(cx, |view, cx| {
+                    let v = field(&mut view.settings_draft);
+                    *v = !*v;
+                    cx.notify();
+                });
+            })
         };
         let section_selected = |cat: SettingsCategory| {
             effective_category == SettingsCategory::All || effective_category == cat
@@ -1857,11 +1869,14 @@ impl AppView {
                       value: bool,
                       field: fn(&mut crate::core::state::AppSettings) -> &mut bool,
                       cx: &mut Context<Self>| {
-            components::switch(id, label, value).on_click(cx.listener(move |view, _, _, cx| {
-                let v = field(&mut view.settings_draft);
-                *v = !*v;
-                cx.notify();
-            }))
+            let view = cx.entity();
+            switch(id, label, value, move |_window, cx| {
+                view.update(cx, |view, cx| {
+                    let v = field(&mut view.settings_draft);
+                    *v = !*v;
+                    cx.notify();
+                });
+            })
         };
         let section_selected = |cat: SettingsCategory| {
             effective_category == SettingsCategory::All || effective_category == cat
@@ -1999,11 +2014,14 @@ impl AppView {
                       value: bool,
                       field: fn(&mut crate::core::state::AppSettings) -> &mut bool,
                       cx: &mut Context<Self>| {
-            components::switch(id, label, value).on_click(cx.listener(move |view, _, _, cx| {
-                let v = field(&mut view.settings_draft);
-                *v = !*v;
-                cx.notify();
-            }))
+            let view = cx.entity();
+            switch(id, label, value, move |_window, cx| {
+                view.update(cx, |view, cx| {
+                    let v = field(&mut view.settings_draft);
+                    *v = !*v;
+                    cx.notify();
+                });
+            })
         };
         let section_selected = |cat: SettingsCategory| {
             effective_category == SettingsCategory::All || effective_category == cat
@@ -2234,11 +2252,14 @@ impl AppView {
                       value: bool,
                       field: fn(&mut crate::core::state::AppSettings) -> &mut bool,
                       cx: &mut Context<Self>| {
-            components::switch(id, label, value).on_click(cx.listener(move |view, _, _, cx| {
-                let v = field(&mut view.settings_draft);
-                *v = !*v;
-                cx.notify();
-            }))
+            let view = cx.entity();
+            switch(id, label, value, move |_window, cx| {
+                view.update(cx, |view, cx| {
+                    let v = field(&mut view.settings_draft);
+                    *v = !*v;
+                    cx.notify();
+                });
+            })
         };
         let section_selected = |cat: SettingsCategory| {
             effective_category == SettingsCategory::All || effective_category == cat

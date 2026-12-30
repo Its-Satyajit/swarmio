@@ -5,8 +5,8 @@ are implemented; everything else is a proposal with a file reference to the
 code it would replace.
 
 Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
-(`icon`, `chip`, `status_pill`, `progress_bar`) for Icon, Tag, Badge (the
-Downloads state pills and the plugin trust pill) and Progress.
+(`icon`, `chip`, `status_pill`, `progress_bar`, `switch`) for Icon, Tag, Badge
+(the Downloads state pills and the plugin trust pill), Progress and Switch.
 
 ## What the kit offers
 
@@ -105,7 +105,7 @@ its own ticket). Effort is S/M/L.
 | 24 | Slider | player seek + volume `player_controls.rs` | replace | M |
 | 25 | Spinner | "Checking…", "Testing…", `widgets.rs:867` `button_with_loading_icon` | replace | S |
 | 26 | Stepper | `downloads.rs:891` `priority_stepper` (queue priority 1–9) | replace | M |
-| 27 | Switch | `components.rs:183` `switch` (5+ settings rows) | replace | S |
+| 27 | Switch | `components.rs:183` `switch` (5+ settings rows) — **done** (`kit::switch` on the kit `Switch`; the app's id, role, announced name and debug selector sit on a wrapper `div`, since the kit `Switch` takes none of them) | replace | S |
 | 28 | Tag | `widgets.rs:1428` `chip` — plugin categories, Discover filters — **done** (`kit::chip`) | replace | S |
 | 29 | TextView | — (no markdown/HTML in the UI; About text is plain) | skip | — |
 | 30 | Toggle | active state of `segmented_option` / `underline_tab` | replace | S |
@@ -189,12 +189,13 @@ its own ticket). Effort is S/M/L.
 
 ## Notes from the migration
 
-- **Switch does not drop in.** The kit's `Switch` owns its click handler
-  (`on_change(|checked, window, cx|)`) and its own id; the app's `switch`
-  returns a `Stateful<Div>` the caller attaches `.on_click(cx.listener(…))` to.
-  Forwarding the app id and listener means rewriting all 8 call sites
-  (`settings.rs` ×7, `search_plugins.rs` ×1) in one change, so it needs its own
-  step rather than a wrapper.
+- **Switch needed a wrapper, not a substitution.** The kit's `Switch` owns its
+  click handler (`on_change(|checked, window, cx|)`) and exposes no id,
+  `accessibility_id` or `debug_selector`, so `kit::switch` puts those on an
+  outer `div` and passes the action in as `on_change`. Every call site that
+  attached `cx.listener` (`settings.rs` ×7, `search_plugins.rs`, `app.rs`)
+  now closes over `cx.entity()` and calls `update`, because a gpui listener
+  carries a `&ClickEvent` the kit's handler does not take.
 - **Kbd does not drop in either.** The shortcut rows in `player/menus.rs` are
   free text ("← / →", "Space") rather than parsed `Keystroke`s, so a kit `Kbd`
   needs the labels turned into real keystrokes first.
@@ -210,7 +211,7 @@ its own ticket). Effort is S/M/L.
    wrappers — no visual change.
 2. The cheap `replace`s first: Badge, Tag, Progress, Switch, Kbd, Icon, Avatar,
    NumberInput, then Skeleton + Spinner, then Tooltip, Alert, Notification.
-   (Badge, Tag, Icon and Progress are done; Switch, Kbd, Avatar and
+   (Badge, Tag, Icon, Progress and Switch are done; Kbd, Avatar and
    NumberInput are next.)
 3. By screen: Settings (Settings, GroupBox, Form) → dialogs (Dialog, Popover)
    → menus (Menu, DropdownButton) → tabs (Tabs, Toggle) → Collapsible, Slider,

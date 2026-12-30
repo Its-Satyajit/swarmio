@@ -13,11 +13,12 @@
 
 use crate::ui::theme;
 use gpui::{
-    App, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Toggled, div, prelude::*,
-    px, rgb, rgb_to_hsla, rgba,
+    App, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Toggled, Window, div,
+    prelude::*, px, rgb, rgb_to_hsla, rgba,
 };
 use gpui_icons::LucideIcon;
 use gpui_kit::component::progress::Progress;
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{Icon, Sizable as _, Size, Theme, ThemeMode};
 
@@ -93,6 +94,43 @@ pub fn progress_bar(id: impl Into<ElementId>, fraction: f32) -> Progress {
         .with_size(Size::Small)
         .color(opaque(theme::accent_soft()))
         .value(fraction * 100.0)
+}
+
+/// An on/off switch, on the kit's `Switch`.
+///
+/// Replaces `components::switch`. The kit owns the track, the thumb travel, the
+/// focus ring and the keyboard handling; the outer `div` keeps the app's id,
+/// role, `"<label>: On|Off"` announced name and debug selector, because the
+/// kit's `Switch` takes no id or accessibility attributes of its own. The
+/// caller's action is handed to the kit as `on_change`, which is why a site
+/// that used `cx.listener` now closes over `cx.entity()` instead.
+#[must_use]
+pub fn switch(
+    id: impl Into<ElementId>,
+    label: &str,
+    value: bool,
+    on_toggle: impl Fn(&mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let id = id.into();
+    let id_string = id.to_string();
+    let debug_id = id_string.clone();
+    let kit_id = format!("{id_string}.switch");
+    let aria = format!("{label}: {}", if value { "On" } else { "Off" });
+    div()
+        .id(id)
+        .role(Role::Switch)
+        .aria_label(aria.clone())
+        .aria_toggled(Toggled::from(value))
+        .accessibility_id(id_string)
+        .debug_selector(move || debug_id)
+        .flex()
+        .items_center()
+        .child(
+            Switch::new(kit_id)
+                .checked(value)
+                .accessibility_label(aria)
+                .on_change(move |_, window, cx| on_toggle(window, cx)),
+        )
 }
 
 /// A status pill, on the kit's `Tag`.
