@@ -92,7 +92,7 @@ its own ticket). Effort is S/M/L.
 | 6 | Bubble | — (no chat) | skip | — |
 | 7 | Button | every builder in `widgets.rs` — `button`, `button_with_icon`, `primary_button_with_icon`, `danger_button_with_icon`, `ghost_button`, `ghost_button_with_icon`, `icon_only_button`, `button_with_loading_icon`, `danger_button_with_loading_icon` — is on the kit `Button` through one wrapper (`kit_button`): the outer `div` carries the id/role/label, the kit button inside takes the handler. `primary_button`/`danger_button` had no callers and are gone | **done** | M |
 | 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) — **done** (`kit::checkbox` on the kit `Checkbox`, which takes the app's id and role itself) | extend | S |
-| 9 | Collapsible | plugin detail strip `search_plugins.rs:2010` — **done** through `kit::collapsible`; the downloads options panel and the torrent folder groups still gate their panel by hand | replace | M |
+| 9 | Collapsible | plugin detail strip `search_plugins.rs:2246`, and the torrent details "other files" and "technical details" panels — **done** through `kit::collapsible`. The downloads options panel is a pinned-height virtual-list row, so it keeps its `if advanced` gate; the per-folder rows stay for the Tree ticket | **done** | M |
 | 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns | replace | M |
 | 11 | Icon | `widgets.rs` `icon()` over `gpui-icons` Lucide — **done** (`kit::icon`) | wrap (keep Lucide) | S |
 | 12 | Image | `img(path)` posters/thumbnails + `artwork_state` fallbacks | **skip** — `gpui_ce_components` 0.3.0 ships no `Image` component | — |

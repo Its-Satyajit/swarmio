@@ -3,7 +3,7 @@ use crate::core::commands::Command;
 use crate::core::state::{TorrentFileEntry, TorrentStatus, TorrentView, format_bytes};
 use crate::torrent::files::{FileTreeRow, file_risk, flatten_file_tree, folder_contains};
 use crate::ui::kit::ScrollableElement as _;
-use crate::ui::kit::{icon, progress_bar, tooltip_text};
+use crate::ui::kit::{collapsible, icon, progress_bar, tooltip_text};
 use crate::ui::theme;
 use crate::ui::widgets::{
     button, button_with_icon, card, danger_button_with_icon, ghost_button, ghost_button_with_icon,
@@ -542,22 +542,28 @@ impl AppView {
             } else {
                 format!("Show other files ({})", other_files.len())
             };
-            let mut other_card = card().child(ghost_button(
-                "details.toggle_other_files",
-                label,
-                cx.listener(|view, _, _, cx| {
-                    view.details_show_other_files = !view.details_show_other_files;
-                    cx.notify();
-                }),
-            ));
-            if self.details_show_other_files {
-                for row in
-                    self.render_file_tree("other", &other_files, &view, &selected_indices, cx)
-                {
-                    other_card = other_card.child(row);
-                }
+            let mut list = div().flex().flex_col().gap_3();
+            for row in self.render_file_tree("other", &other_files, &view, &selected_indices, cx) {
+                list = list.child(row);
             }
-            content = content.child(other_card);
+            content = content.child(
+                card().child(
+                    collapsible(self.details_show_other_files)
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .child(ghost_button(
+                            "details.toggle_other_files",
+                            label,
+                            cx.listener(|view, _, _, cx| {
+                                view.details_show_other_files = !view.details_show_other_files;
+                                cx.notify();
+                            }),
+                        ))
+                        .content(list),
+                ),
+            );
         }
 
         // --- Technical details (collapsed) --------------------------------------------
@@ -572,100 +578,108 @@ impl AppView {
         let name_rm_delete = view.name.clone();
         let dir_rm_keep = view.download_dir.clone();
         let dir_rm_delete = view.download_dir.clone();
-        let mut technical = card().child(ghost_button(
-            "details.toggle_technical",
-            label,
-            cx.listener(|view, _, _, cx| {
-                view.details_show_technical = !view.details_show_technical;
-                cx.notify();
-            }),
-        ));
-        if self.details_show_technical {
-            technical = technical
-                .child(
-                    div()
-                        .text_sm()
-                        .font_family(theme::FONT_MONO)
-                        .text_color(rgb(theme::text_muted()))
-                        .child(format!(
-                            "Info hash: {}",
-                            if view.info_hash.is_empty() {
-                                "pending metadata"
-                            } else {
-                                &view.info_hash
-                            }
-                        )),
-                )
-                .child(
-                    div()
-                        .text_sm()
-                        .font_family(theme::FONT_MONO)
-                        .text_color(rgb(theme::text_muted()))
-                        .child(format!(
-                            "Directory: {}",
-                            view.download_dir.display()
-                        )),
-                )
-                .child(
+        let technical = card().child(
+            collapsible(self.details_show_technical)
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(ghost_button(
+                    "details.toggle_technical",
+                    label,
+                    cx.listener(|view, _, _, cx| {
+                        view.details_show_technical = !view.details_show_technical;
+                        cx.notify();
+                    }),
+                ))
+                .content(
                     div()
                         .flex()
-                        .gap_4()
-                        .text_sm()
-                        .font_family(theme::FONT_MONO)
-                        .text_color(rgb(theme::text_muted()))
-                        .child(format!("Engine: {}", view.stats.engine_state))
-                        .child(format!("Down: {}/s", format_bytes(view.stats.download_bps)))
-                        .child(format!("Up: {}/s", format_bytes(view.stats.upload_bps)))
-                        .child(format!("Peers: {}", view.stats.peers)),
-                )
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(rgb(theme::text_muted()))
-                        .child("Peer connections are direct: your IP address is visible to peers you connect to."),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_2()
+                        .flex_col()
+                        .gap_3()
                         .child(
-                            button_with_icon(
-                                "details.remove_keep".to_owned(),
-                                "Remove (keep files)",
-                                LucideIcon::Trash,
-cx.listener(move |view, _, _, cx| {
-                                view.request_confirmation(
-                                    DestructiveAction::RemoveTorrent {
-                                        torrent_id: id_rm_keep.clone(),
-                                        name: name_rm_keep.clone(),
-                                        download_dir: dir_rm_keep.clone(),
-                                        delete_files: false,
-                                    },
-                                    cx,
-                                );
-                            })),
+                            div()
+                                .text_sm()
+                                .font_family(theme::FONT_MONO)
+                                .text_color(rgb(theme::text_muted()))
+                                .child(format!(
+                                    "Info hash: {}",
+                                    if view.info_hash.is_empty() {
+                                        "pending metadata"
+                                    } else {
+                                        &view.info_hash
+                                    }
+                                )),
                         )
                         .child(
-                            danger_button_with_icon(
-                                "details.remove_delete".to_owned(),
-                                "Remove + Delete files",
-                                LucideIcon::Trash,
-                                cx.listener(move |view, _, _, cx| {
-                                view.request_confirmation(
-                                    DestructiveAction::RemoveTorrent {
-                                        torrent_id: id_rm_delete.clone(),
-                                        name: name_rm_delete.clone(),
-                                        download_dir: dir_rm_delete.clone(),
-                                        delete_files: true,
-                                    },
-                                    cx,
-                                );
-                            }),
-                            ),
+                            div()
+                                .text_sm()
+                                .font_family(theme::FONT_MONO)
+                                .text_color(rgb(theme::text_muted()))
+                                .child(format!("Directory: {}", view.download_dir.display())),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .gap_4()
+                                .text_sm()
+                                .font_family(theme::FONT_MONO)
+                                .text_color(rgb(theme::text_muted()))
+                                .child(format!("Engine: {}", view.stats.engine_state))
+                                .child(format!("Down: {}/s", format_bytes(view.stats.download_bps)))
+                                .child(format!("Up: {}/s", format_bytes(view.stats.upload_bps)))
+                                .child(format!("Peers: {}", view.stats.peers)),
+                        )
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(rgb(theme::text_muted()))
+                                .child("Peer connections are direct: your IP address is visible to peers you connect to."),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap_2()
+                                .child(
+                                    button_with_icon(
+                                        "details.remove_keep".to_owned(),
+                                        "Remove (keep files)",
+                                        LucideIcon::Trash,
+                                        cx.listener(move |view, _, _, cx| {
+                                            view.request_confirmation(
+                                                DestructiveAction::RemoveTorrent {
+                                                    torrent_id: id_rm_keep.clone(),
+                                                    name: name_rm_keep.clone(),
+                                                    download_dir: dir_rm_keep.clone(),
+                                                    delete_files: false,
+                                                },
+                                                cx,
+                                            );
+                                        }),
+                                    ),
+                                )
+                                .child(
+                                    danger_button_with_icon(
+                                        "details.remove_delete".to_owned(),
+                                        "Remove + Delete files",
+                                        LucideIcon::Trash,
+                                        cx.listener(move |view, _, _, cx| {
+                                            view.request_confirmation(
+                                                DestructiveAction::RemoveTorrent {
+                                                    torrent_id: id_rm_delete.clone(),
+                                                    name: name_rm_delete.clone(),
+                                                    download_dir: dir_rm_delete.clone(),
+                                                    delete_files: true,
+                                                },
+                                                cx,
+                                            );
+                                        }),
+                                    ),
+                                ),
                         ),
-                );
-        }
+                ),
+        );
         content = content.child(technical);
 
         dialogs_scroll_root(
