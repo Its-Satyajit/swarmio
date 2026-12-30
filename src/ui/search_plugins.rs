@@ -4,6 +4,7 @@ use crate::core::state::{PluginTestState, Screen, format_date};
 use crate::search::Reliability;
 use crate::search::reliability::MIN_TRUSTED_SAMPLES;
 use crate::ui::components;
+use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::{
     checkbox, collapsible, icon, progress_bar, segmented_option, status_pill, switch, tooltip_text,
     underline_tab,
@@ -593,8 +594,8 @@ fn plugins_scroll(content: impl IntoElement) -> AnyElement {
         .accessibility_id("plugins.screen")
         .debug_selector(|| "plugins.screen".to_owned())
         .size_full()
-        .overflow_y_scroll()
         .restrict_scroll_to_axis()
+        .overflow_y_scrollbar()
         .child(content)
         .into_any_element()
 }

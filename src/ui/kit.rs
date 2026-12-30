@@ -23,6 +23,12 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::collapsible::Collapsible;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::progress::Progress;
+/// The kit's scrollbars, for any element that scrolls.
+///
+/// Adopted in place of `overflow_y_scroll` (`overflow_y_scrollbar`), which
+/// leaves the scroll area without a visible thumb. Re-exported here so the
+/// trait comes through the same door as every other kit component.
+pub use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::switch::Switch;

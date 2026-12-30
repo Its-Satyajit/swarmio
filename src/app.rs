@@ -3,6 +3,7 @@ use crate::core::commands::Command;
 use crate::core::state::{AppSettings, Screen, TorrentStatus};
 use crate::logging::log;
 use crate::ui::kit;
+use crate::ui::kit::ScrollableElement as _;
 use crate::ui::player::{PlayerAction, PlayerMenu, UP_NEXT_DELAY, UpNext};
 use crate::ui::player_controls::PlayerControlsState;
 use crate::ui::widgets::{self, TextInput};
@@ -2380,8 +2381,8 @@ impl AppView {
                     .max_w(px(560.0))
                     .max_h(relative(0.9))
                     .min_h_0()
-                    .overflow_y_scroll()
                     .restrict_scroll_to_axis()
+                    .overflow_y_scrollbar()
                     .flex()
                     .flex_col()
                     .gap_4()
@@ -2446,8 +2447,8 @@ impl AppView {
                             .flex_shrink_0()
                             .gap_1()
                             .max_h(px(200.0))
-                            .overflow_y_scroll()
                             .restrict_scroll_to_axis()
+                            .overflow_y_scrollbar()
                             .px_3()
                             .py_2()
                             .rounded(px(theme::RADIUS_MD))

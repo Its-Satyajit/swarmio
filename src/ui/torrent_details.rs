@@ -2,6 +2,7 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::core::state::{TorrentFileEntry, TorrentStatus, TorrentView, format_bytes};
 use crate::torrent::files::{FileTreeRow, file_risk, flatten_file_tree, folder_contains};
+use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::{icon, progress_bar, tooltip_text};
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -1087,8 +1088,8 @@ fn dialogs_scroll_root(
         .accessibility_id(accessibility_id)
         .debug_selector(move || accessibility_id.to_owned())
         .size_full()
-        .overflow_y_scroll()
         .restrict_scroll_to_axis()
+        .overflow_y_scrollbar()
         .child(
             div().w_full().flex().justify_center().child(
                 div()

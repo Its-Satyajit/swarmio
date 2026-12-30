@@ -7,10 +7,10 @@ code it would replace.
 Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
 (`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`, `kbd`,
 `artwork_skeleton`, `skeleton_line`, `spinner`, `tooltip_text`, `checkbox`,
-`underline_tab`, `segmented_option`, `collapsible`) for Icon, Tag, Badge (the
-Downloads state pills and the plugin trust pill), Progress, Switch, Avatar,
-Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle and Collapsible (the plugin
-details strip only).
+`underline_tab`, `segmented_option`, `collapsible`, `ScrollableElement`) for
+Icon, Tag, Badge (the Downloads state pills and the plugin trust pill),
+Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle,
+Collapsible (the plugin details strip only) and Scrollable.
 
 ## What the kit offers
 
@@ -106,7 +106,7 @@ its own ticket). Effort is S/M/L.
 | 21 | Radio | Settings → theme (System / Dark / Light) is a chip group | optional | S |
 | 22 | Rating | plugin reliability is a score with samples, not stars | skip | — |
 | 23 | Skeleton | `components.rs:429` `artwork_skeleton`, Discover skeleton rows — **done** (`kit::artwork_skeleton`, `kit::skeleton_line`; both old helpers deleted) | replace | S |
-| 24 | Slider | player seek + volume `player_controls.rs` | replace | M |
+| 24 | Slider | player seek + volume `player_controls.rs` | **skip** — the seek bar carries a buffered span, its own drag and keyboard actions; the kit's `Slider` is a state entity without a buffered track | — |
 | 25 | Spinner | "Checking…", "Testing…", `widgets.rs:867` `button_with_loading_icon` — **done** (`kit::spinner`; `ui::animation::spinner` deleted) | replace | S |
 | 26 | Stepper | `downloads.rs:891` `priority_stepper` (queue priority 1–9) | **skip** — the kit's `Stepper` is a wizard step-progress bar, not a number control | — |
 | 27 | Switch | `components.rs:183` `switch` (5+ settings rows) — **done** (`kit::switch` on the kit `Switch`; the app's id, role, announced name and debug selector sit on a wrapper `div`, since the kit `Switch` takes none of them) | replace | S |
@@ -144,7 +144,7 @@ its own ticket). Effort is S/M/L.
 | 49 | Notification | notices and errors: `report_notice` / `report_error` | replace | M |
 | 50 | Popover | Discover filters panel, sort/filter popovers | replace | M |
 | 51 | Resizable | — (rail is fixed 232/64 px) | skip | — |
-| 52 | Scrollable | every `overflow_y_scroll` container (14 sites) | replace | M |
+| 52 | Scrollable | every `overflow_y_scroll` container (14 sites) — **done**: 13 use `overflow_y_scrollbar`, Discover uses `vertical_scrollbar(handle)` because it owns its scroll handle | replace | M |
 | 53 | Sheet | media details + torrent details on a narrow window | optional | M |
 | 54 | Sidebar | `shell.rs:110` `render_sidebar` (floating rail) | structural | L |
 | 55 | StatusBar | the notice/status strip under the workspace | replace | M |
@@ -249,6 +249,12 @@ its own ticket). Effort is S/M/L.
   `Stepper` are in the gpui-kit.com catalogue, but 0.3.0 has no `Image` module
   and its `Stepper` is a step-progress wizard bar, not the numeric 1–9 queue
   priority the Downloads row uses. Both are marked skip rather than migrated.
+
+- **Scrollbars bring their own method set.** `overflow_y_scrollbar` returns the
+  kit's `Scrollable<E>`, which has no `track_scroll` or
+  `restrict_scroll_to_axis`: the axis restriction has to be set on the element
+  before the call, and a container that tracks a `ScrollHandle` itself adds the
+  thumb with `.vertical_scrollbar(handle)` instead (Discover).
 
 ## Suggested order
 

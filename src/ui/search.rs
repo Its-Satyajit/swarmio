@@ -9,6 +9,7 @@ use crate::search::organize::content_categories;
 use crate::search::{DiscoverSummary, InstalledPlugin};
 use crate::ui::components;
 use crate::ui::discover_card::render_discover_skeleton_row;
+use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::{icon, tooltip_text};
 use crate::ui::layout;
 use crate::ui::theme;
@@ -262,9 +263,10 @@ fn search_scroll(
         .accessibility_id("search.screen")
         .debug_selector(|| "search.screen".to_owned())
         .size_full()
-        .overflow_y_scroll()
         .restrict_scroll_to_axis()
+        .overflow_y_scroll()
         .track_scroll(scroll)
+        .vertical_scrollbar(scroll)
         .on_scroll_wheel(on_wheel)
         .child(content)
         .into_any_element()
@@ -897,8 +899,8 @@ impl AppView {
                         .gap(px(8.0))
                         .w_full()
                         .max_h(px(132.0))
-                        .overflow_y_scroll()
                         .restrict_scroll_to_axis()
+                        .overflow_y_scrollbar()
                         .children(source_chips),
                 )
                 .when(no_source_matches, |el| {
@@ -1319,8 +1321,8 @@ impl AppView {
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
-                    .overflow_y_scroll()
                     .restrict_scroll_to_axis()
+                    .overflow_y_scrollbar()
                     .gap(px(14.0))
                     .child(active_content),
             );

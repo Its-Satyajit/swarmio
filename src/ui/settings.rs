@@ -2,6 +2,7 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::media::providers::{KeyState, ProviderId, ProviderStatus};
 use crate::ui::components;
+use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::{avatar, chip, switch, tooltip_text, underline_tab};
 use crate::ui::layout;
 use crate::ui::theme;
@@ -1062,7 +1063,7 @@ impl AppView {
             .w(px(CATEGORY_RAIL_WIDTH))
             .flex_shrink_0()
             .h_full()
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
             .px(px(12.0))
             .py(px(8.0))
             .child(div().w_full().flex().flex_col().gap(px(2.0)).children(

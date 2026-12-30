@@ -2,6 +2,7 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::core::state::{TorrentStatus, TorrentView, format_bytes};
 use crate::ui::components;
+use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::{chip, icon, segmented_option, status_pill, tooltip_text, underline_tab};
 use crate::ui::layout;
 use crate::ui::theme;
@@ -229,8 +230,8 @@ fn downloads_scroll(content: impl IntoElement) -> AnyElement {
         .accessibility_id("downloads.screen")
         .debug_selector(|| "downloads.screen".to_owned())
         .size_full()
-        .overflow_y_scroll()
         .restrict_scroll_to_axis()
+        .overflow_y_scrollbar()
         .child(content)
         .into_any_element()
 }

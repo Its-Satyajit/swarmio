@@ -7,6 +7,7 @@ use crate::core::state::ResultInspection;
 use crate::media::classify::VideoCategory;
 use crate::media::model::{MediaItem, SeasonGroup, SeriesGroup};
 use crate::ui::components::MediaItemAction;
+use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::{chip, tooltip_text};
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -73,8 +74,8 @@ fn dialog_frame(
                 .w_full()
                 .max_w(px(720.0))
                 .max_h(relative(0.86))
-                .overflow_y_scroll()
                 .restrict_scroll_to_axis()
+                .overflow_y_scrollbar()
                 .flex()
                 .flex_col()
                 .gap_4()

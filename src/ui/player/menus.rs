@@ -9,6 +9,7 @@ use crate::app::AppView;
 use crate::core::state::{MediaTrack, PlayerState, SubtitleFetchStatus, format_time};
 use crate::media::model::MediaItem;
 use crate::media::subtitles::{language_code_from_token, language_name};
+use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::{icon, kbd, kbd_label};
 use crate::ui::theme;
 use gpui::{
@@ -882,7 +883,7 @@ impl AppView {
                     .flex()
                     .flex_col()
                     .gap(px(1.0))
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .children(items),
             );
 

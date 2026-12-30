@@ -4,6 +4,7 @@ use crate::core::state::{
     HistoryEntry, Screen, TorrentStatus, TorrentView, format_bytes, format_human_date, format_time,
 };
 use crate::ui::components;
+use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::tooltip_text;
 use crate::ui::layout;
 use crate::ui::theme;
@@ -1602,8 +1603,8 @@ fn home_scroll(content: impl IntoElement) -> AnyElement {
         .accessibility_id("home.screen")
         .debug_selector(|| "home.screen".to_owned())
         .size_full()
-        .overflow_y_scroll()
         .restrict_scroll_to_axis()
+        .overflow_y_scrollbar()
         .child(content)
         .into_any_element()
 }

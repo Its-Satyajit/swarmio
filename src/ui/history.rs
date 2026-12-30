@@ -1,6 +1,7 @@
 use crate::app::{AppView, DestructiveAction};
 use crate::core::state::{HistoryEntry, Screen, format_human_date, format_time};
 use crate::ui::components;
+use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::tooltip_text;
 use crate::ui::layout;
 use crate::ui::theme;
@@ -513,8 +514,8 @@ fn history_scroll(content: impl IntoElement) -> AnyElement {
         .accessibility_id("history.screen")
         .debug_selector(|| "history.screen".to_owned())
         .size_full()
-        .overflow_y_scroll()
         .restrict_scroll_to_axis()
+        .overflow_y_scrollbar()
         .child(
             div().w_full().flex().justify_center().child(
                 div()
