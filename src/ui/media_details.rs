@@ -926,10 +926,10 @@ impl AppView {
             "media_details.close_x",
             "Close media details",
             LucideIcon::X,
+            cx.listener(|view, _, _, cx| {
+                view.close_media_details_with_motion(cx);
+            }),
         )
-        .on_click(cx.listener(|view, _, _, cx| {
-            view.close_media_details_with_motion(cx);
-        }))
         .into_any_element();
         Some(dialog_frame(
             "media_details.dialog",
@@ -999,10 +999,10 @@ impl AppView {
             "series_details.close_x",
             "Close series episodes",
             LucideIcon::X,
+            cx.listener(|view, _, _, cx| {
+                view.close_media_details_with_motion(cx);
+            }),
         )
-        .on_click(cx.listener(|view, _, _, cx| {
-            view.close_media_details_with_motion(cx);
-        }))
         .into_any_element();
         Some(dialog_frame(
             "series_details.dialog",
@@ -1541,10 +1541,10 @@ impl AppView {
             "search_details.close_x",
             "Close result details",
             LucideIcon::X,
+            cx.listener(|view, _, _, cx| {
+                view.close_media_details_with_motion(cx);
+            }),
         )
-        .on_click(cx.listener(|view, _, _, cx| {
-            view.close_media_details_with_motion(cx);
-        }))
         .into_any_element();
         Some(dialog_frame(
             "search_details.dialog",

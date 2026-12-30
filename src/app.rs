@@ -1888,12 +1888,14 @@ impl AppView {
                             .text_color(rgb(theme::text()))
                             .child(title),
                     )
-                    .child(
-                        widgets::icon_only_button("confirm.close_x", "Close dialog", LucideIcon::X)
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.cancel_confirmation(window, cx);
-                            })),
-                    ),
+                    .child(widgets::icon_only_button(
+                        "confirm.close_x",
+                        "Close dialog",
+                        LucideIcon::X,
+                        cx.listener(|view, _, window, cx| {
+                            view.cancel_confirmation(window, cx);
+                        }),
+                    )),
             )
             .child(
                 div()
@@ -2111,12 +2113,12 @@ impl AppView {
                                     "add_video.close",
                                     "Close Add Video dialog",
                                     LucideIcon::X,
+                                    cx.listener(|view, _, _, cx| {
+                                        view.close_add_video(cx);
+                                    }),
                                 )
                                 .aria_disabled(self.add_video_pending.is_some())
-                                .when(self.add_video_pending.is_some(), |el| el.opacity(0.5))
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.close_add_video(cx);
-                                })),
+                                .when(self.add_video_pending.is_some(), |el| el.opacity(0.5)),
                             ),
                     )
                     .child(
@@ -2412,8 +2414,7 @@ impl AppView {
                                     "plugin_trust.close_x",
                                     "Close install dialog",
                                     LucideIcon::X,
-                                )
-                                .on_click(cx.listener(|view, _, _, cx| {
+cx.listener(|view, _, _, cx| {
                                     view.close_plugin_trust(cx);
                                 })),
                             ),

@@ -909,42 +909,44 @@ pub fn ghost_button_with_icon(
 
 /// Square icon-only button for familiar actions. Always carries an accessible
 /// name and hover tooltip; use a text button when the action could be unclear.
+///
+/// The kit's `Button` draws the control and handles the click, but its
+/// `accessibility_id` builder is a no-op, so the id, role and debug selector
+/// the bridge finds live on an outer `div` — the same shape as `kit::switch`.
 pub fn icon_only_button(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
     icon_kind: LucideIcon,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    use gpui_kit::component::button::Button;
     let id = id.into();
     let id_string = id.to_string();
-    let label: SharedString = label.into();
     let debug_id = id_string.clone();
-    let el = div()
+    let label: SharedString = label.into();
+    div()
         .id(id)
         .role(Role::Button)
         .aria_label(label.clone())
-        .accessibility_id(id_string)
+        .accessibility_id(id_string.clone())
         .debug_selector(move || debug_id)
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(px(crate::ui::layout::CONTROL_HEIGHT))
-        .rounded_full()
-        .bg(rgb(theme::surface_elevated()))
-        .border_1()
-        .border_color(rgb(theme::border()))
-        .cursor_pointer()
-        .hover(|s| {
-            s.bg(rgb(theme::surface_hover()))
-                .border_color(rgba(theme::text_alpha(0x24)))
-        })
-        .active(|s| s.bg(rgb(theme::surface_hover())))
-        .tooltip(tooltip_text(label))
+        .tooltip(tooltip_text(label.clone()))
         .child(
-            icon(icon_kind)
-                .size(px(16.0))
-                .text_color(rgb(theme::text())),
-        );
-    crate::ui::animation::interactions::press_feedback(crate::ui::components::focusable(el))
+            Button::new(format!("{id_string}.button"))
+                .icon(
+                    icon(icon_kind)
+                        .size(px(16.0))
+                        .text_color(rgb(theme::text())),
+                )
+                .accessibility_label(label.clone())
+                .tooltip(label)
+                .on_click(on_click)
+                .size(px(crate::ui::layout::CONTROL_HEIGHT))
+                .rounded_full()
+                .bg(rgb(theme::surface_elevated()))
+                .border_1()
+                .border_color(rgb(theme::border())),
+        )
 }
 
 /// Glass surface for floating chrome (menus, popovers, dialogs, top bar): the

@@ -898,13 +898,11 @@ impl AppView {
                     .text_color(rgb(theme::text_muted()))
                     .child("Priority"),
             )
-            .child(
-                icon_only_button(
-                    format!("downloads.torrent.{id}.priority_down"),
-                    format!("Lower queue priority (currently {priority} of 9)"),
-                    LucideIcon::Minus,
-                )
-                .on_click(cx.listener(move |view, _, _, cx| {
+            .child(icon_only_button(
+                format!("downloads.torrent.{id}.priority_down"),
+                format!("Lower queue priority (currently {priority} of 9)"),
+                LucideIcon::Minus,
+                cx.listener(move |view, _, _, cx| {
                     view.handle_command(
                         Command::SetTorrentPriority {
                             torrent_id: down_id.clone(),
@@ -912,8 +910,8 @@ impl AppView {
                         },
                         cx,
                     );
-                })),
-            )
+                }),
+            ))
             .child(
                 div()
                     .id(value_id.clone())
@@ -933,13 +931,11 @@ impl AppView {
                     .text_color(rgb(theme::text()))
                     .child(priority.to_string()),
             )
-            .child(
-                icon_only_button(
-                    format!("downloads.torrent.{id}.priority"),
-                    format!("Raise queue priority (currently {priority} of 9)"),
-                    LucideIcon::Plus,
-                )
-                .on_click(cx.listener(move |view, _, _, cx| {
+            .child(icon_only_button(
+                format!("downloads.torrent.{id}.priority"),
+                format!("Raise queue priority (currently {priority} of 9)"),
+                LucideIcon::Plus,
+                cx.listener(move |view, _, _, cx| {
                     view.handle_command(
                         Command::SetTorrentPriority {
                             torrent_id: up_id.clone(),
@@ -947,8 +943,8 @@ impl AppView {
                         },
                         cx,
                     );
-                })),
-            );
+                }),
+            ));
         if automatic {
             group = group.child(
                 chip(format!("downloads.torrent.{id}.auto"), "playback", true)

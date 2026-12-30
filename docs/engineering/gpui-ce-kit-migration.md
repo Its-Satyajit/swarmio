@@ -90,7 +90,7 @@ its own ticket). Effort is S/M/L.
 | 4 | Avatar | Settings → About contributor avatars (`settings.rs`, hand-built circle) — **done** (`kit::avatar`) | replace | S |
 | 5 | Badge | status pills: `downloads.rs:180` `status_badge`, plugin trust pill — **done** through `kit::status_pill` (kit `Tag`); the media-card overlays in `components.rs` still hand-rolled | replace | S |
 | 6 | Bubble | — (no chat) | skip | — |
-| 7 | Button | `widgets.rs` button family — 12 functions over 115 call sites; a kit `Button` takes its handler and has no `aria_label`/`aria_disabled` | ticket | M |
+| 7 | Button | `widgets.rs` button family — **started**: `icon_only_button` is on the kit `Button` (outer `div` carries the id/role, kit button inside takes the handler); the other 11 builders follow the same wrapper | ticket | M |
 | 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) — **done** (`kit::checkbox` on the kit `Checkbox`, which takes the app's id and role itself) | extend | S |
 | 9 | Collapsible | plugin detail strip `search_plugins.rs:2010` — **done** through `kit::collapsible`; the downloads options panel and the torrent folder groups still gate their panel by hand | replace | M |
 | 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns | replace | M |
@@ -275,6 +275,13 @@ hand-built pieces left. Three more are real work and want their own tickets:
   shrank to a 14px base and six screenshots drifted 0.25%. The theme bridge now
   sets `theme.font_size = px(16.0)`, which keeps the app's type scale exactly
   where it was; the gate is pixel-identical again.
+
+- **A kit `Button` needs an outer wrapper.** Its `accessibility_id(...)`
+  builder is a no-op in gpui-ce 0.3.0 ("no longer exposes an
+  accessibility-id setter on elements"), so the id, role, label, tooltip and
+  debug selector the bridge looks up live on a `div` around the kit button, the
+  same shape `kit::switch` uses. Never call `.hover(...)` on a kit button
+  either: it already sets one and gpui panics on the second.
 
 ## Suggested order
 
