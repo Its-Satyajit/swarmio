@@ -148,7 +148,7 @@ its own ticket). Effort is S/M/L.
 | 45 | GroupBox | `settings.rs:262` `section_panel` — **done** through `kit::GroupBox`: the kit owns the title/content split and the app's glass card stays in `content_style`; the library section shells keep their own header | **done** | M |
 | 46 | Root | app root + overlay layer in `app.rs` — **done**: the window's root view is the kit's `Root` (`kit::root`), which mounts the dialog, sheet and notification layers | structural | L |
 | 47 | Theme | `src/ui/theme.rs` (785 lines of tokens) | structural | L |
-| 48 | Dialog | **in progress**: plugin trust, add video, the confirm dialog and the Discover filters are on the kit's `Dialog` (state in `AppView`, a `sync_*` mounts the layer, a panel view renders the body). Left, same recipe: the media/series details dialogs (`media_details.rs:145`) | **in progress** | M |
+| 48 | Dialog | **in progress**: plugin trust, add video, the confirm dialog and the Discover filters are on the kit's `Dialog` (state in `AppView`, a `sync_*` mounts the layer, a panel view renders the body). Left: the media/series details dialogs (`media_details.rs:145`) — their action buttons sit inside a scrolling body, and a control inside a scroll area in the kit's dialog layer loses its hitbox (see the note below) | **in progress** | M |
 | 49 | Notification | notices and errors: `report_notice` / `report_error` | replace | M |
 | 50 | Popover | Discover's "filters panel" is a centred modal, not a popover; nothing else pops over a trigger | skip | — |
 | 51 | Resizable | — (rail is fixed 232/64 px) | skip | — |
@@ -208,8 +208,10 @@ the recipe. What remains, by effort:
 
 1. **Dialog (#48, in progress, M).** Plugin trust, add video, the confirm
    dialog and the Discover filters are done. Left: the media/series details
-   dialogs (`media_details.rs:145`), same shape — `sync_*` from `AppView`, a
-   panel view, plain `overflow_y_scroll` inside the body.
+   dialogs (`media_details.rs:145`). They need their action buttons lifted out
+   of the scrolled body into a fixed footer first — a control inside a scroll
+   area in the kit's dialog layer gets no hitbox, so the bridge cannot press
+   it.
 2. **Menu (#63, M), DropdownButton (#10, M).** Profile menu, player menus,
    context menus and the sort/filter dropdowns.
 3. **Select (#35, M), Combobox (#36, M), Sheet (#53, M).** Optional by the
@@ -331,6 +333,16 @@ the recipe. What remains, by effort:
   `sync_*` that mounts a dialog also watches for it disappearing on its own
   (`should_open && shown && !window.has_active_dialog(cx)`) and clears the
   app's state, so the next open starts clean.
+
+- **A scroll container inside the kit's dialog layer costs its children their
+  hits.** The plugin trust URL list first showed it with the kit `Scrollable`;
+  a probe then showed plain gpui `overflow_y_scroll` does the same for anything
+  *inside* the scrolled area: gpui only registers an element's accessibility
+  click listener when it also gets a hitbox, and content inside a clipped
+  scroll region of the deferred layer does not. Controls outside the scroll
+  area are fine — which is why the trust dialog's Cancel works once the list no
+  longer scrolls with the kit's wrapper, and why the media/series details
+  dialogs (buttons inside a scrolling body) are still hand-built.
 
 - **A kit `Scrollable` inside the kit's dialog layer swallows every click.**
   The URL list in the plugin trust dialog wrapped its rows in
