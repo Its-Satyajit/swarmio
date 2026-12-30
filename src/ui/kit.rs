@@ -56,10 +56,49 @@ pub fn input(
     placeholder: &'static str,
     cx: &App,
 ) -> Stateful<Div> {
+    text_field_with(state, id, placeholder, cx, Some(LucideIcon::Search), 34.0)
+}
+
+/// A plain field in the app's glass pill: no leading icon.
+pub fn text_field(
+    state: &Entity<InputState>,
+    id: &'static str,
+    placeholder: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
+    text_field_with(state, id, placeholder, cx, None, 34.0)
+}
+
+fn text_field_with(
+    state: &Entity<InputState>,
+    id: &'static str,
+    placeholder: &'static str,
+    cx: &App,
+    leading: Option<LucideIcon>,
+    height: f32,
+) -> Stateful<Div> {
     use gpui::Focusable as _;
     let focus = state.read(cx).focus_handle(cx);
     let value = state.read(cx).value();
     let click_focus = focus.clone();
+    let mut field = Input::new(state)
+        .appearance(false)
+        .bordered(false)
+        .h(px(height))
+        .w_full()
+        .px(px(12.0))
+        .rounded_full()
+        .border_1()
+        .border_color(rgba(theme::text_alpha(0x1F)))
+        .bg(rgba(theme::control_glass()))
+        .backdrop_blur(px(12.0));
+    if let Some(leading) = leading {
+        field = field.prefix(
+            icon(leading)
+                .size(px(15.0))
+                .text_color(rgb(theme::text_muted())),
+        );
+    }
     div()
         .id(id)
         .role(Role::TextInput)
@@ -71,24 +110,7 @@ pub fn input(
         .track_focus(&focus)
         .w_full()
         .on_click(move |_, window, cx| window.focus(&click_focus, cx))
-        .child(
-            Input::new(state)
-                .prefix(
-                    icon(LucideIcon::Search)
-                        .size(px(15.0))
-                        .text_color(rgb(theme::text_muted())),
-                )
-                .appearance(false)
-                .bordered(false)
-                .h(px(34.0))
-                .w_full()
-                .px(px(12.0))
-                .rounded_full()
-                .border_1()
-                .border_color(rgba(theme::text_alpha(0x1F)))
-                .bg(rgba(theme::control_glass()))
-                .backdrop_blur(px(12.0)),
-        )
+        .child(field)
 }
 
 /// The kit's group box, re-exported so a section shell comes through the one

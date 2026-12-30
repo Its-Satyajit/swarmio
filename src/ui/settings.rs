@@ -3,7 +3,9 @@ use crate::core::commands::Command;
 use crate::media::providers::{KeyState, ProviderId, ProviderStatus};
 use crate::ui::components;
 use crate::ui::kit::ScrollableElement as _;
-use crate::ui::kit::{GroupBox, avatar, chip, input, switch, tooltip_text, underline_tab};
+use crate::ui::kit::{
+    GroupBox, avatar, chip, input, switch, text_field, tooltip_text, underline_tab,
+};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -742,7 +744,12 @@ impl AppView {
 
         let mut validation = SettingsValidation::default();
 
-        let download_dir = self.settings_download_dir.read(cx).text().trim().to_owned();
+        let download_dir = self
+            .settings_download_dir
+            .read(cx)
+            .value()
+            .trim()
+            .to_owned();
         if download_dir.is_empty() {
             validation.push(
                 SettingsField::DownloadDir,
@@ -755,7 +762,7 @@ impl AppView {
         let max_concurrent = self
             .settings_max_concurrent
             .read(cx)
-            .text()
+            .value()
             .trim()
             .to_owned();
         match max_concurrent.parse::<u32>() {
@@ -766,7 +773,12 @@ impl AppView {
             ),
         }
 
-        let cap_text = self.settings_download_cap.read(cx).text().trim().to_owned();
+        let cap_text = self
+            .settings_download_cap
+            .read(cx)
+            .value()
+            .trim()
+            .to_owned();
         if cap_text.is_empty() {
             settings.download_folder_cap_gb = None;
         } else {
@@ -782,21 +794,21 @@ impl AppView {
             }
         }
 
-        match parse_optional_limit(self.settings_dl_limit.read(cx).text()) {
+        match parse_optional_limit(self.settings_dl_limit.read(cx).value().as_ref()) {
             Ok(value) => settings.download_speed_limit_kbps = value,
             Err(()) => validation.push(
                 SettingsField::DownloadLimit,
                 "Enter a whole number, or leave empty for unlimited.",
             ),
         }
-        match parse_optional_limit(self.settings_low_limit.read(cx).text()) {
+        match parse_optional_limit(self.settings_low_limit.read(cx).value().as_ref()) {
             Ok(value) => settings.low_priority_download_limit_kbps = value,
             Err(()) => validation.push(
                 SettingsField::LowPriorityLimit,
                 "Enter a whole number, or leave empty for unlimited.",
             ),
         }
-        match parse_optional_limit(self.settings_ul_limit.read(cx).text()) {
+        match parse_optional_limit(self.settings_ul_limit.read(cx).value().as_ref()) {
             Ok(value) => settings.upload_speed_limit_kbps = value,
             Err(()) => validation.push(
                 SettingsField::UploadLimit,
@@ -806,14 +818,14 @@ impl AppView {
 
         self.settings_custom_audio_languages
             .read(cx)
-            .text()
+            .value()
             .trim()
             .clone_into(&mut settings.custom_audio_languages);
 
         let extensions = self
             .settings_video_extensions
             .read(cx)
-            .text()
+            .value()
             .trim()
             .to_owned();
         settings.video_extensions = if extensions.is_empty() {
@@ -822,7 +834,7 @@ impl AppView {
             Some(extensions)
         };
 
-        let region_text = self.settings_availability_region.read(cx).text().to_owned();
+        let region_text = self.settings_availability_region.read(cx).value();
         match crate::media::availability::normalize_region(&region_text) {
             Some(region) => settings.streaming_availability_region = region,
             None => validation.push(
@@ -843,63 +855,76 @@ impl AppView {
     pub(crate) fn write_settings_inputs(
         &mut self,
         settings: &crate::core::state::AppSettings,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.settings_download_dir.update(cx, |input, cx| {
-            input.set_text(settings.download_dir.to_string_lossy().to_string(), cx);
+            input.set_value(
+                settings.download_dir.to_string_lossy().to_string(),
+                window,
+                cx,
+            );
         });
         self.settings_max_concurrent.update(cx, |input, cx| {
-            input.set_text(settings.max_concurrent_downloads.to_string(), cx);
+            input.set_value(settings.max_concurrent_downloads.to_string(), window, cx);
         });
         self.settings_download_cap.update(cx, |input, cx| {
-            input.set_text(
+            input.set_value(
                 settings
                     .download_folder_cap_gb
                     .map_or_default(|value| value.to_string()),
+                window,
                 cx,
             );
         });
         self.settings_dl_limit.update(cx, |input, cx| {
-            input.set_text(
+            input.set_value(
                 settings
                     .download_speed_limit_kbps
                     .map_or_default(|value| value.to_string()),
+                window,
                 cx,
             );
         });
         self.settings_low_limit.update(cx, |input, cx| {
-            input.set_text(
+            input.set_value(
                 settings
                     .low_priority_download_limit_kbps
                     .map_or_default(|value| value.to_string()),
+                window,
                 cx,
             );
         });
         self.settings_ul_limit.update(cx, |input, cx| {
-            input.set_text(
+            input.set_value(
                 settings
                     .upload_speed_limit_kbps
                     .map_or_default(|value| value.to_string()),
+                window,
                 cx,
             );
         });
         self.settings_video_extensions.update(cx, |input, cx| {
-            input.set_text(settings.video_extensions.clone().unwrap_or_default(), cx);
+            input.set_value(
+                settings.video_extensions.clone().unwrap_or_default(),
+                window,
+                cx,
+            );
         });
         self.settings_custom_audio_languages
             .update(cx, |input, cx| {
-                input.set_text(settings.custom_audio_languages.clone(), cx);
+                input.set_value(settings.custom_audio_languages.clone(), window, cx);
             });
         self.settings_availability_region.update(cx, |input, cx| {
-            input.set_text(settings.streaming_availability_region.clone(), cx);
+            input.set_value(settings.streaming_availability_region.clone(), window, cx);
         });
     }
 
     /// Discard the Settings draft and restore the saved values in the form.
-    pub(crate) fn reset_settings_form(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reset_settings_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let saved = self.coordinator.state().settings.clone();
         self.settings_draft = saved.clone();
-        self.write_settings_inputs(&saved, cx);
+        self.write_settings_inputs(&saved, window, cx);
         self.settings_pending_focus = None;
         cx.notify();
     }
@@ -1535,7 +1560,12 @@ impl AppView {
                         .child(
                             div()
                                 .w(px(if compact { 160.0 } else { 260.0 }))
-                                .child(self.settings_download_dir.clone()),
+                                .child(text_field(
+                                    &self.settings_download_dir,
+                                    "settings.download_dir_input",
+                                    "Download directory",
+                                    cx,
+                                )),
                         )
                         .child(button_with_icon(
                             "settings.choose_dir",
@@ -1557,7 +1587,12 @@ impl AppView {
                     desc,
                     div()
                         .w(px(96.0))
-                        .child(self.settings_max_concurrent.clone())
+                        .child(text_field(
+                            &self.settings_max_concurrent,
+                            "settings.max_concurrent_input",
+                            "Max concurrent downloads",
+                            cx,
+                        ))
                         .into_any_element(),
                     validation.error(SettingsField::MaxConcurrent),
                     settings_anchors.get(&SettingsField::MaxConcurrent).cloned(),
@@ -1577,7 +1612,12 @@ impl AppView {
                     desc,
                     div()
                         .w(px(96.0))
-                        .child(self.settings_download_cap.clone())
+                        .child(text_field(
+                            &self.settings_download_cap,
+                            "settings.download_cap_input",
+                            "Unlimited",
+                            cx,
+                        ))
                         .into_any_element(),
                     validation.error(SettingsField::DownloadFolderCap),
                     settings_anchors
@@ -1682,7 +1722,12 @@ impl AppView {
                     desc,
                     div()
                         .w(px(140.0))
-                        .child(self.settings_dl_limit.clone())
+                        .child(text_field(
+                            &self.settings_dl_limit,
+                            "settings.dl_limit_input",
+                            "Unlimited",
+                            cx,
+                        ))
                         .into_any_element(),
                     validation.error(SettingsField::DownloadLimit),
                     settings_anchors.get(&SettingsField::DownloadLimit).cloned(),
@@ -1708,7 +1753,12 @@ impl AppView {
                             |s| &mut s.auto_download_management,
                             cx,
                         ))
-                        .child(div().w(px(120.0)).child(self.settings_low_limit.clone()))
+                        .child(div().w(px(120.0)).child(text_field(
+                            &self.settings_low_limit,
+                            "settings.low_limit_input",
+                            "Unlimited",
+                            cx,
+                        )))
                         .into_any_element(),
                     validation.error(SettingsField::LowPriorityLimit),
                     settings_anchors
@@ -1725,7 +1775,12 @@ impl AppView {
                     desc,
                     div()
                         .w(px(140.0))
-                        .child(self.settings_ul_limit.clone())
+                        .child(text_field(
+                            &self.settings_ul_limit,
+                            "settings.ul_limit_input",
+                            "Unlimited",
+                            cx,
+                        ))
                         .into_any_element(),
                     validation.error(SettingsField::UploadLimit),
                     settings_anchors.get(&SettingsField::UploadLimit).cloned(),
@@ -1816,7 +1871,12 @@ impl AppView {
                     desc,
                     div()
                         .w_full()
-                        .child(self.settings_custom_audio_languages.clone())
+                        .child(text_field(
+                            &self.settings_custom_audio_languages,
+                            "settings.custom_audio_languages_input",
+                            "e.g. Marathi, mr, Kannada, kn",
+                            cx,
+                        ))
                         .into_any_element(),
                 ));
             }
@@ -2015,7 +2075,12 @@ impl AppView {
                     desc,
                     div()
                         .w(px(if compact { 220.0 } else { 360.0 }))
-                        .child(self.settings_video_extensions.clone())
+                        .child(text_field(
+                            &self.settings_video_extensions,
+                            "settings.video_extensions_input",
+                            "mkv, mp4, avi, mov, wmv, webm, m4v, mpg, mpeg, ts, m2ts, ogv, 3gp, vob, flv",
+                            cx,
+                        ))
                         .into_any_element(),
                 ));
             }
@@ -2186,11 +2251,12 @@ impl AppView {
                                 .text_color(rgb(theme::text_muted()))
                                 .child("Region"),
                         )
-                        .child(
-                            div()
-                                .w(px(70.0))
-                                .child(self.settings_availability_region.clone()),
-                        )
+                        .child(div().w(px(70.0)).child(text_field(
+                            &self.settings_availability_region,
+                            "settings.availability_region_input",
+                            "US",
+                            cx,
+                        )))
                         .child(toggle(
                             "settings.availability_toggle",
                             "Streaming availability",

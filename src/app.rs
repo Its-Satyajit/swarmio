@@ -400,7 +400,7 @@ impl DestructiveAction {
         }
     }
 
-    fn execute(self, view: &mut AppView, cx: &mut Context<AppView>) {
+    fn execute(self, view: &mut AppView, window: &mut Window, cx: &mut Context<AppView>) {
         match self {
             Self::RemoveTorrent {
                 torrent_id,
@@ -452,7 +452,7 @@ impl DestructiveAction {
                     .execute(Command::SearchResetReliability { engine });
             }
             Self::DiscardSettingsChanges { target } => {
-                view.reset_settings_form(cx);
+                view.reset_settings_form(window, cx);
                 view.coordinator.navigate(target);
             }
         }
@@ -527,17 +527,17 @@ pub struct AppView {
     pub(crate) confirm_input: Entity<TextInput>,
     pub(crate) confirm_cancel_focus: FocusHandle,
     confirm_focus_pending: bool,
-    pub(crate) settings_download_dir: Entity<TextInput>,
-    pub(crate) settings_max_concurrent: Entity<TextInput>,
-    pub(crate) settings_download_cap: Entity<TextInput>,
-    pub(crate) settings_dl_limit: Entity<TextInput>,
+    pub(crate) settings_download_dir: Entity<kit::InputState>,
+    pub(crate) settings_max_concurrent: Entity<kit::InputState>,
+    pub(crate) settings_download_cap: Entity<kit::InputState>,
+    pub(crate) settings_dl_limit: Entity<kit::InputState>,
     /// Speed cap applied while nothing is playing (automatic management).
-    pub(crate) settings_low_limit: Entity<TextInput>,
-    pub(crate) settings_ul_limit: Entity<TextInput>,
-    pub(crate) settings_video_extensions: Entity<TextInput>,
-    pub(crate) settings_custom_audio_languages: Entity<TextInput>,
+    pub(crate) settings_low_limit: Entity<kit::InputState>,
+    pub(crate) settings_ul_limit: Entity<kit::InputState>,
+    pub(crate) settings_video_extensions: Entity<kit::InputState>,
+    pub(crate) settings_custom_audio_languages: Entity<kit::InputState>,
     /// Two-letter region code for streaming availability offers.
-    pub(crate) settings_availability_region: Entity<TextInput>,
+    pub(crate) settings_availability_region: Entity<kit::InputState>,
     /// Scroll state and per-field anchors for revealing invalid Settings fields.
     pub(crate) settings_list_state: gpui::ListState,
     pub(crate) settings_sections: Vec<crate::ui::settings::SettingsSection>,
@@ -764,87 +764,85 @@ impl AppView {
             .with_newline_separator(',')
         });
         let settings_download_dir =
-            cx.new(|cx| TextInput::new(cx, "settings.download_dir_input", "Download directory"));
-        let settings_download_dir = {
-            settings_download_dir.update(cx, |i, cx| {
-                i.set_text(settings.download_dir.to_string_lossy().to_string(), cx);
-            });
-            settings_download_dir
-        };
-        let settings_max_concurrent = cx.new(|cx| {
-            TextInput::new(
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Download directory"));
+        settings_download_dir.update(cx, |i, cx| {
+            i.set_value(
+                settings.download_dir.to_string_lossy().to_string(),
+                window,
                 cx,
-                "settings.max_concurrent_input",
-                "Max concurrent downloads",
-            )
+            );
         });
+        let settings_max_concurrent =
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Max concurrent downloads"));
         settings_max_concurrent.update(cx, |i, cx| {
-            i.set_text(settings.max_concurrent_downloads.to_string(), cx);
+            i.set_value(settings.max_concurrent_downloads.to_string(), window, cx);
         });
         let settings_download_cap =
-            cx.new(|cx| TextInput::new(cx, "settings.download_cap_input", "Unlimited"));
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Unlimited"));
         settings_download_cap.update(cx, |i, cx| {
-            i.set_text(
+            i.set_value(
                 settings
                     .download_folder_cap_gb
                     .map_or_default(|value| value.to_string()),
+                window,
                 cx,
             );
         });
         let settings_dl_limit =
-            cx.new(|cx| TextInput::new(cx, "settings.dl_limit_input", "Unlimited"));
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Unlimited"));
         settings_dl_limit.update(cx, |i, cx| {
-            i.set_text(
+            i.set_value(
                 settings
                     .download_speed_limit_kbps
                     .map_or_default(|v| v.to_string()),
+                window,
                 cx,
             );
         });
         let settings_low_limit =
-            cx.new(|cx| TextInput::new(cx, "settings.low_limit_input", "Unlimited"));
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Unlimited"));
         settings_low_limit.update(cx, |i, cx| {
-            i.set_text(
+            i.set_value(
                 settings
                     .low_priority_download_limit_kbps
                     .map_or_default(|v| v.to_string()),
+                window,
                 cx,
             );
         });
         let settings_ul_limit =
-            cx.new(|cx| TextInput::new(cx, "settings.ul_limit_input", "Unlimited"));
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("Unlimited"));
         settings_ul_limit.update(cx, |i, cx| {
-            i.set_text(
+            i.set_value(
                 settings
                     .upload_speed_limit_kbps
                     .map_or_default(|v| v.to_string()),
+                window,
                 cx,
             );
         });
         let settings_video_extensions = cx.new(|cx| {
-            TextInput::new(
-                cx,
-                "settings.video_extensions_input",
+            kit::InputState::new(window, cx).placeholder(
                 "mkv, mp4, avi, mov, wmv, webm, m4v, mpg, mpeg, ts, m2ts, ogv, 3gp, vob, flv",
             )
         });
         settings_video_extensions.update(cx, |i, cx| {
-            i.set_text(settings.video_extensions.clone().unwrap_or_default(), cx);
+            i.set_value(
+                settings.video_extensions.clone().unwrap_or_default(),
+                window,
+                cx,
+            );
         });
         let settings_custom_audio_languages = cx.new(|cx| {
-            TextInput::new(
-                cx,
-                "settings.custom_audio_languages_input",
-                "e.g. Marathi, mr, Kannada, kn",
-            )
+            kit::InputState::new(window, cx).placeholder("e.g. Marathi, mr, Kannada, kn")
         });
         settings_custom_audio_languages.update(cx, |i, cx| {
-            i.set_text(settings.custom_audio_languages.clone(), cx);
+            i.set_value(settings.custom_audio_languages.clone(), window, cx);
         });
         let settings_availability_region =
-            cx.new(|cx| TextInput::new(cx, "settings.availability_region_input", "US"));
+            cx.new(|cx| kit::InputState::new(window, cx).placeholder("US"));
         settings_availability_region.update(cx, |input, cx| {
-            input.set_text(settings.streaming_availability_region.clone(), cx);
+            input.set_value(settings.streaming_availability_region.clone(), window, cx);
         });
         // Every Settings text/numeric field feeds dirty tracking and inline
         // validation, so edits must repaint the Settings header and rows.
@@ -1768,7 +1766,7 @@ impl AppView {
             }
             self.restore_in_dialog = true;
             self.confirm_focus_pending = false;
-            action.execute(self, cx);
+            action.execute(self, window, cx);
             window.focus(&self.focus_handle, cx);
             cx.notify();
             return;
@@ -1777,7 +1775,7 @@ impl AppView {
             return;
         }
         self.confirm_focus_pending = false;
-        action.execute(self, cx);
+        action.execute(self, window, cx);
         window.focus(&self.focus_handle, cx);
         self.begin_confirm_exit(cx);
         cx.notify();
@@ -2696,10 +2694,10 @@ cx.listener(|view, _, _, cx| {
             if let Ok(Ok(Some(paths))) = receiver.await
                 && let Some(path) = paths.into_iter().next()
             {
-                let _ = view.update(cx, |view, cx| {
+                let _ = view.update_in(cx, |view, window, cx| {
                     view.settings_draft.download_dir.clone_from(&path);
                     view.settings_download_dir.update(cx, |i, cx| {
-                        i.set_text(path.to_string_lossy().to_string(), cx);
+                        i.set_value(path.to_string_lossy().to_string(), window, cx);
                     });
                     // Persist only the directory choice, not unrelated unsaved
                     // toggles/inputs from the settings draft.
@@ -2802,7 +2800,7 @@ cx.listener(|view, _, _, cx| {
             return;
         }
         let settings = form.settings;
-        self.write_settings_inputs(&settings, cx);
+        self.write_settings_inputs(&settings, window, cx);
         self.settings_draft = settings.clone();
         self.settings_pending_focus = None;
         // Saving runs synchronously on the UI thread: it completes before the
