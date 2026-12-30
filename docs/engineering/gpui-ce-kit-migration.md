@@ -104,7 +104,7 @@ its own ticket). Effort is S/M/L.
 | 18 | Pagination | Discover "Show more" is a load-more link (`search.rs:1880`) plus reveal-on-scroll, not a page stepper — the kit's `Pagination` picks a page number | **skip** | — |
 | 19 | Progress | `widgets.rs:1015` `progress_bar`, `accessible_progress_bar` — **done** (`kit::progress_bar` on the kit `Progress`); the two dead helpers were deleted | replace | S |
 | 20 | Questionnaire | — | skip | — |
-| 21 | Radio | Settings → theme (System / Dark / Light) is a chip group | optional | S |
+| 21 | Radio | the Settings theme choice is a token-driven chip group (`kit::chip` on the kit `Tag`) whose ids and `toggled` state the bridge asserts; the kit's `Radio` paints radio circles and reports `checked`, so it would change the look, the role and the snapshot contract for no behaviour gain | **skip** | — |
 | 22 | Rating | plugin reliability is a score with samples, not stars | skip | — |
 | 23 | Skeleton | `components.rs:429` `artwork_skeleton`, Discover skeleton rows — **done** (`kit::artwork_skeleton`, `kit::skeleton_line`; both old helpers deleted) | replace | S |
 | 24 | Slider | player seek + volume `player_controls.rs` | **skip** — the seek bar carries a buffered span, its own drag and keyboard actions; the kit's `Slider` is a state entity without a buffered track | — |
@@ -167,7 +167,7 @@ its own ticket). Effort is S/M/L.
 | 66 | Dock | — | skip | — |
 | 67 | GridLayout | — | skip | — |
 | 68 | Tabs | `underline_tab` / `segmented_option` — done through the base `Toggle` (#30); the kit `Tabs` is a tab bar with its own panels, which these strips do not have | skip | — |
-| 69 | Tree | torrent details file tree (`flatten_file_tree`, collapsed folders) | ticket | L |
+| 69 | Tree | the folder groups are on `kit::collapsible` now (`render_tree_rows`), and that is where it stops: the kit's `Tree` needs a `TreeState` entity that owns the expansion, while the app's collapse set lives in `AppView` and each row carries a checkbox and per-file actions — mirroring the state would buy a component the app already has | **done** (groups) | L |
 | 70 | VirtualList | **done** on the `ui` branch — Discover, Library, Downloads, History | **done** | — |
 
 ### Scoreboard
@@ -175,10 +175,10 @@ its own ticket). Effort is S/M/L.
 | Verdict | Count | Components |
 |---|---|---|
 | done | 18 | VirtualList, List, Icon, Tag, Badge, Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle, Collapsible, Scrollable, Button, GroupBox |
-| ticket | 2 | Input (+ NumberInput, which rides on it), Tree |
+| ticket | 1 | Input (+ NumberInput, which rides on it) |
 | blocked | 9 | overlay layer: Dialog, Sheet, Menu, DropdownButton, Select, Combobox; the kit's own limits: Alert, Notification; NumberInput rides on Input |
 | skip | 37 | no counterpart in the crate's 0.3.0 (Image, Stepper, Slider), no counterpart in the app (Tabs, Popover, StatusBar, Toolbar, DescriptionList, Form, Pagination) or ruled out on fit (Settings, DataTable) or unused |
-| still open | 4 | Radio (the Settings theme chips), Command (a new feature), and the structural Theme and Sidebar |
+| still open | 3 | Command (a new feature) and the structural Theme and Sidebar |
 
 ## Decisions to take first
 
@@ -199,17 +199,15 @@ works and **#48 Dialog** and **#63 Menu** can start — they are the biggest
 hand-built pieces left. Three more are real work and want their own tickets:
 
 1. **Input** + **NumberInput** (ticket 05) — the 1.5k-line `TextInput`; the only
-   large component left that nothing gates.
-2. **Tree** (ticket 06) — the torrent folder rows in `render_file_tree`.
-3. **Radio** — the Settings theme chips, and the last cheap component.
-4. **Everything in the overlay layer is blocked by the harness**, not by the
+   component left that nothing gates.
+2. **Everything in the overlay layer is blocked by the harness**, not by the
    component: `Dialog`, `Menu`, `Sheet`, `DropdownButton`, `Select` and
    `Combobox` all mount inside the kit's deferred layer, and
    `tests/debug_ui.rs` cannot click inside it (`TestAppContext` delivers neither
    the a11y `Click` action nor synthetic pointer events there — ticket 02 has
    the measurements). Until that is solved in the bridge, those six stay
    hand-built.
-5. **Theme** and **Sidebar** are structural (the token set and the floating
+3. **Theme** and **Sidebar** are structural (the token set and the floating
    rail); **Command** is a new feature, not a migration.
 
 ## Notes from the migration

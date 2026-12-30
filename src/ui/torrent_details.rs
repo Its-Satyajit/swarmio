@@ -692,6 +692,11 @@ impl AppView {
 
     /// Rows for one section (Video / Other), grouped by folder, honouring the
     /// per-folder collapse state.
+    ///
+    /// The flat list `flatten_file_tree` returns is cut into folder groups
+    /// again, and each group's children sit inside the kit's `Collapsible` —
+    /// the same reveal the plugin details strip uses, instead of dropping the
+    /// children with a skip counter.
     fn render_file_tree(
         &self,
         section: &'static str,
@@ -700,24 +705,62 @@ impl AppView {
         selected_indices: &[usize],
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        let rows = flatten_file_tree(entries);
+        self.render_tree_rows(section, &rows, entries, view, selected_indices, cx)
+    }
+
+    /// One slice of the flattened tree: a folder plus the rows beneath it, or a
+    /// single file.
+    fn render_tree_rows(
+        &self,
+        section: &'static str,
+        rows: &[FileTreeRow],
+        entries: &[TorrentFileEntry],
+        view: &TorrentView,
+        selected_indices: &[usize],
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let mut elements = Vec::new();
-        // Depth of the collapsed folder whose children are being skipped.
-        let mut collapsed_depth: Option<usize> = None;
-        for row in flatten_file_tree(entries) {
-            if let Some(depth) = collapsed_depth {
-                if row.depth > depth {
-                    continue;
-                }
-                collapsed_depth = None;
+        let mut index = 0;
+        while index < rows.len() {
+            let row = &rows[index];
+            // Everything deeper than this row belongs to it (a folder's
+            // children, or a file's nothing).
+            let mut end = index + 1;
+            while end < rows.len() && rows[end].depth > row.depth {
+                end += 1;
             }
             if row.is_folder {
-                if self
+                let collapsed = self
                     .details_collapsed_folders
-                    .contains(&folder_key(section, &row.path))
-                {
-                    collapsed_depth = Some(row.depth);
-                }
-                elements.push(self.render_folder_row(section, &row, entries, view, cx));
+                    .contains(&folder_key(section, &row.path));
+                let children = if collapsed {
+                    Vec::new()
+                } else {
+                    self.render_tree_rows(
+                        section,
+                        &rows[index + 1..end],
+                        entries,
+                        view,
+                        selected_indices,
+                        cx,
+                    )
+                };
+                elements.push(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .w_full()
+                        .child(
+                            collapsible(!collapsed)
+                                .w_full()
+                                .flex()
+                                .flex_col()
+                                .child(self.render_folder_row(section, row, entries, view, cx))
+                                .content(div().flex().flex_col().w_full().children(children)),
+                        )
+                        .into_any_element(),
+                );
             } else if let Some(file) = row
                 .file_index
                 .and_then(|index| entries.iter().find(|f| f.file_index == index))
@@ -731,6 +774,7 @@ impl AppView {
                     cx,
                 ));
             }
+            index = end;
         }
         elements
     }
