@@ -693,8 +693,7 @@ fn render_state_overlay(
                     .bg(rgba(theme::with_alpha(theme::player_elevated(), 0xE6)))
                     .border_1()
                     .border_color(rgba(theme::player_border()))
-                    .child(crate::ui::animation::spinner::spinner(
-                        "player.state_overlay.spinner",
+                    .child(crate::ui::kit::spinner(
                         16.0,
                         rgb(theme::player_progress_fill()),
                     ))

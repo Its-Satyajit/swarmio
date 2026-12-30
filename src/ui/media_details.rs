@@ -423,8 +423,7 @@ impl AppView {
                             .text_xs()
                             .text_color(rgb(theme::text_muted()))
                             .child(
-                                crate::ui::animation::spinner::spinner(
-                                    "media_details.metadata_progress.spinner",
+                                crate::ui::kit::spinner(
                                     12.0,
                                     rgb(theme::accent_soft()),
                                 ),

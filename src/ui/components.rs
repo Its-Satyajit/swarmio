@@ -375,32 +375,6 @@ pub fn artwork_from_path(path: Option<PathBuf>) -> crate::core::state::ArtworkSt
     }
 }
 
-/// Neutral loading block that occupies an artwork slot while thumbnail
-/// generation runs. Same radius and size as the artwork it replaces, so the
-/// layout never shifts.
-#[must_use]
-pub fn artwork_skeleton(width: f32, height: f32, radius: f32) -> AnyElement {
-    use gpui::{Animation, AnimationExt, pulsating_between};
-    div()
-        .flex_none()
-        .w(px(width))
-        .h(px(height))
-        .rounded(px(radius))
-        .bg(rgba(theme::control_glass_strong()))
-        .border_1()
-        .border_color(rgba(theme::text_alpha(0x24)))
-        .with_animation(
-            gpui::ElementId::Name(SharedString::from(format!(
-                "artwork_skeleton_{width}_{height}"
-            ))),
-            Animation::new(std::time::Duration::from_millis(1400))
-                .repeat()
-                .with_easing(pulsating_between(0.55, 0.9)),
-            Styled::opacity,
-        )
-        .into_any_element()
-}
-
 /// Poster-first tile used by the Library and the Home shelves: artwork on top,
 /// title and one quieter metadata line directly beneath it, then the actions.
 /// There is no surrounding card surface - the poster itself carries the tile.
@@ -430,7 +404,8 @@ pub fn media_poster_card(
     let has_artwork = matches!(poster, crate::core::state::ArtworkState::Ready(_));
     let preview: AnyElement = match poster {
         crate::core::state::ArtworkState::Pending => {
-            artwork_skeleton(inner_width, poster_height, theme::RADIUS_LG)
+            crate::ui::kit::artwork_skeleton(inner_width, poster_height, theme::RADIUS_LG)
+                .into_any_element()
         }
         crate::core::state::ArtworkState::Unavailable => {
             poster_placeholder(&title, LucideIcon::Film, poster_height >= 220.0)

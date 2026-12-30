@@ -11,12 +11,8 @@ use crate::ui::layout;
 use crate::ui::search::open_in_browser;
 use crate::ui::theme;
 use crate::ui::widgets::tooltip_text;
-use gpui::{
-    Animation, AnimationExt, AnyElement, Context, Div, FontWeight, Role, Stateful, div, prelude::*,
-    pulsating_between, px, rgb, rgba,
-};
+use gpui::{AnyElement, Context, Div, FontWeight, Role, Stateful, div, prelude::*, px, rgb, rgba};
 use gpui_icons::LucideIcon;
-use std::time::Duration;
 
 /// Fixed comparison-column widths (logical pixels). The identity column takes
 /// whatever is left of the row.
@@ -52,27 +48,6 @@ pub fn confidence_note(confidence: f32) -> Option<&'static str> {
     }
 }
 
-fn skeleton_block(animation_id: String, height: f32, width: Option<f32>) -> AnyElement {
-    let mut block = div()
-        .h(px(height))
-        .rounded(px(theme::RADIUS_SM))
-        .bg(rgb(theme::elevated()));
-    if let Some(width) = width {
-        block = block.w(px(width));
-    } else {
-        block = block.w_full();
-    }
-    block
-        .with_animation(
-            animation_id,
-            Animation::new(Duration::from_millis(1100))
-                .repeat()
-                .with_easing(pulsating_between(0.35, 0.8)),
-            Styled::opacity,
-        )
-        .into_any_element()
-}
-
 /// Skeleton placeholder for one Discover list row while a search runs.
 pub(crate) fn render_discover_skeleton_row(index: usize) -> AnyElement {
     let debug_id = format!("search.skeleton.{index}");
@@ -101,11 +76,7 @@ pub(crate) fn render_discover_skeleton_row(index: usize) -> AnyElement {
                 .h(px(54.0))
                 .rounded_full()
                 .overflow_hidden()
-                .child(skeleton_block(
-                    format!("discover-skeleton-{index}-image"),
-                    54.0,
-                    None,
-                )),
+                .child(crate::ui::kit::skeleton_line(None, 54.0, theme::RADIUS_SM)),
         )
         .child(
             div()
@@ -114,16 +85,18 @@ pub(crate) fn render_discover_skeleton_row(index: usize) -> AnyElement {
                 .flex_1()
                 .min_w_0()
                 .gap_2()
-                .child(div().w_full().max_w(px(240.0)).child(skeleton_block(
-                    format!("discover-skeleton-{index}-title"),
-                    14.0,
-                    None,
-                )))
-                .child(div().w_full().max_w(px(180.0)).child(skeleton_block(
-                    format!("discover-skeleton-{index}-meta"),
-                    11.0,
-                    None,
-                ))),
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(240.0))
+                        .child(crate::ui::kit::skeleton_line(None, 14.0, theme::RADIUS_SM)),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(180.0))
+                        .child(crate::ui::kit::skeleton_line(None, 11.0, theme::RADIUS_SM)),
+                ),
         )
         .child(
             div()
@@ -131,15 +104,15 @@ pub(crate) fn render_discover_skeleton_row(index: usize) -> AnyElement {
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(skeleton_block(
-                    format!("discover-skeleton-{index}-play"),
-                    30.0,
+                .child(crate::ui::kit::skeleton_line(
                     Some(74.0),
-                ))
-                .child(skeleton_block(
-                    format!("discover-skeleton-{index}-action"),
                     30.0,
+                    theme::RADIUS_SM,
+                ))
+                .child(crate::ui::kit::skeleton_line(
                     Some(96.0),
+                    30.0,
+                    theme::RADIUS_SM,
                 )),
         )
         .into_any_element()

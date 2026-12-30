@@ -216,11 +216,7 @@ fn restoring_badge(torrent_id: &str) -> AnyElement {
         .text_xs()
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(fg))
-        .child(crate::ui::animation::spinner::spinner(
-            format!("downloads.torrent.{torrent_id}.restoring.spinner"),
-            11.0,
-            rgb(fg),
-        ))
+        .child(crate::ui::kit::spinner(11.0, rgb(fg)))
         .child("Restoring…")
         .into_any_element()
 }

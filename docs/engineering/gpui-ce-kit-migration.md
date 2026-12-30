@@ -5,9 +5,10 @@ are implemented; everything else is a proposal with a file reference to the
 code it would replace.
 
 Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
-(`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`, `kbd`) for
-Icon, Tag, Badge (the Downloads state pills and the plugin trust pill),
-Progress, Switch, Avatar and Kbd.
+(`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`, `kbd`,
+`artwork_skeleton`, `skeleton_line`, `spinner`) for Icon, Tag, Badge (the
+Downloads state pills and the plugin trust pill), Progress, Switch, Avatar,
+Kbd, Skeleton and Spinner.
 
 ## What the kit offers
 
@@ -102,9 +103,9 @@ its own ticket). Effort is S/M/L.
 | 20 | Questionnaire | — | skip | — |
 | 21 | Radio | Settings → theme (System / Dark / Light) is a chip group | optional | S |
 | 22 | Rating | plugin reliability is a score with samples, not stars | skip | — |
-| 23 | Skeleton | `components.rs:429` `artwork_skeleton`, Discover skeleton rows | replace | S |
+| 23 | Skeleton | `components.rs:429` `artwork_skeleton`, Discover skeleton rows — **done** (`kit::artwork_skeleton`, `kit::skeleton_line`; both old helpers deleted) | replace | S |
 | 24 | Slider | player seek + volume `player_controls.rs` | replace | M |
-| 25 | Spinner | "Checking…", "Testing…", `widgets.rs:867` `button_with_loading_icon` | replace | S |
+| 25 | Spinner | "Checking…", "Testing…", `widgets.rs:867` `button_with_loading_icon` — **done** (`kit::spinner`; `ui::animation::spinner` deleted) | replace | S |
 | 26 | Stepper | `downloads.rs:891` `priority_stepper` (queue priority 1–9) | replace | M |
 | 27 | Switch | `components.rs:183` `switch` (5+ settings rows) — **done** (`kit::switch` on the kit `Switch`; the app's id, role, announced name and debug selector sit on a wrapper `div`, since the kit `Switch` takes none of them) | replace | S |
 | 28 | Tag | `widgets.rs:1428` `chip` — plugin categories, Discover filters — **done** (`kit::chip`) | replace | S |
@@ -213,14 +214,20 @@ its own ticket). Effort is S/M/L.
   rewriting their inline validation — the same work as the `Input` row, which
   is scheduled last.
 
+- **Spinner lost its per-call animation id.** The app's spinner keyed its
+  rotation on a caller-supplied `ElementId`; the kit's `Spinner` uses one fixed
+  key and takes no id, so the seven call sites dropped the argument. The glyph
+  stays Lucide's `LoaderCircle` and the colour stays the caller's.
+
 ## Suggested order
 
 1. ADR 0009, the `component` feature, the theme bridge and the `src/ui/kit.rs`
    wrappers — no visual change.
 2. The cheap `replace`s first: Badge, Tag, Progress, Switch, Kbd, Icon, Avatar,
    NumberInput, then Skeleton + Spinner, then Tooltip, Alert, Notification.
-   (Badge, Tag, Icon, Progress, Switch, Avatar and Kbd are done;
-   NumberInput waits with `Input`, next is Skeleton + Spinner.)
+   (Badge, Tag, Icon, Progress, Switch, Avatar, Kbd, Skeleton and Spinner are
+   done; NumberInput waits with `Input`. Next are Tooltip, Alert and
+   Notification.)
 3. By screen: Settings (Settings, GroupBox, Form) → dialogs (Dialog, Popover)
    → menus (Menu, DropdownButton) → tabs (Tabs, Toggle) → Collapsible, Slider,
    Stepper, DescriptionList, Tree, DataTable.

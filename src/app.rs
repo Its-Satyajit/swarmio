@@ -1994,11 +1994,7 @@ impl AppView {
                     .gap_2()
                     .text_xs()
                     .text_color(rgb(theme::text_muted()))
-                    .child(crate::ui::animation::spinner::spinner(
-                        "confirm.restore_progress.spinner",
-                        13.0,
-                        rgb(theme::accent_soft()),
-                    ))
+                    .child(kit::spinner(13.0, rgb(theme::accent_soft())))
                     .child("Restoring backup…"),
             );
         }

@@ -275,11 +275,12 @@ impl AppView {
                 .rounded(px(theme::RADIUS_SM))
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
-            crate::core::state::ArtworkState::Pending => components::artwork_skeleton(
+            crate::core::state::ArtworkState::Pending => crate::ui::kit::artwork_skeleton(
                 if compact { 64.0 } else { 72.0 },
                 if compact { 36.0 } else { 40.0 },
                 theme::RADIUS_SM,
-            ),
+            )
+            .into_any_element(),
             crate::core::state::ArtworkState::Unavailable => {
                 components::poster_placeholder(&display_title, LucideIcon::Film, false)
             }

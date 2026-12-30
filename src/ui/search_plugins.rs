@@ -345,11 +345,7 @@ fn render_plugin_test(engine: &str, test: &PluginTestState) -> AnyElement {
                     .gap_2()
                     .text_xs()
                     .text_color(rgb(theme::text_muted()))
-                    .child(crate::ui::animation::spinner::spinner(
-                        "plugins.test.progress.spinner",
-                        13.0,
-                        rgb(theme::accent_soft()),
-                    ))
+                    .child(crate::ui::kit::spinner(13.0, rgb(theme::accent_soft())))
                     .child("Testing with predefined queries for movies, TV, anime and music…"),
             )
             .into_any_element();
@@ -1161,11 +1157,7 @@ impl AppView {
                                 .items_center()
                                 .gap_2()
                                 .min_w_0()
-                                .child(crate::ui::animation::spinner::spinner(
-                                    "plugins.install.progress.spinner",
-                                    16.0,
-                                    rgb(theme::accent_soft()),
-                                ))
+                                .child(crate::ui::kit::spinner(16.0, rgb(theme::accent_soft())))
                                 .child(
                                     div()
                                         .text_sm()

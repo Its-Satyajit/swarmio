@@ -473,7 +473,9 @@ impl AppView {
                         .into_any_element(),
                 )
                 .into_any_element(),
-            None if hero_pending => components::artwork_skeleton(320.0, 220.0, theme::RADIUS_LG),
+            None if hero_pending => {
+                crate::ui::kit::artwork_skeleton(320.0, 220.0, theme::RADIUS_LG).into_any_element()
+            }
             None => components::hero_backdrop(&hero_title, LucideIcon::Film),
         };
         let badge = div()
@@ -914,7 +916,8 @@ impl AppView {
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
             crate::core::state::ArtworkState::Pending => {
-                components::artwork_skeleton(inner_width, inner_height, theme::RADIUS_LG)
+                crate::ui::kit::artwork_skeleton(inner_width, inner_height, theme::RADIUS_LG)
+                    .into_any_element()
             }
             crate::core::state::ArtworkState::Unavailable => {
                 components::poster_placeholder(&display_title, LucideIcon::Film, false)

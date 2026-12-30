@@ -13,13 +13,15 @@
 
 use crate::ui::theme;
 use gpui::{
-    App, Div, ElementId, FontWeight, Hsla, Keystroke, Role, SharedString, Stateful, Toggled,
+    App, Div, ElementId, FontWeight, Hsla, Keystroke, Rgba, Role, SharedString, Stateful, Toggled,
     Window, div, prelude::*, px, rgb, rgb_to_hsla, rgba,
 };
 use gpui_icons::LucideIcon;
 use gpui_kit::component::avatar::Avatar;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::progress::Progress;
+use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{Icon, Sizable as _, Size, Theme, ThemeMode};
@@ -96,6 +98,50 @@ pub fn progress_bar(id: impl Into<ElementId>, fraction: f32) -> Progress {
         .with_size(Size::Small)
         .color(opaque(theme::accent_soft()))
         .value(fraction * 100.0)
+}
+
+/// A rotating loading indicator, on the kit's `Spinner`.
+///
+/// Replaces `animation::spinner::spinner`. The kit owns the rotation and its
+/// reduced-motion handling; the glyph stays Lucide's `LoaderCircle` and the
+/// caller keeps its own size and colour.
+#[must_use]
+pub fn spinner(size: f32, color: Rgba) -> Spinner {
+    Spinner::new()
+        .icon(icon(LucideIcon::LoaderCircle))
+        .with_size(Size::Size(px(size)))
+        .color(rgb_to_hsla(color))
+}
+
+/// A poster-sized loading placeholder, on the kit's `Skeleton`.
+///
+/// Replaces `components::artwork_skeleton`. The kit pulses the block; the app
+/// keeps the glass fill and hairline border it uses over artwork.
+#[must_use]
+pub fn artwork_skeleton(width: f32, height: f32, radius: f32) -> Skeleton {
+    Skeleton::new()
+        .w(px(width))
+        .h(px(height))
+        .rounded(px(radius))
+        .bg(rgba(theme::control_glass_strong()))
+        .border_1()
+        .border_color(rgba(theme::text_alpha(0x24)))
+}
+
+/// A text-line loading placeholder, on the kit's `Skeleton`.
+///
+/// Replaces Discover's `skeleton_block`: the same flat `elevated` fill, sized
+/// by the caller and pulsed by the kit.
+#[must_use]
+pub fn skeleton_line(width: Option<f32>, height: f32, radius: f32) -> Skeleton {
+    let block = Skeleton::new()
+        .h(px(height))
+        .rounded(px(radius))
+        .bg(rgb(theme::elevated()));
+    match width {
+        Some(width) => block.w(px(width)),
+        None => block.w_full(),
+    }
 }
 
 /// One keycap, on the kit's `Kbd`.

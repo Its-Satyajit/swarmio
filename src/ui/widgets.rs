@@ -842,13 +842,8 @@ fn button_with_loading_variant(
     variant: ButtonVariant,
 ) -> Stateful<Div> {
     let id = id.into();
-    let id_string = id.to_string();
     let leading = if loading {
-        crate::ui::animation::spinner::spinner(
-            format!("{id_string}.spinner"),
-            15.0,
-            rgb(button_fg(variant)),
-        )
+        crate::ui::kit::spinner(15.0, rgb(button_fg(variant))).into_any_element()
     } else {
         icon(icon_kind)
             .size(px(15.0))
