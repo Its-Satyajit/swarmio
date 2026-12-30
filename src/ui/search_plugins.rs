@@ -4,7 +4,7 @@ use crate::core::state::{PluginTestState, Screen, format_date};
 use crate::search::Reliability;
 use crate::search::reliability::MIN_TRUSTED_SAMPLES;
 use crate::ui::components;
-use crate::ui::kit::{icon, progress_bar, status_pill, switch};
+use crate::ui::kit::{icon, progress_bar, status_pill, switch, tooltip_text};
 use crate::ui::layout;
 use crate::ui::search::{
     PLUGIN_SOURCE_NOTE, PYTHON_DOWNLOAD_URL, PYTHON_SETUP_BODY, PYTHON_SETUP_TITLE,
@@ -13,7 +13,7 @@ use crate::ui::search::{
 use crate::ui::theme;
 use crate::ui::widgets::{
     button_with_icon, button_with_loading_icon, danger_button_with_icon, empty_state,
-    ghost_button_with_icon, tooltip_text,
+    ghost_button_with_icon,
 };
 use gpui::{
     AnyElement, Context, FontWeight, Role, Toggled, Window, div, prelude::*, px, relative, rgb,

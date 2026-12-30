@@ -9,10 +9,10 @@ use crate::search::organize::content_categories;
 use crate::search::{DiscoverSummary, InstalledPlugin};
 use crate::ui::components;
 use crate::ui::discover_card::render_discover_skeleton_row;
-use crate::ui::kit::icon;
+use crate::ui::kit::{icon, tooltip_text};
 use crate::ui::layout;
 use crate::ui::theme;
-use crate::ui::widgets::{button_with_icon, tooltip_text};
+use crate::ui::widgets::button_with_icon;
 use gpui::{
     AnyElement, Context, FontWeight, Role, ScrollHandle, ScrollWheelEvent, Stateful, Window, div,
     linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba, size,

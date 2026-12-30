@@ -6,9 +6,9 @@ code it would replace.
 
 Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
 (`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`, `kbd`,
-`artwork_skeleton`, `skeleton_line`, `spinner`) for Icon, Tag, Badge (the
-Downloads state pills and the plugin trust pill), Progress, Switch, Avatar,
-Kbd, Skeleton and Spinner.
+`artwork_skeleton`, `skeleton_line`, `spinner`, `tooltip_text`) for Icon, Tag,
+Badge (the Downloads state pills and the plugin trust pill), Progress, Switch,
+Avatar, Kbd, Skeleton, Spinner and Tooltip.
 
 ## What the kit offers
 
@@ -111,7 +111,7 @@ its own ticket). Effort is S/M/L.
 | 28 | Tag | `widgets.rs:1428` `chip` — plugin categories, Discover filters — **done** (`kit::chip`) | replace | S |
 | 29 | TextView | — (no markdown/HTML in the UI; About text is plain) | skip | — |
 | 30 | Toggle | active state of `segmented_option` / `underline_tab` | replace | S |
-| 31 | Tooltip | `widgets.rs:85` `tooltip_text` (~30 call sites) | wrap | S |
+| 31 | Tooltip | `widgets.rs:85` `tooltip_text` (~50 call sites) — **done** (`kit::tooltip_text` on the kit `Tooltip`; `widgets::TooltipBubble` deleted) | wrap | S |
 
 ### Form — 12
 
@@ -219,15 +219,24 @@ its own ticket). Effort is S/M/L.
   key and takes no id, so the seven call sites dropped the argument. The glyph
   stays Lucide's `LoaderCircle` and the colour stays the caller's.
 
+- **Alert and Notification cannot be wrapped as they stand.** The kit's
+  `Alert` owns its close button — a fixed `.id("close")` with no debug selector
+  and no way to pass one in — and, not being a `ParentElement`, it takes no
+  children either. The app's toast has to keep `notification.dismiss`
+  (clicked in `tests/debug_ui.rs`) and its tinted icon medallion, so
+  `notification_card` in `app.rs` stays hand-built until the kit exposes a
+  close id or accepts children. Inline field errors (`setting_row_with_error`)
+  are one right-aligned red line, not an alert box, so they stay too.
+
 ## Suggested order
 
 1. ADR 0009, the `component` feature, the theme bridge and the `src/ui/kit.rs`
    wrappers — no visual change.
 2. The cheap `replace`s first: Badge, Tag, Progress, Switch, Kbd, Icon, Avatar,
    NumberInput, then Skeleton + Spinner, then Tooltip, Alert, Notification.
-   (Badge, Tag, Icon, Progress, Switch, Avatar, Kbd, Skeleton and Spinner are
-   done; NumberInput waits with `Input`. Next are Tooltip, Alert and
-   Notification.)
+   (Badge, Tag, Icon, Progress, Switch, Avatar, Kbd, Skeleton, Spinner and
+   Tooltip are done; NumberInput waits with `Input`. Alert and Notification are
+   blocked, see the notes below.)
 3. By screen: Settings (Settings, GroupBox, Form) → dialogs (Dialog, Popover)
    → menus (Menu, DropdownButton) → tabs (Tabs, Toggle) → Collapsible, Slider,
    Stepper, DescriptionList, Tree, DataTable.

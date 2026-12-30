@@ -13,8 +13,8 @@
 
 use crate::ui::theme;
 use gpui::{
-    App, Div, ElementId, FontWeight, Hsla, Keystroke, Rgba, Role, SharedString, Stateful, Toggled,
-    Window, div, prelude::*, px, rgb, rgb_to_hsla, rgba,
+    AnyView, App, Div, ElementId, FontWeight, Hsla, Keystroke, Rgba, Role, SharedString, Stateful,
+    Toggled, Window, div, prelude::*, px, rgb, rgb_to_hsla, rgba,
 };
 use gpui_icons::LucideIcon;
 use gpui_kit::component::avatar::Avatar;
@@ -24,6 +24,7 @@ use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, Sizable as _, Size, Theme, ThemeMode};
 
 /// One Lucide icon rendered through the kit's `Icon`.
@@ -98,6 +99,18 @@ pub fn progress_bar(id: impl Into<ElementId>, fraction: f32) -> Progress {
         .with_size(Size::Small)
         .color(opaque(theme::accent_soft()))
         .value(fraction * 100.0)
+}
+
+/// A hover tooltip, on the kit's `Tooltip`.
+///
+/// Replaces `widgets::tooltip_text` and keeps the same shape: a builder handed
+/// to gpui's `.tooltip(...)`, so the ~50 call sites only change where they
+/// import it from. The kit paints the bubble, its shadow and its type.
+pub fn tooltip_text(
+    label: impl Into<SharedString>,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let label: SharedString = label.into();
+    move |window, cx| Tooltip::new(label.clone()).build(window, cx)
 }
 
 /// A rotating loading indicator, on the kit's `Spinner`.

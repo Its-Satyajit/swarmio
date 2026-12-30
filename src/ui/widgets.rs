@@ -1,4 +1,4 @@
-use crate::ui::kit::{icon, progress_bar};
+use crate::ui::kit::{icon, progress_bar, tooltip_text};
 use crate::ui::theme;
 use gpui::{
     AnyElement, App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle,
@@ -55,38 +55,6 @@ pub struct TextInput {
     caret_on: bool,
     /// Focused-only blink loop; dropped on blur to stop ticking.
     blink_task: Option<Task<()>>,
-}
-
-struct TooltipBubble {
-    label: SharedString,
-}
-
-impl Render for TooltipBubble {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px(px(8.0))
-            .py(px(4.0))
-            .rounded_full()
-            .bg(rgb(theme::surface_elevated()))
-            .border_1()
-            .border_color(rgb(theme::border()))
-            .text_xs()
-            .text_color(rgb(theme::text()))
-            .child(self.label.clone())
-    }
-}
-
-/// Hover tooltip builder for icon-only controls and compact buttons.
-pub fn tooltip_text(
-    label: impl Into<SharedString>,
-) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
-    let label = label.into();
-    move |_window, cx| {
-        cx.new(|_| TooltipBubble {
-            label: label.clone(),
-        })
-        .into()
-    }
 }
 
 fn sanitize_single_line(text: &str, newline_separator: Option<char>) -> String {

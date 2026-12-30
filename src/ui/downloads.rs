@@ -2,12 +2,12 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::core::state::{TorrentStatus, TorrentView, format_bytes};
 use crate::ui::components;
-use crate::ui::kit::{chip, icon, status_pill};
+use crate::ui::kit::{chip, icon, status_pill, tooltip_text};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
     button_with_icon, danger_button_with_icon, empty_state, ghost_button_with_icon,
-    icon_only_button, primary_button_with_icon, tooltip_text,
+    icon_only_button, primary_button_with_icon,
 };
 use gpui::{AnyElement, Context, FontWeight, Pixels, Window, div, prelude::*, px, rgb, rgba, size};
 use gpui_icons::LucideIcon;

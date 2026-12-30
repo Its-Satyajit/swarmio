@@ -7,10 +7,10 @@ use crate::media::classify::{ConfidenceBand, confidence_band};
 use crate::search::DiscoverEntry;
 use crate::ui::components;
 use crate::ui::kit::icon;
+use crate::ui::kit::tooltip_text;
 use crate::ui::layout;
 use crate::ui::search::open_in_browser;
 use crate::ui::theme;
-use crate::ui::widgets::tooltip_text;
 use gpui::{AnyElement, Context, Div, FontWeight, Role, Stateful, div, prelude::*, px, rgb, rgba};
 use gpui_icons::LucideIcon;
 

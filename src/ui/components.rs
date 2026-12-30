@@ -6,8 +6,8 @@
 //! and uses GPUI's built-in Enter/Space keyboard click activation.
 
 use crate::ui::kit::icon;
+use crate::ui::kit::tooltip_text;
 use crate::ui::theme;
-use crate::ui::widgets::tooltip_text;
 use gpui::{
     AnyElement, FontWeight, ObjectFit, Role, SharedString, Stateful, Toggled, div,
     linear_color_stop, linear_gradient, prelude::*, px, relative, rgb, rgba,

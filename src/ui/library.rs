@@ -5,12 +5,10 @@ use crate::library::models::LibraryEntry;
 use crate::media::classify::VideoCategory;
 use crate::media::model::{MediaItem, MediaLibraryView, SeriesGroup};
 use crate::ui::components;
-use crate::ui::kit::{icon, progress_bar};
+use crate::ui::kit::{icon, progress_bar, tooltip_text};
 use crate::ui::layout;
 use crate::ui::theme;
-use crate::ui::widgets::{
-    button_with_icon, primary_button_with_icon, source_unavailable_label, tooltip_text,
-};
+use crate::ui::widgets::{button_with_icon, primary_button_with_icon, source_unavailable_label};
 use gpui::{
     AnyElement, Context, FontWeight, ObjectFit, Window, div, img, prelude::*, px, rgb, rgba, size,
 };

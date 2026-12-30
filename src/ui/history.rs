@@ -1,10 +1,11 @@
 use crate::app::{AppView, DestructiveAction};
 use crate::core::state::{HistoryEntry, Screen, format_human_date, format_time};
 use crate::ui::components;
+use crate::ui::kit::tooltip_text;
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
-    button_with_icon, danger_button_with_icon, empty_state, primary_button_with_icon, tooltip_text,
+    button_with_icon, danger_button_with_icon, empty_state, primary_button_with_icon,
 };
 use gpui::{
     AnyElement, Context, FontWeight, ObjectFit, Window, div, img, prelude::*, px, rgb, rgba, size,

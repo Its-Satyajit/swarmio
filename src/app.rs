@@ -2881,7 +2881,7 @@ impl AppView {
                         .size(px(14.0))
                         .text_color(rgb(theme::text_muted())),
                 )
-                .tooltip(widgets::tooltip_text("Dismiss notification"))
+                .tooltip(kit::tooltip_text("Dismiss notification"))
                 .on_click(cx.listener(|view, _, _, cx| {
                     view.dismiss_notification(cx);
                 })),
@@ -3027,7 +3027,7 @@ impl AppView {
             .rounded_full()
             .cursor_pointer()
             .hover(|style| style.bg(rgb(theme::surface_elevated())))
-            .tooltip(widgets::tooltip_text("Return to player"))
+            .tooltip(kit::tooltip_text("Return to player"))
             .child(
                 div()
                     .flex()
