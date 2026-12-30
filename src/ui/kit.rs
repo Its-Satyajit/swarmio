@@ -20,6 +20,7 @@ use gpui_icons::LucideIcon;
 use gpui_kit::base::Toggle;
 use gpui_kit::component::avatar::Avatar;
 use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::collapsible::Collapsible;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::skeleton::Skeleton;
@@ -101,6 +102,16 @@ pub fn progress_bar(id: impl Into<ElementId>, fraction: f32) -> Progress {
         .with_size(Size::Small)
         .color(opaque(theme::accent_soft()))
         .value(fraction * 100.0)
+}
+
+/// A collapsible region, on the kit's `Collapsible`.
+///
+/// Replaces the `if open { row = row.child(panel) }` pattern: the trigger stays
+/// a child of the region and the kit mounts the content only while it is open,
+/// so the panel's state and animation have one owner.
+#[must_use]
+pub fn collapsible(open: bool) -> Collapsible {
+    Collapsible::new().open(open)
 }
 
 /// An underline-style category/filter tab, on the kit's `Toggle`.

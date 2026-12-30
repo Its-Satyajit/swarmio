@@ -7,9 +7,10 @@ code it would replace.
 Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
 (`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`, `kbd`,
 `artwork_skeleton`, `skeleton_line`, `spinner`, `tooltip_text`, `checkbox`,
-`underline_tab`, `segmented_option`) for Icon, Tag, Badge (the Downloads state
-pills and the plugin trust pill), Progress, Switch, Avatar, Kbd, Skeleton,
-Spinner, Tooltip, Checkbox and Toggle.
+`underline_tab`, `segmented_option`, `collapsible`) for Icon, Tag, Badge (the
+Downloads state pills and the plugin trust pill), Progress, Switch, Avatar,
+Kbd, Skeleton, Spinner, Tooltip, Checkbox, Toggle and Collapsible (the plugin
+details strip only).
 
 ## What the kit offers
 
@@ -90,10 +91,10 @@ its own ticket). Effort is S/M/L.
 | 6 | Bubble | — (no chat) | skip | — |
 | 7 | Button | `widgets.rs` button family (default/primary/danger/ghost/icon/loading) | wrap | M |
 | 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) — **done** (`kit::checkbox` on the kit `Checkbox`, which takes the app's id and role itself) | extend | S |
-| 9 | Collapsible | plugin detail strip `search_plugins.rs:2010`, downloads options panel, torrent folder groups | replace | M |
+| 9 | Collapsible | plugin detail strip `search_plugins.rs:2010` — **done** through `kit::collapsible`; the downloads options panel and the torrent folder groups still gate their panel by hand | replace | M |
 | 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns | replace | M |
 | 11 | Icon | `widgets.rs` `icon()` over `gpui-icons` Lucide — **done** (`kit::icon`) | wrap (keep Lucide) | S |
-| 12 | Image | `img(path)` posters/thumbnails + `artwork_state` fallbacks | replace | M |
+| 12 | Image | `img(path)` posters/thumbnails + `artwork_state` fallbacks | **skip** — `gpui_ce_components` 0.3.0 ships no `Image` component | — |
 | 13 | Kbd | shortcut hints in the player's shortcut menu (`player/menus.rs` `shortcut_row`) — **done** (`kit::kbd`); the profile menu carries no shortcut hints | replace | S |
 | 14 | Label | plain text labels | skip | — |
 | 15 | Marker | — | skip | — |
@@ -107,7 +108,7 @@ its own ticket). Effort is S/M/L.
 | 23 | Skeleton | `components.rs:429` `artwork_skeleton`, Discover skeleton rows — **done** (`kit::artwork_skeleton`, `kit::skeleton_line`; both old helpers deleted) | replace | S |
 | 24 | Slider | player seek + volume `player_controls.rs` | replace | M |
 | 25 | Spinner | "Checking…", "Testing…", `widgets.rs:867` `button_with_loading_icon` — **done** (`kit::spinner`; `ui::animation::spinner` deleted) | replace | S |
-| 26 | Stepper | `downloads.rs:891` `priority_stepper` (queue priority 1–9) | replace | M |
+| 26 | Stepper | `downloads.rs:891` `priority_stepper` (queue priority 1–9) | **skip** — the kit's `Stepper` is a wizard step-progress bar, not a number control | — |
 | 27 | Switch | `components.rs:183` `switch` (5+ settings rows) — **done** (`kit::switch` on the kit `Switch`; the app's id, role, announced name and debug selector sit on a wrapper `div`, since the kit `Switch` takes none of them) | replace | S |
 | 28 | Tag | `widgets.rs:1428` `chip` — plugin categories, Discover filters — **done** (`kit::chip`) | replace | S |
 | 29 | TextView | — (no markdown/HTML in the UI; About text is plain) | skip | — |
@@ -243,6 +244,11 @@ its own ticket). Effort is S/M/L.
   name call `.accessibility_label(...)` on the returned toggle instead of
   `.aria_label(...)`. The kit's toggle brings focus, keyboard activation and
   the button role with it.
+
+- **Two catalogue entries have no counterpart in the crate.** `Image` and
+  `Stepper` are in the gpui-kit.com catalogue, but 0.3.0 has no `Image` module
+  and its `Stepper` is a step-progress wizard bar, not the numeric 1–9 queue
+  priority the Downloads row uses. Both are marked skip rather than migrated.
 
 ## Suggested order
 

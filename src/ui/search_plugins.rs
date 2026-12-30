@@ -5,7 +5,7 @@ use crate::search::Reliability;
 use crate::search::reliability::MIN_TRUSTED_SAMPLES;
 use crate::ui::components;
 use crate::ui::kit::{
-    checkbox, icon, progress_bar, segmented_option, status_pill, switch, tooltip_text,
+    checkbox, collapsible, icon, progress_bar, segmented_option, status_pill, switch, tooltip_text,
     underline_tab,
 };
 use crate::ui::layout;
@@ -2246,10 +2246,15 @@ impl AppView {
             .border_1()
             .border_color(rgba(theme::subtle_border()))
             .hover(|style| style.bg(rgba(theme::control_glass_strong())))
-            .child(header);
-        if !details_collapsed {
-            row = row.child(detail_strip);
-        }
+            .child(
+                collapsible(!details_collapsed)
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.0))
+                    .child(header)
+                    .content(detail_strip),
+            );
         if let Some(panel) = test_panel {
             row = row.child(panel);
         }
