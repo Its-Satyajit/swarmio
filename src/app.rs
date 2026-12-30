@@ -512,7 +512,7 @@ pub struct AppView {
     pub(crate) add_video_pending: Option<PendingAddVideo>,
     pub(crate) search_input: Entity<TextInput>,
     pub(crate) discover_source_filter: Entity<TextInput>,
-    pub(crate) library_search_input: Entity<TextInput>,
+    pub(crate) library_search_input: Entity<kit::InputState>,
     pub(crate) plugins_search_input: Entity<TextInput>,
     pub(crate) settings_search_input: Entity<TextInput>,
     pub(crate) plugin_url_input: Entity<TextInput>,
@@ -731,8 +731,7 @@ impl AppView {
                 .with_leading_icon(LucideIcon::Search)
         });
         let library_search_input = cx.new(|cx| {
-            TextInput::new(cx, "library.search_input", "Search your library...")
-                .with_leading_icon(LucideIcon::Search)
+            kit::InputState::new(window, cx).placeholder("Search your library...")
         });
         let plugins_search_input = cx.new(|cx| {
             TextInput::new(cx, "plugins.search_input", "Search plugins...")

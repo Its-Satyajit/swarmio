@@ -39,6 +39,54 @@ use gpui_kit::component::{Icon, Sizable as _, Size, Theme, ThemeMode};
 /// The kit's window root, re-exported so the app names one type.
 pub use gpui_kit::base::Root;
 
+/// The kit's text input and its state, re-exported through the one door.
+pub use gpui_kit::component::input::{Input, InputState};
+
+/// A search field the way this app draws them: the glass pill, the leading
+/// magnifier and the app's 34px control height.
+///
+/// The kit's `Input` writes no accessibility author id (`gpui_ce_components`
+/// keeps `accessibility_id` source-compatible and drops it), so the app's id,
+/// role, label and current value live on a wrapper `div` that tracks the
+/// input's own focus handle: the bridge focuses that node and the keystrokes
+/// still land in the kit input.
+pub fn input(
+    state: &Entity<InputState>,
+    id: &'static str,
+    placeholder: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
+    use gpui::Focusable as _;
+    let focus = state.read(cx).focus_handle(cx);
+    let value = state.read(cx).value();
+    let click_focus = focus.clone();
+    div()
+        .id(id)
+        .role(Role::TextInput)
+        .aria_label(placeholder)
+        .aria_placeholder(placeholder)
+        .aria_value(value)
+        .accessibility_id(id)
+        .debug_selector(move || id.to_owned())
+        .track_focus(&focus)
+        .w_full()
+        .on_click(move |_, window, cx| window.focus(&click_focus, cx))
+        .child(
+            Input::new(state)
+                .prefix(icon(LucideIcon::Search).size(px(15.0)).text_color(rgb(theme::text_muted())))
+                .appearance(false)
+                .bordered(false)
+                .h(px(34.0))
+                .w_full()
+                .px(px(12.0))
+                .rounded_full()
+                .border_1()
+                .border_color(rgba(theme::text_alpha(0x1F)))
+                .bg(rgba(theme::control_glass()))
+                .backdrop_blur(px(12.0)),
+        )
+}
+
 /// The kit's group box, re-exported so a section shell comes through the one
 /// door. Its normal variant draws no surface of its own, so the app keeps the
 /// glass card in `content_style` and only the title/content split comes from

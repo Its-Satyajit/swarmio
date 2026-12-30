@@ -120,7 +120,7 @@ its own ticket). Effort is S/M/L.
 
 | # | Component | App counterpart today | Verdict | Effort |
 |---|---|---|---|---|
-| 32 | Input | `widgets.rs:33` `TextInput` (1.5k lines, IME/selection/paste) | ticket | L |
+| 32 | Input | `widgets.rs:33` `TextInput` (1.5k lines, IME/selection/paste) — **started**: `library.search_input` is on the kit `Input` through `kit::input`; the other 19 fields follow the recipe in ticket 05 | in progress | L |
 | 33 | Textarea | — (no multiline field exists) | skip | — |
 | 34 | Editor | — (no code editing) | skip | — |
 | 35 | Select | library sort, downloads filter, Discover sort (chips today); the kit's `Select` is a popup in the overlay layer — see the harness note | blocked | M |
@@ -303,6 +303,14 @@ hand-built pieces left. Three more are real work and want their own tickets:
   single frame`. Deferring the focus to after the frame (`window.defer`) fixes
   it, and both the Escape key context and the "initial focus on Cancel"
   assertion still hold.
+
+- **A kit `Input` needs a wrapper that shares its focus handle, not just an
+  id.** The kit drops the accessibility author id entirely (its own test
+  asserts `author_id` is `None`), so `kit::input` puts the app's id, role,
+  label and *current value* on a `div` that tracks
+  `InputState::focus_handle(cx)`. The bridge's `focus_element` then focuses
+  that node and the keystrokes reach the kit input — the pilot is
+  `library.search_input`.
 
 - **A kit `Button` needs an outer wrapper.** Its `accessibility_id(...)`
   builder is a no-op in gpui-ce 0.3.0 ("no longer exposes an

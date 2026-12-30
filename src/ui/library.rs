@@ -5,7 +5,7 @@ use crate::library::models::LibraryEntry;
 use crate::media::classify::VideoCategory;
 use crate::media::model::{MediaItem, MediaLibraryView, SeriesGroup};
 use crate::ui::components;
-use crate::ui::kit::{icon, progress_bar, segmented_option, tooltip_text, underline_tab};
+use crate::ui::kit::{icon, input, progress_bar, segmented_option, tooltip_text, underline_tab};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{button_with_icon, primary_button_with_icon, source_unavailable_label};
@@ -242,6 +242,16 @@ fn filtered_media_view(
 }
 
 impl AppView {
+    /// The library search field, on the kit's `Input`.
+    fn library_search_field(&self, cx: &gpui::App) -> impl IntoElement {
+        input(
+            &self.library_search_input,
+            "library.search_input",
+            "Search your library...",
+            cx,
+        )
+    }
+
     pub(crate) fn render_library(
         &mut self,
         window: &mut Window,
@@ -257,7 +267,7 @@ impl AppView {
         let query = self
             .library_search_input
             .read(cx)
-            .text()
+            .value()
             .trim()
             .to_lowercase();
 
@@ -346,7 +356,7 @@ impl AppView {
             ));
 
         if compact {
-            content = content.child(div().w_full().child(self.library_search_input.clone()));
+            content = content.child(div().w_full().child(self.library_search_field(cx)));
         }
 
         // Toolbar row 1: category tabs on the left, library search and the
@@ -386,7 +396,7 @@ impl AppView {
                     .items_center()
                     .gap_2()
                     .flex_shrink_0()
-                    .child(div().w(px(240.0)).child(self.library_search_input.clone()))
+                    .child(div().w(px(240.0)).child(self.library_search_field(cx)))
                     .child(view_toggle),
             );
         }
