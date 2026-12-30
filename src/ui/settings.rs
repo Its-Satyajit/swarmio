@@ -4,12 +4,13 @@ use crate::media::providers::{KeyState, ProviderId, ProviderStatus};
 use crate::ui::components;
 use crate::ui::kit::ScrollableElement as _;
 use crate::ui::kit::{
-    GroupBox, avatar, chip, input, switch, text_field, tooltip_text, underline_tab,
+    GroupBox, InputState, avatar, chip, input, masked_field, switch, text_field, tooltip_text,
+    underline_tab,
 };
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
-    TextInput, button, button_with_icon, button_with_loading_icon, danger_button_with_icon,
+    button, button_with_icon, button_with_loading_icon, danger_button_with_icon,
     primary_button_with_icon,
 };
 use gpui::{
@@ -500,10 +501,25 @@ fn status_text(id: &'static str, text: String, color: u32) -> AnyElement {
         .into_any_element()
 }
 
+/// The key field's id and placeholder for a provider that takes one.
+fn provider_key_field(provider: ProviderId) -> (&'static str, &'static str) {
+    match provider {
+        ProviderId::Tmdb => (
+            "settings.provider.tmdb.key_input",
+            provider.key_placeholder(),
+        ),
+        ProviderId::Omdb => (
+            "settings.provider.omdb.key_input",
+            provider.key_placeholder(),
+        ),
+        _ => ("settings.provider.key_input", provider.key_placeholder()),
+    }
+}
+
 fn provider_row(
     provider: ProviderId,
     status: &ProviderStatus,
-    input: Option<gpui::Entity<TextInput>>,
+    input: Option<gpui::Entity<InputState>>,
     testing: bool,
     cx: &mut Context<AppView>,
 ) -> AnyElement {
@@ -513,14 +529,22 @@ fn provider_row(
     let mut controls = div().flex().items_center().justify_end().gap_2();
     if provider.requires_key() {
         if let Some(input) = input {
-            controls = controls.child(div().w(px(180.0)).child(input));
+            let (key_id, placeholder) = provider_key_field(provider);
+            controls = controls.child(div().w(px(180.0)).child(masked_field(
+                &input,
+                key_id,
+                placeholder,
+                cx,
+            )));
         }
         controls = controls
             .child(button_with_icon(
                 save_id,
                 "Save",
                 LucideIcon::Save,
-                cx.listener(move |view, _, _, cx| view.save_provider_key(provider, cx)),
+                cx.listener(move |view, _, window, cx| {
+                    view.save_provider_key(provider, window, cx);
+                }),
             ))
             .child(button_with_icon(
                 test_id,

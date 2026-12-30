@@ -67,6 +67,46 @@ pub fn input(
     )
 }
 
+/// A masked field (API keys): the kit input in password mode, and the app's
+/// accessibility value mirrors bullets so the secret never enters the tree.
+pub fn masked_field(
+    state: &Entity<InputState>,
+    id: &'static str,
+    placeholder: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
+    use gpui::Focusable as _;
+    let focus = state.read(cx).focus_handle(cx);
+    let value = state.read(cx).value();
+    let masked = "\u{2022}".repeat(value.chars().count());
+    let click_focus = focus.clone();
+    div()
+        .id(id)
+        .role(Role::TextInput)
+        .aria_label(placeholder)
+        .aria_placeholder(placeholder)
+        .aria_value(masked)
+        .accessibility_id(id)
+        .debug_selector(move || id.to_owned())
+        .track_focus(&focus)
+        .w_full()
+        .on_click(move |_, window, cx| window.focus(&click_focus, cx))
+        .child(
+            Input::new(state)
+                .content_type(gpui_kit::component::input::InputContentType::Password)
+                .appearance(false)
+                .bordered(false)
+                .h(px(34.0))
+                .w_full()
+                .px(px(12.0))
+                .rounded_full()
+                .border_1()
+                .border_color(rgba(theme::text_alpha(0x1F)))
+                .bg(rgba(theme::control_glass()))
+                .backdrop_blur(px(12.0)),
+        )
+}
+
 /// A plain field in the app's glass pill: no leading icon.
 pub fn text_field(
     state: &Entity<InputState>,

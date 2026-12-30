@@ -432,7 +432,7 @@ impl DestructiveAction {
                     .execute(Command::MediaResetPoster { item_id });
             }
             Self::ClearProviderCache { .. } => view.coordinator.clear_provider_cache(),
-            Self::RemoveProviderKey { provider } => view.remove_provider_key(provider, cx),
+            Self::RemoveProviderKey { provider } => view.remove_provider_key(provider, window, cx),
             Self::RestoreBackup { path } => {
                 view.coordinator.execute(Command::BackupRestore { path });
             }
@@ -555,7 +555,7 @@ pub struct AppView {
     pub(crate) settings_pending_focus: Option<crate::ui::settings::SettingsField>,
     /// Masked API key inputs for third-party providers (never pre-filled).
     pub(crate) provider_key_inputs:
-        std::collections::HashMap<crate::media::providers::ProviderId, Entity<TextInput>>,
+        std::collections::HashMap<crate::media::providers::ProviderId, Entity<kit::InputState>>,
     pub(crate) settings_draft: AppSettings,
     pub(crate) is_fullscreen: bool,
     /// Explicit light/dark override; `None` follows the platform appearance.
@@ -866,13 +866,8 @@ impl AppView {
             if !provider.requires_key() {
                 continue;
             }
-            let id = match provider {
-                crate::media::providers::ProviderId::Tmdb => "settings.provider.tmdb.key_input",
-                crate::media::providers::ProviderId::Omdb => "settings.provider.omdb.key_input",
-                _ => continue,
-            };
-            let input =
-                cx.new(|cx| TextInput::new(cx, id, provider.key_placeholder()).with_masked());
+            let input = cx
+                .new(|cx| kit::InputState::new(window, cx).placeholder(provider.key_placeholder()));
             provider_key_inputs.insert(provider, input);
         }
 
@@ -2722,6 +2717,7 @@ cx.listener(|view, _, _, cx| {
     pub(crate) fn save_provider_key(
         &mut self,
         provider: crate::media::providers::ProviderId,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !provider.requires_key() {
@@ -2730,9 +2726,9 @@ cx.listener(|view, _, _, cx| {
         let Some(input) = self.provider_key_inputs.get(&provider).cloned() else {
             return;
         };
-        let key = input.read(cx).text().to_owned();
+        let key = input.read(cx).value();
         if self.coordinator.set_provider_key(provider, &key) {
-            input.update(cx, |input, cx| input.set_text("", cx));
+            input.update(cx, |input, cx| input.set_value("", window, cx));
         }
         cx.notify();
     }
@@ -2748,7 +2744,7 @@ cx.listener(|view, _, _, cx| {
             let typed = self
                 .provider_key_inputs
                 .get(&provider)
-                .map_or_default(|input| input.read(cx).text().trim().to_owned());
+                .map_or_default(|input| input.read(cx).value().trim().to_owned());
             if typed.is_empty() { None } else { Some(typed) }
         } else {
             None
@@ -2770,13 +2766,14 @@ cx.listener(|view, _, _, cx| {
     pub(crate) fn remove_provider_key(
         &mut self,
         provider: crate::media::providers::ProviderId,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !provider.requires_key() {
             return;
         }
         if let Some(input) = self.provider_key_inputs.get(&provider).cloned() {
-            input.update(cx, |input, cx| input.set_text("", cx));
+            input.update(cx, |input, cx| input.set_value("", window, cx));
         }
         self.coordinator.remove_provider_key(provider);
         cx.notify();
