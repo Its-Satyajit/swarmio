@@ -17,6 +17,7 @@ use gpui::{
     prelude::*, px, rgb, rgb_to_hsla, rgba,
 };
 use gpui_icons::LucideIcon;
+use gpui_kit::component::avatar::Avatar;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
@@ -94,6 +95,22 @@ pub fn progress_bar(id: impl Into<ElementId>, fraction: f32) -> Progress {
         .with_size(Size::Small)
         .color(opaque(theme::accent_soft()))
         .value(fraction * 100.0)
+}
+
+/// A circular avatar, on the kit's `Avatar`.
+///
+/// Replaces the hand-built circle in Settings → About: the contributor's
+/// picture when there is one, otherwise their initials on a tint the kit picks
+/// from the name, so the same person always gets the same colour.
+#[must_use]
+pub fn avatar(image: Option<std::path::PathBuf>, name: &str, size: f32) -> Avatar {
+    let avatar = Avatar::new()
+        .name(name.to_owned())
+        .with_size(Size::Size(px(size)));
+    match image {
+        Some(path) => avatar.src(path),
+        None => avatar,
+    }
 }
 
 /// An on/off switch, on the kit's `Switch`.

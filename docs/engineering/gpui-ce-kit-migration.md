@@ -5,8 +5,9 @@ are implemented; everything else is a proposal with a file reference to the
 code it would replace.
 
 Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
-(`icon`, `chip`, `status_pill`, `progress_bar`, `switch`) for Icon, Tag, Badge
-(the Downloads state pills and the plugin trust pill), Progress and Switch.
+(`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`) for Icon,
+Tag, Badge (the Downloads state pills and the plugin trust pill), Progress,
+Switch and Avatar.
 
 ## What the kit offers
 
@@ -82,7 +83,7 @@ its own ticket). Effort is S/M/L.
 | 1 | Accordion | — (the app only ever expands one panel at a time) | skip | — |
 | 2 | Alert | error/notice line: `state.notification`, `coordinator.rs:1009` | replace | S |
 | 3 | Attachment | — (no file attachments in the UI) | skip | — |
-| 4 | Avatar | Settings → About contributor avatars (`settings.rs`, hand-built circle) | replace | S |
+| 4 | Avatar | Settings → About contributor avatars (`settings.rs`, hand-built circle) — **done** (`kit::avatar`) | replace | S |
 | 5 | Badge | status pills: `downloads.rs:180` `status_badge`, plugin trust pill — **done** through `kit::status_pill` (kit `Tag`); the media-card overlays in `components.rs` still hand-rolled | replace | S |
 | 6 | Bubble | — (no chat) | skip | — |
 | 7 | Button | `widgets.rs` button family (default/primary/danger/ghost/icon/loading) | wrap | M |
@@ -205,14 +206,20 @@ its own ticket). Effort is S/M/L.
   content and stays green whatever the components do. Check the visual result
   by running the app before trusting a green gate for a UI change.
 
+- **NumberInput waits for Input.** The kit's `NumberInput` is built on its
+  `Input`, so moving the Settings numbers (max concurrent downloads, folder
+  cap, speed limits) onto it means moving those rows off `TextInput` and
+  rewriting their inline validation — the same work as the `Input` row, which
+  is scheduled last.
+
 ## Suggested order
 
 1. ADR 0009, the `component` feature, the theme bridge and the `src/ui/kit.rs`
    wrappers — no visual change.
 2. The cheap `replace`s first: Badge, Tag, Progress, Switch, Kbd, Icon, Avatar,
    NumberInput, then Skeleton + Spinner, then Tooltip, Alert, Notification.
-   (Badge, Tag, Icon, Progress and Switch are done; Kbd, Avatar and
-   NumberInput are next.)
+   (Badge, Tag, Icon, Progress, Switch and Avatar are done; Kbd is next,
+   NumberInput with `Input`.)
 3. By screen: Settings (Settings, GroupBox, Form) → dialogs (Dialog, Popover)
    → menus (Menu, DropdownButton) → tabs (Tabs, Toggle) → Collapsible, Slider,
    Stepper, DescriptionList, Tree, DataTable.

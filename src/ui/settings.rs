@@ -2,7 +2,7 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::media::providers::{KeyState, ProviderId, ProviderStatus};
 use crate::ui::components;
-use crate::ui::kit::{chip, switch};
+use crate::ui::kit::{avatar, chip, switch};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -10,8 +10,8 @@ use crate::ui::widgets::{
     primary_button_with_icon, tooltip_text,
 };
 use gpui::{
-    AnyElement, Context, FontWeight, ObjectFit, PathPromptOptions, Role, ScrollAnchor, Toggled,
-    Window, div, img, list, prelude::*, px, rgb, rgba,
+    AnyElement, Context, FontWeight, PathPromptOptions, Role, ScrollAnchor, Toggled, Window, div,
+    list, prelude::*, px, rgb, rgba,
 };
 use gpui_icons::LucideIcon;
 
@@ -2613,34 +2613,6 @@ impl AppView {
                         "contributions"
                     }
                 );
-                let avatar: AnyElement = if let Some(path) = &contributor.avatar_path {
-                    img(path.clone())
-                        .size(px(32.0))
-                        .rounded_full()
-                        .object_fit(ObjectFit::Cover)
-                        .into_any_element()
-                } else {
-                    div()
-                        .size(px(32.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .bg(rgb(theme::selected_bg()))
-                        .text_xs()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::accent_soft()))
-                        .child(
-                            contributor
-                                .login
-                                .chars()
-                                .next()
-                                .unwrap_or('?')
-                                .to_uppercase()
-                                .collect::<String>(),
-                        )
-                        .into_any_element()
-                };
                 contributor_avatars = contributor_avatars.child(
                     div()
                         .id(id)
@@ -2648,12 +2620,12 @@ impl AppView {
                         .aria_label(aria)
                         .accessibility_id(accessibility_id)
                         .debug_selector(move || debug_id)
-                        .size(px(34.0))
                         .rounded_full()
-                        .overflow_hidden()
-                        .border_1()
-                        .border_color(rgba(theme::subtle_border()))
-                        .child(avatar)
+                        .child(avatar(
+                            contributor.avatar_path.clone(),
+                            &contributor.login,
+                            32.0,
+                        ))
                         .tooltip(tooltip_text(tooltip)),
                 );
             }
