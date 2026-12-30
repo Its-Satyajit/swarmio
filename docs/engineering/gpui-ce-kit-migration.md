@@ -311,6 +311,15 @@ harness blocker and three out-of-scope items:
 - **Masked fields mirror bullets.** The kit hides the value in password mode
   but the app's wrapper sets `aria_value` itself, so `kit::masked_field` writes
   `•` × character count and sets `InputContentType::Password`.
+- **A kit `Scrollable` inside the kit's dialog layer swallows every click.**
+  The URL list in the plugin trust dialog wrapped its rows in
+  `overflow_y_scrollbar`; the scroll wrapper's `size_full()` pushed the panel's
+  content past the dialog's reported bounds and the bridge then found the
+  button's accessibility node but never reached its handler. Plain gpui
+  `overflow_y_scroll` inside the dialog is fine. That was the whole "dialog
+  blocker" — the layer, the listener wrapper and the node ids were all
+  innocent.
+
 - **A kit `Input` needs a wrapper that shares its focus handle, not just an
   id.** The kit drops the accessibility author id entirely (its own test
   asserts `author_id` is `None`), so `kit::input` puts the app's id, role,
