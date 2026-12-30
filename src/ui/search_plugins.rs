@@ -4,7 +4,7 @@ use crate::core::state::{PluginTestState, Screen, format_date};
 use crate::search::Reliability;
 use crate::search::reliability::MIN_TRUSTED_SAMPLES;
 use crate::ui::components;
-use crate::ui::kit::{icon, progress_bar, status_pill, switch, tooltip_text};
+use crate::ui::kit::{checkbox, icon, progress_bar, status_pill, switch, tooltip_text};
 use crate::ui::layout;
 use crate::ui::search::{
     PLUGIN_SOURCE_NOTE, PYTHON_DOWNLOAD_URL, PYTHON_SETUP_BODY, PYTHON_SETUP_TITLE,
@@ -464,41 +464,27 @@ fn render_plugin_test(engine: &str, test: &PluginTestState) -> AnyElement {
 
 /// Checkbox used by plugin list rows to add/remove a plugin from the bulk
 /// selection. Selection is keyed by engine and survives query/filter changes.
-fn selection_checkbox(engine: &str, name: &str, checked: bool) -> gpui::Stateful<gpui::Div> {
-    let id = format!("plugins.{engine}.select");
-    let debug_id = id.clone();
-    let box_el = div()
-        .id(id.clone())
-        .role(Role::CheckBox)
-        .aria_label(format!("Select {name}"))
-        .aria_toggled(Toggled::from(checked))
-        .accessibility_id(id)
-        .debug_selector(move || debug_id)
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(px(18.0))
-        .rounded(px(theme::RADIUS_SM))
-        .border_1()
-        .border_color(rgb(if checked {
-            theme::accent()
-        } else {
-            theme::border()
-        }))
-        .bg(rgb(if checked {
-            theme::accent()
-        } else {
-            theme::surface()
-        }))
-        .cursor_pointer()
-        .when(checked, |el| {
-            el.child(
-                icon(LucideIcon::Check)
-                    .size(px(12.0))
-                    .text_color(rgb(theme::ink())),
-            )
-        });
-    components::focusable(box_el)
+fn selection_checkbox(
+    engine: &str,
+    name: &str,
+    checked: bool,
+    cx: &mut Context<AppView>,
+) -> gpui_kit::component::checkbox::Checkbox {
+    let view = cx.entity();
+    let select_engine = engine.to_owned();
+    checkbox(
+        format!("plugins.{engine}.select"),
+        format!("Select {name}"),
+        checked,
+        move |_window, cx| {
+            view.update(cx, |view, cx| {
+                if !view.plugins_selected.insert(select_engine.clone()) {
+                    view.plugins_selected.remove(&select_engine);
+                }
+                cx.notify();
+            });
+        },
+    )
 }
 
 /// Plugin list filter.
@@ -1674,7 +1660,6 @@ impl AppView {
         let engine_toggle = plugin.engine.clone();
         let engine_update = plugin.engine.clone();
         let engine_test = plugin.engine.clone();
-        let select_engine = plugin.engine.clone();
         let selected = self.plugins_selected.contains(&plugin.engine);
         let plugin_test = self
             .coordinator
@@ -1951,14 +1936,7 @@ impl AppView {
         let reliability_open = self.plugins_reliability_open.contains(&plugin.engine);
         let reliability_panel =
             render_reliability(&plugin.engine, reliability, reliability_open, cx);
-        let checkbox = selection_checkbox(&plugin.engine, &plugin.name, selected).on_click(
-            cx.listener(move |view, _, _, cx| {
-                if !view.plugins_selected.insert(select_engine.clone()) {
-                    view.plugins_selected.remove(&select_engine);
-                }
-                cx.notify();
-            }),
-        );
+        let checkbox = selection_checkbox(&plugin.engine, &plugin.name, selected, cx);
         let provider_icon = div()
             .flex()
             .items_center()

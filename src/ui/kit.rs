@@ -18,6 +18,7 @@ use gpui::{
 };
 use gpui_icons::LucideIcon;
 use gpui_kit::component::avatar::Avatar;
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::skeleton::Skeleton;
@@ -99,6 +100,30 @@ pub fn progress_bar(id: impl Into<ElementId>, fraction: f32) -> Progress {
         .with_size(Size::Small)
         .color(opaque(theme::accent_soft()))
         .value(fraction * 100.0)
+}
+
+/// A checkbox, on the kit's `Checkbox`.
+///
+/// Replaces the hand-built selection box in the plugin list. The kit accepts
+/// the app's id and carries the `CheckBox` role, the announced name and the
+/// toggled state itself, so the wrapper only forwards the debug selector and
+/// turns the caller's action into the kit's `on_change`.
+#[must_use]
+pub fn checkbox(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    checked: bool,
+    on_toggle: impl Fn(&mut Window, &mut App) + 'static,
+) -> Checkbox {
+    let id = id.into();
+    let id_string = id.to_string();
+    let debug_id = id_string.clone();
+    Checkbox::new(id)
+        .checked(checked)
+        .accessibility_label(label)
+        .on_change(move |_, window, cx| on_toggle(window, cx))
+        .accessibility_id(id_string)
+        .debug_selector(move || debug_id)
 }
 
 /// A hover tooltip, on the kit's `Tooltip`.

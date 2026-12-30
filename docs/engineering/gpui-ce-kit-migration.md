@@ -6,9 +6,9 @@ code it would replace.
 
 Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
 (`icon`, `chip`, `status_pill`, `progress_bar`, `switch`, `avatar`, `kbd`,
-`artwork_skeleton`, `skeleton_line`, `spinner`, `tooltip_text`) for Icon, Tag,
-Badge (the Downloads state pills and the plugin trust pill), Progress, Switch,
-Avatar, Kbd, Skeleton, Spinner and Tooltip.
+`artwork_skeleton`, `skeleton_line`, `spinner`, `tooltip_text`, `checkbox`)
+for Icon, Tag, Badge (the Downloads state pills and the plugin trust pill),
+Progress, Switch, Avatar, Kbd, Skeleton, Spinner, Tooltip and Checkbox.
 
 ## What the kit offers
 
@@ -88,7 +88,7 @@ its own ticket). Effort is S/M/L.
 | 5 | Badge | status pills: `downloads.rs:180` `status_badge`, plugin trust pill — **done** through `kit::status_pill` (kit `Tag`); the media-card overlays in `components.rs` still hand-rolled | replace | S |
 | 6 | Bubble | — (no chat) | skip | — |
 | 7 | Button | `widgets.rs` button family (default/primary/danger/ghost/icon/loading) | wrap | M |
-| 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) | extend | S |
+| 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) — **done** (`kit::checkbox` on the kit `Checkbox`, which takes the app's id and role itself) | extend | S |
 | 9 | Collapsible | plugin detail strip `search_plugins.rs:2010`, downloads options panel, torrent folder groups | replace | M |
 | 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns | replace | M |
 | 11 | Icon | `widgets.rs` `icon()` over `gpui-icons` Lucide — **done** (`kit::icon`) | wrap (keep Lucide) | S |
@@ -228,15 +228,22 @@ its own ticket). Effort is S/M/L.
   close id or accepts children. Inline field errors (`setting_row_with_error`)
   are one right-aligned red line, not an alert box, so they stay too.
 
+- **Dialog and Menu need the kit's `Root` first.** `window.open_dialog` goes
+  through `WindowState::update`, which panics with `ROOT_MISSING` unless the
+  kit's `Root` is in the window tree, and the popup menu is an `Entity` opened
+  through the same overlay machinery. Both are therefore blocked behind the
+  `Root` row (structural, L) — the app's inline dialogs and hand-built popups
+  stay until then.
+
 ## Suggested order
 
 1. ADR 0009, the `component` feature, the theme bridge and the `src/ui/kit.rs`
    wrappers — no visual change.
 2. The cheap `replace`s first: Badge, Tag, Progress, Switch, Kbd, Icon, Avatar,
    NumberInput, then Skeleton + Spinner, then Tooltip, Alert, Notification.
-   (Badge, Tag, Icon, Progress, Switch, Avatar, Kbd, Skeleton, Spinner and
-   Tooltip are done; NumberInput waits with `Input`. Alert and Notification are
-   blocked, see the notes below.)
+   (Badge, Tag, Icon, Progress, Switch, Avatar, Kbd, Skeleton, Spinner,
+   Tooltip and Checkbox are done; NumberInput waits with `Input`. Alert,
+   Notification, Dialog and Menu are blocked, see the notes below.)
 3. By screen: Settings (Settings, GroupBox, Form) → dialogs (Dialog, Popover)
    → menus (Menu, DropdownButton) → tabs (Tabs, Toggle) → Collapsible, Slider,
    Stepper, DescriptionList, Tree, DataTable.
