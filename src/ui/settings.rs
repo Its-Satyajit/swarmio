@@ -3,7 +3,7 @@ use crate::core::commands::Command;
 use crate::media::providers::{KeyState, ProviderId, ProviderStatus};
 use crate::ui::components;
 use crate::ui::kit::ScrollableElement as _;
-use crate::ui::kit::{avatar, chip, switch, tooltip_text, underline_tab};
+use crate::ui::kit::{GroupBox, avatar, chip, switch, tooltip_text, underline_tab};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -267,48 +267,51 @@ fn section_panel(
     description: &'static str,
     rows: Vec<AnyElement>,
 ) -> AnyElement {
+    // The kit's `GroupBox` owns the title/content split; the glass card and the
+    // hairline between rows stay the app's, through its content style.
+    let mut card = div()
+        .px(px(16.0))
+        .py(px(1.0))
+        .gap(px(0.0))
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgba(theme::control_glass()))
+        .backdrop_blur(px(12.0))
+        .border_1()
+        .border_color(rgba(theme::subtle_border()));
+    let content_style = card.style().clone();
     div()
         .id(id)
         .role(Role::Group)
         .aria_label(title)
         .accessibility_id(id)
         .debug_selector(move || id.to_owned())
-        .flex()
-        .flex_col()
-        .gap(px(12.0))
         .w_full()
         .flex_shrink_0()
         .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(2.0))
-                .min_w_0()
-                .child(
+            GroupBox::new()
+                .w_full()
+                .gap(px(12.0))
+                .title(
                     div()
-                        .text_size(px(theme::TYPE_SECTION_TITLE))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::text()))
-                        .child(title),
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(theme::TYPE_SECTION_TITLE))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::text()))
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::TYPE_BODY_SMALL))
+                                .text_color(rgb(theme::text_muted()))
+                                .child(description),
+                        ),
                 )
-                .child(
-                    div()
-                        .text_size(px(theme::TYPE_BODY_SMALL))
-                        .text_color(rgb(theme::text_muted()))
-                        .child(description),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .px(px(16.0))
-                .py(px(1.0))
-                .rounded(px(theme::RADIUS_LG))
-                .bg(rgba(theme::control_glass()))
-                .backdrop_blur(px(12.0))
-                .border_1()
-                .border_color(rgba(theme::subtle_border()))
+                .content_style(content_style)
                 .children(rows.into_iter().enumerate().map(|(index, row)| {
                     div()
                         .when(index > 0, |el| {

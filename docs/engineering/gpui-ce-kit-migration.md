@@ -138,7 +138,7 @@ its own ticket). Effort is S/M/L.
 | # | Component | App counterpart today | Verdict | Effort |
 |---|---|---|---|---|
 | 44 | DescriptionList | — the metadata is a summary line and a progress card, not label/value rows | skip | — |
-| 45 | GroupBox | `settings.rs:262` `section_panel`, library section shells | replace | M |
+| 45 | GroupBox | `settings.rs:262` `section_panel` — **done** through `kit::GroupBox`: the kit owns the title/content split and the app's glass card stays in `content_style`; the library section shells keep their own header | **done** | M |
 | 46 | Root | app root + overlay layer in `app.rs` — **done**: the window's root view is the kit's `Root` (`kit::root`), which mounts the dialog, sheet and notification layers | structural | L |
 | 47 | Theme | `src/ui/theme.rs` (785 lines of tokens) | structural | L |
 | 48 | Dialog | add video `app.rs:2050`, plugin trust `app.rs:2325`, Discover filters `search.rs:1372`, media/series dialogs — **unblocked** by Root, not started | replace | M |

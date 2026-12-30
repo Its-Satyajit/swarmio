@@ -39,6 +39,12 @@ use gpui_kit::component::{Icon, Sizable as _, Size, Theme, ThemeMode};
 /// The kit's window root, re-exported so the app names one type.
 pub use gpui_kit::base::Root;
 
+/// The kit's group box, re-exported so a section shell comes through the one
+/// door. Its normal variant draws no surface of its own, so the app keeps the
+/// glass card in `content_style` and only the title/content split comes from
+/// the kit.
+pub use gpui_kit::component::group_box::GroupBox;
+
 /// Wrap the app's view in the kit's `Root`, the way a window is opened.
 ///
 /// The kit hangs its dialog, sheet and notification layers off this root
