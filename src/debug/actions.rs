@@ -4,7 +4,7 @@
 //! they exercise the same handlers as pointer and keyboard input.
 
 use crate::debug::protocol::BridgeError;
-use gpui::accesskit::{Action, NodeId, Role as AccessRole, TreeUpdate};
+use gpui::accesskit::{Action, NodeId, TreeUpdate};
 use gpui::{
     App, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     PlatformInput, Window, point, px,
@@ -55,6 +55,38 @@ fn lookup_node(window: &Window, element_id: &str) -> Result<(NodeId, String), Br
     Ok((node_id, role))
 }
 
+/// The first node in `root`'s subtree that can take an accessibility `Click`.
+///
+/// The app's components put the stable id on a wrapper `div` and the click
+/// handler on the kit control inside it, so the node the bridge looks up by id
+/// often has no action of its own — its child does. Depth-first, so the
+/// nearest clickable descendant wins.
+fn clickable_descendant(update: &TreeUpdate, root: NodeId) -> Option<NodeId> {
+    let node = |id: NodeId| {
+        update
+            .nodes
+            .iter()
+            .find(|(candidate, _)| *candidate == id)
+            .map(|(_, node)| node)
+    };
+    if node(root).is_some_and(|node| node.supports_action(Action::Click)) {
+        return Some(root);
+    }
+    let mut queue: std::collections::VecDeque<NodeId> = node(root)
+        .map(|node| node.children().iter().copied().collect())
+        .unwrap_or_default();
+    while let Some(id) = queue.pop_front() {
+        let Some(candidate) = node(id) else {
+            continue;
+        };
+        if candidate.supports_action(Action::Click) {
+            return Some(id);
+        }
+        queue.extend(candidate.children().iter().copied());
+    }
+    None
+}
+
 fn node_info(window: &Window, node_id: NodeId) -> Value {
     let update = window.a11y_tree();
     let node = update.and_then(|update| {
@@ -85,57 +117,40 @@ pub fn click_element(
     element_id: &str,
 ) -> Result<Value, BridgeError> {
     let (node_id, role) = lookup_node(window, element_id)?;
-    let supports_click = window
+    // An element with its own `on_click` exposes `Click`; the app's components
+    // put the stable id on a wrapper `div` and the handler on the kit control
+    // inside it, so the action goes to the nearest clickable descendant.
+    let action_node = window
         .a11y_tree()
-        .and_then(|update| {
-            update
-                .nodes
-                .iter()
-                .find(|(id, _)| *id == node_id)
-                .map(|(_, node)| node.supports_action(Action::Click))
-        })
-        .unwrap_or(false);
-    // A dialog panel drawn in a deferred layer does not receive the
-    // accessibility Click action, so anything inside one is clicked with real
-    // pointer events at its own bounds instead.
-    let target_bounds = window.a11y_node_bounds(node_id);
-    let in_dialog_bounds = target_bounds.filter(|target| {
-        let centre = target.center();
-        window.a11y_tree().is_some_and(|update| {
-            update.nodes.iter().any(|(id, node)| {
-                node.role() == AccessRole::Dialog
-                    && window
-                        .a11y_node_bounds(*id)
-                        .is_some_and(|dialog| dialog.contains(&centre))
-            })
-        })
-    });
-    if let Some(target) = in_dialog_bounds {
-        let centre = target.center();
-        let mut result = click_point(
-            window,
-            cx,
-            f64::from(centre.x.as_f32()),
-            f64::from(centre.y.as_f32()),
-        )?;
-        result["method"] = json!("pointer_events_in_dialog");
-        return Ok(result);
+        .and_then(|update| clickable_descendant(update, node_id));
+    if let Some(action_node) = action_node {
+        window.perform_a11y_action(action_node, Action::Click, None, cx);
+        return Ok(json!({
+            "action": "click",
+            "target": node_info(window, node_id),
+            "role": role,
+            "method": if action_node == node_id {
+                "a11y_click"
+            } else {
+                "a11y_click_descendant"
+            },
+        }));
     }
-    // Track elements with on_click listeners expose Click; elements with only
-    // pointer handlers can still be clicked via their bounds fallback below.
-    window.perform_a11y_action(node_id, Action::Click, None, cx);
-    if !supports_click && window.a11y_node_bounds(node_id).is_none() {
+    // Elements with only pointer handlers have no action at all: click their
+    // bounds with real pointer events instead.
+    let Some(target) = window.a11y_node_bounds(node_id) else {
         return Err(BridgeError::new(
             "element_not_actionable",
             format!("component '{element_id}' has no click action or bounds"),
         ));
-    }
-    Ok(json!({
-        "action": "click",
-        "target": node_info(window, node_id),
-        "role": role,
-        "method": "a11y_click",
-    }))
+    };
+    let centre = target.center();
+    click_point(
+        window,
+        cx,
+        f64::from(centre.x.as_f32()),
+        f64::from(centre.y.as_f32()),
+    )
 }
 
 /// Click at window coordinates (logical pixels), for canvas/video areas that
