@@ -1,10 +1,10 @@
-use crate::ui::kit::icon;
+use crate::ui::kit::{icon, progress_bar};
 use crate::ui::theme;
 use gpui::{
     AnyElement, App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle,
     FontWeight, IntoElement, ObjectFit, Pixels, Point, Render, Role, SharedString, Stateful,
-    Styled, Task, UTF16Selection, Window, actions, canvas, div, img, prelude::*, px, relative, rgb,
-    rgba, svg, utf8_to_utf16_offset, utf16_to_utf8_offset,
+    Styled, Task, UTF16Selection, Window, actions, canvas, div, img, prelude::*, px, rgb, rgba,
+    svg, utf8_to_utf16_offset, utf16_to_utf8_offset,
 };
 use std::time::Duration;
 
@@ -984,76 +984,6 @@ pub fn icon_only_button(
     crate::ui::animation::interactions::press_feedback(crate::ui::components::focusable(el))
 }
 
-/// Progress bar exposed as an accessibility node with a stable ID.
-#[must_use]
-pub fn accessible_progress_bar(
-    id: &'static str,
-    label: &'static str,
-    fraction: f32,
-    value: f64,
-    max: f64,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .role(Role::ProgressIndicator)
-        .aria_label(label)
-        .aria_numeric_value(value)
-        .aria_min_numeric_value(0.0)
-        .aria_max_numeric_value(max.max(0.0))
-        .accessibility_id(id)
-        .debug_selector(|| id.to_owned())
-        .w_full()
-        .child(progress_bar(fraction))
-}
-
-#[must_use]
-pub fn progress_bar(fraction: f32) -> impl IntoElement {
-    progress_bar_with_colors(
-        fraction,
-        rgb(theme::accent_soft()),
-        rgb(theme::surface_elevated()),
-    )
-}
-
-/// Progress bar drawn on top of artwork or video, where it keeps the fixed
-/// light media colors in both app appearances.
-#[must_use]
-pub fn progress_bar_on_media(fraction: f32) -> impl IntoElement {
-    progress_bar_with_colors(
-        fraction,
-        rgb(theme::MEDIA_ACCENT),
-        rgba(theme::media_alpha(0x40)),
-    )
-}
-
-fn progress_bar_with_colors(
-    fraction: f32,
-    fill_color: gpui::Rgba,
-    track_color: gpui::Rgba,
-) -> impl IntoElement {
-    let fraction = fraction.clamp(0.0, 1.0);
-    let fill = div()
-        .h_full()
-        .rounded_full()
-        .bg(fill_color)
-        .w(relative(fraction));
-    // A video that has only just started would otherwise render a sub-pixel
-    // sliver that looks identical to no progress at all.
-    let fill = if fraction > 0.0 {
-        fill.min_w(px(4.0))
-    } else {
-        fill
-    };
-    div()
-        .w_full()
-        .h(px(6.0))
-        .rounded_full()
-        .border_1()
-        .border_color(rgb(theme::border()))
-        .bg(track_color)
-        .child(fill)
-}
-
 /// Glass surface for floating chrome (menus, popovers, dialogs, top bar): the
 /// translucent fill from the theme plus a hairline border. Kept as a helper so
 /// the treatment stays identical everywhere and stays reversible.
@@ -1092,6 +1022,7 @@ pub fn media_card(
     let id = id.into();
     let id_string = id.to_string();
     let debug_id = id_string.clone();
+    let progress_id = format!("{id_string}.progress");
     let title = title.into();
     let card_label = title.to_string();
     let preview: AnyElement = match thumbnail {
@@ -1179,7 +1110,9 @@ pub fn media_card(
                         .truncate()
                         .child(subtitle.into()),
                 )
-                .when_some(progress, |el, fraction| el.child(progress_bar(fraction)))
+                .when_some(progress, |el, fraction| {
+                    el.child(progress_bar(progress_id, fraction))
+                })
                 .child(div().flex().flex_wrap().gap_2().mt_1().child(actions)),
         )
 }
@@ -1199,6 +1132,7 @@ pub fn poster_card(
     let id = id.into();
     let id_string = id.to_string();
     let debug_id = id_string.clone();
+    let progress_id = format!("{id_string}.progress");
     let title = title.into();
     let card_label = title.to_string();
     let preview: AnyElement = match poster {
@@ -1293,7 +1227,9 @@ pub fn poster_card(
                             .child(extra),
                     )
                 })
-                .when_some(progress, |el, fraction| el.child(progress_bar(fraction)))
+                .when_some(progress, |el, fraction| {
+                    el.child(progress_bar(progress_id, fraction))
+                })
                 .child(div().flex().flex_wrap().gap_2().mt_1().child(actions)),
         )
 }

@@ -5,12 +5,11 @@ use crate::library::models::LibraryEntry;
 use crate::media::classify::VideoCategory;
 use crate::media::model::{MediaItem, MediaLibraryView, SeriesGroup};
 use crate::ui::components;
-use crate::ui::kit::icon;
+use crate::ui::kit::{icon, progress_bar};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
-    button_with_icon, primary_button_with_icon, progress_bar, source_unavailable_label,
-    tooltip_text,
+    button_with_icon, primary_button_with_icon, source_unavailable_label, tooltip_text,
 };
 use gpui::{
     AnyElement, Context, FontWeight, ObjectFit, Window, div, img, prelude::*, px, rgb, rgba, size,
@@ -1421,6 +1420,7 @@ fn render_library_row(
     let id_string = id.to_string();
     let debug_id = id_string.clone();
     let status_debug_id = format!("{id_string}.status-badge");
+    let progress_id = format!("{id_string}.progress");
     let preview: AnyElement = match thumbnail {
         Some(path) => img(path)
             .size_full()
@@ -1528,7 +1528,12 @@ fn render_library_row(
                             .gap(px(10.0))
                             .w_full()
                             .pt(px(2.0))
-                            .child(div().flex_1().min_w_0().child(progress_bar(fraction)))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(progress_bar(progress_id, fraction)),
+                            )
                             .when_some(percent, |row, percent| {
                                 row.child(
                                     div()

@@ -1,8 +1,12 @@
 # Adopting the GPUI-CE kit's components
 
-Status: audit, 2026-12-29. Only the pieces marked **done** are implemented;
-everything else is a proposal with a file reference to the code it would
-replace.
+Status: audit, 2026-12-29; migration under way. Only the pieces marked **done**
+are implemented; everything else is a proposal with a file reference to the
+code it would replace.
+
+Done so far: ADR 0009, the theme bridge, and the wrappers in `src/ui/kit.rs`
+(`icon`, `chip`, `status_pill`, `progress_bar`) for Icon, Tag, Badge (the
+Downloads state pills and the plugin trust pill) and Progress.
 
 ## What the kit offers
 
@@ -79,13 +83,13 @@ its own ticket). Effort is S/M/L.
 | 2 | Alert | error/notice line: `state.notification`, `coordinator.rs:1009` | replace | S |
 | 3 | Attachment | — (no file attachments in the UI) | skip | — |
 | 4 | Avatar | Settings → About contributor avatars (`settings.rs`, hand-built circle) | replace | S |
-| 5 | Badge | status pills: `downloads.rs:180` `status_badge`, library state badge, plugin state badge | replace | S |
+| 5 | Badge | status pills: `downloads.rs:180` `status_badge`, plugin trust pill — **done** through `kit::status_pill` (kit `Tag`); the media-card overlays in `components.rs` still hand-rolled | replace | S |
 | 6 | Bubble | — (no chat) | skip | — |
 | 7 | Button | `widgets.rs` button family (default/primary/danger/ghost/icon/loading) | wrap | M |
 | 8 | Checkbox | plugin bulk select (`plugins_selected`, select-all bar) | extend | S |
 | 9 | Collapsible | plugin detail strip `search_plugins.rs:2010`, downloads options panel, torrent folder groups | replace | M |
 | 10 | DropdownButton | profile menu trigger `shell.rs:539`, sort/filter dropdowns | replace | M |
-| 11 | Icon | `widgets.rs` `icon()` over `gpui-icons` Lucide | wrap (keep Lucide) | S |
+| 11 | Icon | `widgets.rs` `icon()` over `gpui-icons` Lucide — **done** (`kit::icon`) | wrap (keep Lucide) | S |
 | 12 | Image | `img(path)` posters/thumbnails + `artwork_state` fallbacks | replace | M |
 | 13 | Kbd | shortcut hints in the profile menu and player chrome | replace | S |
 | 14 | Label | plain text labels | skip | — |
@@ -93,7 +97,7 @@ its own ticket). Effort is S/M/L.
 | 16 | Message | — | skip | — |
 | 17 | MessageScroller | — | skip | — |
 | 18 | Pagination | Discover "Show more" / reveal-on-scroll | optional | M |
-| 19 | Progress | `widgets.rs:1015` `progress_bar`, `accessible_progress_bar` | replace | S |
+| 19 | Progress | `widgets.rs:1015` `progress_bar`, `accessible_progress_bar` — **done** (`kit::progress_bar` on the kit `Progress`); the two dead helpers were deleted | replace | S |
 | 20 | Questionnaire | — | skip | — |
 | 21 | Radio | Settings → theme (System / Dark / Light) is a chip group | optional | S |
 | 22 | Rating | plugin reliability is a score with samples, not stars | skip | — |
@@ -102,7 +106,7 @@ its own ticket). Effort is S/M/L.
 | 25 | Spinner | "Checking…", "Testing…", `widgets.rs:867` `button_with_loading_icon` | replace | S |
 | 26 | Stepper | `downloads.rs:891` `priority_stepper` (queue priority 1–9) | replace | M |
 | 27 | Switch | `components.rs:183` `switch` (5+ settings rows) | replace | S |
-| 28 | Tag | `widgets.rs:1428` `chip` — plugin categories, Discover filters | replace | S |
+| 28 | Tag | `widgets.rs:1428` `chip` — plugin categories, Discover filters — **done** (`kit::chip`) | replace | S |
 | 29 | TextView | — (no markdown/HTML in the UI; About text is plain) | skip | — |
 | 30 | Toggle | active state of `segmented_option` / `underline_tab` | replace | S |
 | 31 | Tooltip | `widgets.rs:85` `tooltip_text` (~30 call sites) | wrap | S |
@@ -189,6 +193,8 @@ its own ticket). Effort is S/M/L.
    wrappers — no visual change.
 2. The cheap `replace`s first: Badge, Tag, Progress, Switch, Kbd, Icon, Avatar,
    NumberInput, then Skeleton + Spinner, then Tooltip, Alert, Notification.
+   (Badge, Tag, Icon and Progress are done; Switch, Kbd, Avatar and
+   NumberInput are next.)
 3. By screen: Settings (Settings, GroupBox, Form) → dialogs (Dialog, Popover)
    → menus (Menu, DropdownButton) → tabs (Tabs, Toggle) → Collapsible, Slider,
    Stepper, DescriptionList, Tree, DataTable.

@@ -2,11 +2,11 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::core::state::{TorrentFileEntry, TorrentStatus, TorrentView, format_bytes};
 use crate::torrent::files::{FileTreeRow, file_risk, flatten_file_tree, folder_contains};
-use crate::ui::kit::icon;
+use crate::ui::kit::{icon, progress_bar};
 use crate::ui::theme;
 use crate::ui::widgets::{
     button, button_with_icon, card, danger_button_with_icon, ghost_button, ghost_button_with_icon,
-    primary_button_with_icon, progress_bar, section_header, tooltip_text,
+    primary_button_with_icon, section_header, tooltip_text,
 };
 use gpui::{AnyElement, Context, FontWeight, Toggled, Window, div, prelude::*, px, rgb};
 use gpui_icons::LucideIcon;
@@ -416,7 +416,10 @@ impl AppView {
                             ))
                             .child(format!("↓ {}/s", format_bytes(view.stats.download_bps))),
                     )
-                    .child(progress_bar(view.stats.progress_fraction())),
+                    .child(progress_bar(
+                        "torrent-details.progress",
+                        view.stats.progress_fraction(),
+                    )),
             );
         }
 

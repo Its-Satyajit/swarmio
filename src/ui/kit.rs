@@ -17,8 +17,9 @@ use gpui::{
     px, rgb, rgb_to_hsla, rgba,
 };
 use gpui_icons::LucideIcon;
+use gpui_kit::component::progress::Progress;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{Icon, Theme, ThemeMode};
+use gpui_kit::component::{Icon, Sizable as _, Size, Theme, ThemeMode};
 
 /// One Lucide icon rendered through the kit's `Icon`.
 ///
@@ -71,6 +72,27 @@ pub fn chip(
                 .child(label),
         );
     crate::ui::animation::interactions::press_feedback(crate::ui::components::focusable(el))
+}
+
+/// A horizontal progress bar, on the kit's `Progress`.
+///
+/// Replaces `widgets::progress_bar`. The fill stays the app's `accent_soft`
+/// and the 6px pill height, the kit supplies the track and the value
+/// transition, so a bar that moves animates instead of jumping.
+pub fn progress_bar(id: impl Into<ElementId>, fraction: f32) -> Progress {
+    let fraction = fraction.clamp(0.0, 1.0);
+    // A bar that has only just started would otherwise render a sub-pixel
+    // sliver indistinguishable from no progress at all; 2% of a typical 200px
+    // track is the 4px the hand-rolled bar pinned it to.
+    let fraction = if fraction > 0.0 {
+        fraction.max(0.02)
+    } else {
+        0.0
+    };
+    Progress::new(id)
+        .with_size(Size::Small)
+        .color(opaque(theme::accent_soft()))
+        .value(fraction * 100.0)
 }
 
 /// A status pill, on the kit's `Tag`.

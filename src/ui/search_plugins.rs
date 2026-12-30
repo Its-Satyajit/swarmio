@@ -4,7 +4,7 @@ use crate::core::state::{PluginTestState, Screen, format_date};
 use crate::search::Reliability;
 use crate::search::reliability::MIN_TRUSTED_SAMPLES;
 use crate::ui::components;
-use crate::ui::kit::icon;
+use crate::ui::kit::{icon, progress_bar, status_pill};
 use crate::ui::layout;
 use crate::ui::search::{
     PLUGIN_SOURCE_NOTE, PYTHON_DOWNLOAD_URL, PYTHON_SETUP_BODY, PYTHON_SETUP_TITLE,
@@ -13,7 +13,7 @@ use crate::ui::search::{
 use crate::ui::theme;
 use crate::ui::widgets::{
     button_with_icon, button_with_loading_icon, danger_button_with_icon, empty_state,
-    ghost_button_with_icon, progress_bar, tooltip_text,
+    ghost_button_with_icon, tooltip_text,
 };
 use gpui::{
     AnyElement, Context, FontWeight, Role, Toggled, Window, div, prelude::*, px, relative, rgb,
@@ -1183,7 +1183,7 @@ impl AppView {
                                 .child(count_label),
                         ),
                 )
-                .child(progress_bar(fraction));
+                .child(progress_bar("plugins.install.progress", fraction));
             if !progress.current.is_empty() {
                 panel = panel.child(
                     div()
@@ -2088,22 +2088,16 @@ impl AppView {
                     MIN_TRUSTED_SAMPLES
                 )
             };
-            div()
+            let (background, foreground) = if trusted {
+                (theme::success_bg(), theme::success())
+            } else {
+                (theme::warning_bg(), theme::warning())
+            };
+            status_pill(background, background, foreground)
                 .px(px(8.0))
                 .py(px(3.0))
                 .rounded_full()
-                .bg(rgb(if trusted {
-                    theme::success_bg()
-                } else {
-                    theme::warning_bg()
-                }))
                 .text_size(px(theme::TYPE_CAPTION))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(if trusted {
-                    theme::success()
-                } else {
-                    theme::warning()
-                }))
                 .child(label)
         });
 

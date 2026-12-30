@@ -2,7 +2,7 @@ use crate::app::{AppView, DestructiveAction};
 use crate::core::commands::Command;
 use crate::core::state::{TorrentStatus, TorrentView, format_bytes};
 use crate::ui::components;
-use crate::ui::kit::{chip, icon};
+use crate::ui::kit::{chip, icon, status_pill};
 use crate::ui::layout;
 use crate::ui::theme;
 use crate::ui::widgets::{
@@ -180,20 +180,8 @@ fn status_badge_style(status: TorrentStatus) -> (u32, u32, u32, LucideIcon) {
 /// [`status_badge_style`], always with the state's own wording.
 fn status_badge(status: TorrentStatus, text: &str) -> AnyElement {
     let (bg, border, fg, icon_kind) = status_badge_style(status);
-    div()
-        .flex()
-        .items_center()
+    status_pill(bg, border, fg)
         .gap(px(4.0))
-        .flex_shrink_0()
-        .px(px(7.0))
-        .py(px(2.0))
-        .rounded(px(theme::RADIUS_SM))
-        .bg(rgba(bg))
-        .border_1()
-        .border_color(rgba(border))
-        .text_xs()
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(rgb(fg))
         .child(
             icon(icon_kind)
                 .size(px(11.0))
